@@ -158,7 +158,10 @@ async function main(ext: SduxExtension) {
       ui.stack({ gap: 'md' }, [
         ui.link({ id: 'back', text: '← All invoices', href: 'invoices' }),
         ui.heading({ text: `Invoice ${invoice.id}`, level: 1 }),
-        ui.card({ title: invoice.customer }, [ui.text({ text: `Amount due: ${invoice.amount}` })]),
+        ui.card({ title: 'Amount due' }, [ui.text({ text: invoice.amount })]),
+        ui.heading({ text: 'Customer', level: 2 }),
+        // Rendered and handled by the customers extension, in its own sandbox.
+        ui.partial({ id: 'customer', extension: 'customers', route: `/customers/${invoice.customer.toLowerCase()}/card` }),
       ]),
     );
     return { title: `Invoice ${invoice.id}` };

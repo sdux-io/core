@@ -30,6 +30,7 @@ const options = {
   entryPoints: {
     'portal-vanilla/dist/portal': join(root, 'portal-vanilla/src/main.ts'),
     'extension-hello/dist/extension': join(root, 'extension-hello/src/main.ts'),
+    'extension-customers/dist/extension': join(root, 'extension-customers/src/main.ts'),
     'extension-rogue/dist/extension': join(root, 'extension-rogue/src/main.ts'),
     'extension-rogue/dist/boot': join(root, 'extension-rogue/src/boot.ts'),
   },

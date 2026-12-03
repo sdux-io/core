@@ -6,5 +6,5 @@
       "@sdux/core/*": ["../packages/core/src/*/index.ts"]
     }
   },
-  "include": ["portal-vanilla", "extension-hello", "extension-rogue"]
+  "include": ["portal-vanilla", "extension-hello", "extension-customers", "extension-rogue"]
 }

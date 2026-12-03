@@ -8,6 +8,7 @@ import {
   type HandshakeParams,
   type HandshakeResult,
   type NotifyLevel,
+  type PartialRequest,
   type RouteRequest,
 } from '../protocol/messages';
 import { RpcPeer } from '../rpc/peer';
@@ -15,12 +16,30 @@ import type { SduxAction, SduxNode } from '../schema/node';
 import { messagePortTransport } from '../transport/message-port';
 import type { Transport } from '../transport/types';
 import { acquirePort, type BootstrapOptions } from './bootstrap';
-import { Router, type RouteHandler, type RouteParams } from './router';
+import { PatternTable, Router, type RouteHandler, type RouteParams } from './router';
 
 export interface ConnectOptions extends BootstrapOptions {
   /** Use an existing channel instead of bootstrapping from the portal. Mainly for tests. */
   transport?: Transport;
 }
+
+export interface PartialContext<Params = Record<string, string>> {
+  /** The route the embedding extension asked for. */
+  path: string;
+  params: Params;
+  query: Record<string, string>;
+  /** A surface private to this one embedding. Use it with `ext.update` to change the partial later. */
+  surface: string;
+  /** Id of the extension that embedded the partial. */
+  embedder: string;
+  /** Run when the partial is removed from the page. */
+  onDispose(listener: () => void): void;
+}
+
+/** Return the partial's tree, `{ notFound: true }`, or nothing after rendering to `surface` yourself. */
+export type PartialHandler<Params = Record<string, string>> = (
+  partial: PartialContext<Params>,
+) => SduxNode | { notFound: true } | void | Promise<SduxNode | { notFound: true } | void>;
 
 export type MethodHandler = (params: Json | undefined) => Json | undefined | void | Promise<Json | undefined | void>;
 /** `context` is the merged node context: see `SduxNode.context`. */
@@ -57,6 +76,15 @@ export interface SduxExtension {
    *     ext.route('/invoices/:id', ({ params }) => showInvoice(params.id));
    */
   route<Pattern extends string>(pattern: Pattern, handler: RouteHandler<RouteParams<Pattern>>): void;
+  /**
+   * Offer a piece of UI that other extensions may embed with `sdux.partial`,
+   * if the portal has granted them `permissions.embed`. Patterns work as in
+   * `route`, but partials are a separate set: a page route is never embeddable
+   * and a partial never answers a URL.
+   *
+   *     ext.partial('/customers/:id/card', ({ params }) => customerCard(params.id));
+   */
+  partial<Pattern extends string>(pattern: Pattern, handler: PartialHandler<RouteParams<Pattern>>): void;
   /** Handle any path no pattern matches. Without this, such paths are reported to the portal as not found. */
   onRoute(handler: RouteHandler): void;
   /** Run when the portal navigates away to something this extension does not own. It keeps running. */
@@ -100,6 +128,8 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
   const shutdownListeners = new Set<(reason?: string) => void>();
   const leaveListeners = new Set<() => void>();
   const router = new Router();
+  const partials = new PatternTable<PartialHandler<never>>();
+  const partialDisposers = new Map<string, (() => void)[]>();
   let nextAction = 1;
   let openGate!: () => void;
   const gate = new Promise<void>((resolve) => (openGate = resolve));
@@ -121,6 +151,30 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
       if (method === ExtensionMethod.Route) {
         const { path, query, state } = params as RouteRequest;
         return router.dispatch(path, query, state);
+      }
+      if (method === ExtensionMethod.Partial) {
+        const { surface, path, query, embedder } = params as PartialRequest;
+        const found = partials.find(path);
+        if (!found) return { notFound: true };
+        const disposers: (() => void)[] = [];
+        partialDisposers.set(surface, disposers);
+        const result = await found.handler({
+          path,
+          params: found.params,
+          query,
+          surface,
+          embedder,
+          onDispose: (listener: () => void) => void disposers.push(listener),
+        } as never);
+        if (result && 'notFound' in result) return { notFound: true };
+        if (result) await peer.request(HostMethod.Render, { surface, tree: result });
+        return {};
+      }
+      if (method === ExtensionMethod.PartialDisposed) {
+        const surface = (params as { surface: string }).surface;
+        for (const listener of partialDisposers.get(surface) ?? []) listener();
+        partialDisposers.delete(surface);
+        return null;
       }
       if (method === ExtensionMethod.Leave) {
         for (const listener of [...leaveListeners]) listener();
@@ -159,6 +213,7 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
     navigate: (to, extra = {}) => send(HostMethod.Navigate, { to, ...extra }),
     route: (pattern, handler) => router.add(pattern, handler as RouteHandler<never>),
     onRoute: (handler) => router.setFallback(handler),
+    partial: (pattern, handler) => partials.add(pattern, handler as PartialHandler<never>),
     onLeave(listener) {
       leaveListeners.add(listener);
       return () => leaveListeners.delete(listener);

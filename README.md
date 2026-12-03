@@ -30,9 +30,11 @@ code in its own page.
 | `packages/core` | `@sdux/core`: protocol, host runtime, extension SDK |
 | `examples/portal-vanilla` | Reference portal: a plain-DOM implementation of the standard components |
 | `examples/extension-hello` | A well-behaved extension: tabs, buttons, table, and a Zod-backed form |
+| `examples/extension-customers` | Offers a partial that `hello` embeds in its invoice page |
 | `examples/extension-rogue` | A hostile extension that tries to break out, run in a worker |
 | `docs/protocol.md` | Wire protocol reference |
 | `docs/routing.md` | Routing: mounts, route patterns, navigation |
+| `docs/partials.md` | Partials: embedding one extension's UI in another's page |
 | `docs/forms.md` | Forms: schemas across the boundary, validation tiers, conditional elements |
 | `docs/security.md` | Isolation model and what a portal must do |
 

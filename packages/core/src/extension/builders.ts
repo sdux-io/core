@@ -52,5 +52,7 @@ export const ui = {
   table: leaf('sdux.table'),
   link: leaf('sdux.link'),
   alert: leaf('sdux.alert'),
+  /** Embed another extension's partial. Give it an `id` so it survives re-renders. */
+  partial: leaf('sdux.partial'),
   divider: (): SduxNode => ({ type: 'sdux.divider' }),
 };

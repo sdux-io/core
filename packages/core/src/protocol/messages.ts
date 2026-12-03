@@ -26,6 +26,10 @@ export const ExtensionMethod = {
   Route: 'sdux.route',
   /** Notification: the portal moved to a URL another extension (or nobody) owns. */
   Leave: 'sdux.leave',
+  /** Request: another extension embedded one of this extension's partials. */
+  Partial: 'sdux.partial',
+  /** Notification: an embedded partial was removed; its surface is gone. */
+  PartialDisposed: 'sdux.partialDisposed',
 } as const;
 
 export type HandshakeParams = { protocolVersion: string; sdk?: string };
@@ -55,6 +59,12 @@ export type DisposeParams = { surface: string };
 export type NavigateParams = { to: string; state?: Json; replace?: boolean };
 /** Sent with `sdux.route`. `path` is the part of the URL below the extension's mount. */
 export type RouteRequest = { path: string; query: Record<string, string>; state: Json };
+/**
+ * Sent with `sdux.partial`. `surface` is a private surface created for this
+ * one embedding; the extension renders and updates the partial through it.
+ */
+export type PartialRequest = { surface: string; path: string; query: Record<string, string>; embedder: string };
+export type PartialResult = { notFound?: boolean };
 /** What a route handler may tell the portal. */
 export type RouteResult = { title?: string; notFound?: boolean };
 export type NotifyLevel = 'info' | 'success' | 'warning' | 'error';

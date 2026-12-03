@@ -48,7 +48,9 @@ The first request must be `sdux.handshake`; everything else is refused until it 
 - Versions are `major.minor`; the majors must match.
 - `sdux.navigate` is a request, not a command. `to` is relative to the extension's mount, an absolute
   portal path or an external URL; see [routing.md](routing.md).
-- `sdux.render` replaces the whole tree on a surface.
+- `sdux.render` replaces the whole tree on a surface. Besides the portal's surfaces, an extension may
+  render to the private surface of a partial it is serving.
+- A tree containing `sdux.partial` nodes is refused unless the manifest grants `permissions.embed` for each target.
 - `sdux.update` shallow-merges `props` into the node with that `id` and, if given, replaces its `context`.
 - Calls to another extension are forwarded only if the caller's manifest lists
   the method in `permissions.call` (exact name or `ns.*`). The target is
@@ -61,6 +63,8 @@ The first request must be `sdux.handshake`; everything else is refused until it 
 | `sdux.ping` | request | none; any result counts as alive |
 | `sdux.shutdown` | notification | `{ reason? }` |
 | `sdux.route` | request | `{ path, query, state }`; result `{ title?, notFound? }` |
+| `sdux.partial` | request | `{ surface, path, query, embedder }`; result `{ notFound? }`. See [partials.md](partials.md) |
+| `sdux.partialDisposed` | notification | `{ surface }` |
 | `sdux.leave` | notification | none; the portal moved to a URL this extension does not own |
 | `<extensionId>.<name>` | request | for actions: `{ params, event, context }` |
 

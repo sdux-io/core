@@ -1,12 +1,20 @@
 import { bindHistory, createHost, type ExtensionManifest } from '@sdux/core/host';
-import { components, createSurfaceRenderer, type SurfaceRenderer } from './renderer';
+import { components, createSurfaceRenderer, type RenderHandlers, type SurfaceRenderer } from './renderer';
 
 /** Injected by the dev server: the (different) site the example extensions are served from. */
 declare const __EXTENSION_ORIGIN__: string;
 
 // Each extension owns the URLs under its mount, which defaults to `/<id>`.
 const manifests: ExtensionManifest[] = [
-  { id: 'hello', name: 'Hello', mount: '/hello', entry: `${__EXTENSION_ORIGIN__}/extension-hello/` },
+  {
+    id: 'hello',
+    name: 'Hello',
+    mount: '/hello',
+    entry: `${__EXTENSION_ORIGIN__}/extension-hello/`,
+    // The portal operator decides who may embed whom.
+    permissions: { embed: ['customers'] },
+  },
+  { id: 'customers', name: 'Customers', entry: `${__EXTENSION_ORIGIN__}/extension-customers/` },
   { id: 'rogue', name: 'Rogue', entry: `${__EXTENSION_ORIGIN__}/extension-rogue/` },
 ];
 
@@ -35,10 +43,9 @@ for (const manifest of manifests) host.register(manifest);
 let current: string | undefined;
 const renderers = new Map<string, SurfaceRenderer>();
 
-function rendererFor(extensionId: string): SurfaceRenderer {
-  let renderer = renderers.get(extensionId);
-  if (!renderer) {
-    renderer = createSurfaceRenderer({
+/** Event handlers bound to one extension. Inside a partial, that is the partial's owner. */
+function handlersFor(extensionId: string): RenderHandlers {
+  return {
       invoke: (action, event) =>
         host.invoke(extensionId, action, event).catch((error: Error) => {
           write(`action failed: ${error.message}`, 'violation');
@@ -52,9 +59,12 @@ function rendererFor(extensionId: string): SurfaceRenderer {
           : { href: target.url, internal: false };
       },
       navigate: (href) => void router.navigate(href),
-    });
-    renderers.set(extensionId, renderer);
-  }
+  };
+}
+
+function rendererFor(extensionId: string): SurfaceRenderer {
+  let renderer = renderers.get(extensionId);
+  if (!renderer) renderers.set(extensionId, (renderer = createSurfaceRenderer(extensionId, handlersFor)));
   return renderer;
 }
 

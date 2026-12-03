@@ -9,9 +9,11 @@ import {
   type ActionInvocation,
   type HandshakeResult,
   type NotifyLevel,
+  type PartialRequest,
   type RouteRequest,
 } from '../protocol/messages';
 import { RpcPeer } from '../rpc/peer';
+import type { PartialStatus } from '../schema/components';
 import { BUILTIN_FORMATS } from '../schema/json-schema';
 import { findNode, isAction, resolveContext, type SduxAction, type SduxNode } from '../schema/node';
 import { validateContext, validateProps, validateTree, type TreeLimits } from '../schema/validate';
@@ -84,6 +86,8 @@ export interface HostOptions {
   /** Inbound message budget per extension. Default 100/s with a burst of 200; `false` disables it. */
   rateLimit?: { perSecond: number; burst: number } | false;
   treeLimits?: Partial<TreeLimits>;
+  /** How deeply partials may embed further partials. Default 4. */
+  maxPartialDepth?: number;
 }
 
 /** How one navigation ended. */
@@ -97,9 +101,39 @@ export interface RouteOutcome {
   superseded?: boolean;
 }
 
+/** One `sdux.partial` node on screen: a slot in `embedder`'s tree that `owner` fills. */
+interface PartialMount {
+  /** Private surface the owner renders the partial through. */
+  surface: string;
+  owner: string;
+  embedder: string;
+  embedderSurface: string;
+  route: string;
+  depth: number;
+  status: PartialStatus;
+  error?: string;
+  disposed: boolean;
+}
+
+const PARTIAL = 'sdux.partial';
+
+/** Visit the partial nodes of a tree in a stable order, with the key that identifies each across re-renders. */
+function eachPartial(tree: SduxNode, visit: (node: SduxNode, key: string) => void): void {
+  let anonymous = 0;
+  const walk = (node: SduxNode) => {
+    if (node.type === PARTIAL) return visit(node, node.id ?? `@${anonymous++}`);
+    node.children?.forEach(walk);
+  };
+  walk(tree);
+}
+
 interface ExtensionRecord {
   manifest: ExtensionManifest;
   mount: string;
+  /** Partials this extension serves, by their private surface. */
+  partials: Map<string, PartialMount>;
+  /** Partials embedded in this extension's surfaces: surface, then node key. */
+  embeds: Map<string, Map<string, PartialMount>>;
   status: ExtensionStatus;
   /** What the portal renders from: actions carry their resolved context. */
   trees: Map<string, SduxNode>;
@@ -147,6 +181,7 @@ export class SduxHost {
   private destroyed = false;
   private current: { url: string; extensionId?: string; path?: string } | undefined;
   private navigation = 0;
+  private partialSeq = 0;
 
   constructor(private readonly options: HostOptions) {
     this.connector = options.connector ?? createIframeConnector();
@@ -168,6 +203,8 @@ export class SduxHost {
       status: 'registered',
       trees: new Map(),
       sources: new Map(),
+      partials: new Map(),
+      embeds: new Map(),
       handshook: false,
       missed: 0,
     });
@@ -447,10 +484,24 @@ export class SduxHost {
     record.limiter = undefined;
     record.handshook = false;
 
+    // Partials it embedded go away; partials it served show as failed where they were embedded.
+    for (const embedded of [...record.embeds.values()]) for (const mount of [...embedded.values()]) this.disposePartial(mount);
+    record.embeds.clear();
+    const orphaned = [...record.partials.values()];
+    record.partials.clear();
+    for (const mount of orphaned) {
+      mount.status = 'error';
+      mount.error = `Extension "${record.manifest.id}" is not running`;
+    }
+
     const surfaces = [...record.trees.keys()];
     record.trees.clear();
     record.sources.clear();
     for (const surface of surfaces) this.emitter.emit('dispose', { extensionId: record.manifest.id, surface });
+    for (const mount of orphaned) {
+      const embedder = this.extensions.get(mount.embedder);
+      if (embedder && embedder !== record && !mount.disposed) this.refresh(embedder, mount.embedderSurface);
+    }
     if (record.status !== status) this.setStatus(record, status, reason);
   }
 
@@ -495,10 +546,10 @@ export class SduxHost {
         case HostMethod.Render: {
           const surface = this.requireSurface(record, body, method);
           validateTree(body.tree, { extensionId: id, limits: this.options.treeLimits });
-          const tree = resolveContext(body.tree);
+          this.checkPartials(record, surface, body.tree);
           record.sources.set(surface, body.tree);
-          record.trees.set(surface, tree);
-          this.emitter.emit('render', { extensionId: id, surface, tree });
+          this.reconcilePartials(record, surface);
+          this.refresh(record, surface);
           return null;
         }
         case HostMethod.Update: {
@@ -520,16 +571,18 @@ export class SduxHost {
           const node = findNode(source, nodeId)!;
           if (body.props !== undefined) node.props = { ...node.props, ...body.props };
           if (body.context !== undefined) node.context = body.context;
-          const tree = resolveContext(source);
+          this.checkPartials(record, surface, source);
           record.sources.set(surface, source);
-          record.trees.set(surface, tree);
-          this.emitter.emit('render', { extensionId: id, surface, tree, updatedId: nodeId });
+          this.reconcilePartials(record, surface);
+          this.refresh(record, surface, nodeId);
           return null;
         }
         case HostMethod.Dispose: {
           const surface = this.requireSurface(record, body, method);
           record.sources.delete(surface);
-          if (record.trees.delete(surface)) this.emitter.emit('dispose', { extensionId: id, surface });
+          this.reconcilePartials(record, surface);
+          if (record.partials.has(surface)) this.refresh(record, surface);
+          else if (record.trees.delete(surface)) this.emitter.emit('dispose', { extensionId: id, surface });
           return null;
         }
         case HostMethod.Navigate: {
@@ -608,8 +661,148 @@ export class SduxHost {
     return result;
   }
 
+  // ---- partials ---------------------------------------------------------
+
+  /** Refuse a tree whose partials this extension may not embed. Runs before anything is stored. */
+  private checkPartials(record: ExtensionRecord, surface: string, tree: SduxNode): void {
+    const id = record.manifest.id;
+    let found = false;
+    eachPartial(tree, (node) => {
+      found = true;
+      const target = node.props?.extension;
+      const route = node.props?.route;
+      if (typeof target !== 'string' || typeof route !== 'string' || !route.startsWith('/') || !parsePortalUrl(route)) {
+        throw new RpcError(ErrorCode.InvalidTree, 'A partial needs an "extension" and a "route" starting with "/"');
+      }
+      if (target === id) throw new RpcError(ErrorCode.InvalidTree, 'An extension cannot embed its own partial');
+      if (!record.manifest.permissions?.embed?.includes(target)) {
+        throw new RpcError(ErrorCode.Forbidden, `"${id}" may not embed partials of "${target}"`);
+      }
+      if (!this.extensions.has(target)) throw new RpcError(ErrorCode.Unavailable, `Unknown extension "${target}"`);
+    });
+    const depth = (record.partials.get(surface)?.depth ?? 0) + 1;
+    if (found && depth > (this.options.maxPartialDepth ?? 4)) {
+      throw new RpcError(ErrorCode.InvalidTree, 'Partials are nested too deeply');
+    }
+  }
+
+  /** Bring the partials embedded in one surface in line with its current tree. */
+  private reconcilePartials(record: ExtensionRecord, surface: string): void {
+    const before = record.embeds.get(surface) ?? new Map<string, PartialMount>();
+    const after = new Map<string, PartialMount>();
+    const source = record.sources.get(surface);
+    if (source) {
+      eachPartial(source, (node, key) => {
+        const owner = node.props!.extension as string;
+        const route = node.props!.route as string;
+        const existing = before.get(key);
+        // Same slot asking for the same thing: leave it alone. A failed one gets another try.
+        if (existing && existing.owner === owner && existing.route === route && existing.status !== 'error') {
+          before.delete(key);
+          after.set(key, existing);
+          return;
+        }
+        const mount: PartialMount = {
+          surface: `partial:${++this.partialSeq}`,
+          owner,
+          embedder: record.manifest.id,
+          embedderSurface: surface,
+          route,
+          depth: (record.partials.get(surface)?.depth ?? 0) + 1,
+          status: 'loading',
+          disposed: false,
+        };
+        after.set(key, mount);
+        this.extensions.get(owner)!.partials.set(mount.surface, mount);
+        void this.fillPartial(mount);
+      });
+    }
+    for (const stale of before.values()) this.disposePartial(stale);
+    if (after.size > 0) record.embeds.set(surface, after);
+    else record.embeds.delete(surface);
+  }
+
+  private async fillPartial(mount: PartialMount): Promise<void> {
+    try {
+      await this.load(mount.owner);
+      if (mount.disposed) return;
+      const { path, query } = parsePortalUrl(mount.route)!;
+      const request: PartialRequest = { surface: mount.surface, path, query, embedder: mount.embedder };
+      const result = await this.extensions.get(mount.owner)!.peer!.request(ExtensionMethod.Partial, request);
+      const missing = typeof result === 'object' && result !== null && !Array.isArray(result) && result.notFound === true;
+      mount.status = missing ? 'notFound' : 'ready';
+    } catch (error) {
+      mount.status = 'error';
+      mount.error = error instanceof Error ? error.message : String(error);
+    }
+    const embedder = this.extensions.get(mount.embedder);
+    if (embedder && !mount.disposed) this.refresh(embedder, mount.embedderSurface);
+  }
+
+  private disposePartial(mount: PartialMount): void {
+    if (mount.disposed) return;
+    mount.disposed = true;
+    const owner = this.extensions.get(mount.owner);
+    if (!owner) return;
+    for (const nested of [...(owner.embeds.get(mount.surface)?.values() ?? [])]) this.disposePartial(nested);
+    owner.embeds.delete(mount.surface);
+    owner.sources.delete(mount.surface);
+    if (owner.partials.delete(mount.surface) && owner.peer && owner.status === 'active') {
+      owner.peer.notify(ExtensionMethod.PartialDisposed, { surface: mount.surface });
+    }
+  }
+
+  /**
+   * The tree a portal renders for a surface: context resolved, and each
+   * partial node filled with its owner's tree. A partial's tree starts from
+   * empty context, so nothing of the embedder's reaches the other extension.
+   */
+  private compose(record: ExtensionRecord, surface: string, source: SduxNode): SduxNode {
+    const embeds = record.embeds.get(surface);
+    let anonymous = 0;
+    const fill = (node: SduxNode): SduxNode => {
+      if (node.type !== PARTIAL) return node.children ? { ...node, children: node.children.map(fill) } : node;
+      const mount = embeds?.get(node.id ?? `@${anonymous++}`);
+      const owner = mount && this.extensions.get(mount.owner);
+      const inner = mount?.status === 'ready' ? owner?.sources.get(mount.surface) : undefined;
+      return {
+        type: PARTIAL,
+        ...(node.id === undefined ? {} : { id: node.id }),
+        props: {
+          extension: node.props?.extension,
+          route: node.props?.route,
+          status: mount?.status ?? 'error',
+          ...(mount?.error === undefined ? {} : { error: mount.error }),
+        },
+        children: inner ? [this.compose(owner!, mount!.surface, inner)] : [],
+      };
+    };
+    return fill(resolveContext(source));
+  }
+
+  /** Recompose and emit the page a surface belongs to. For a partial's surface that is its embedder's. */
+  private refresh(record: ExtensionRecord, surface: string, updatedId?: string): void {
+    const mount = record.partials.get(surface);
+    if (mount) {
+      const embedder = this.extensions.get(mount.embedder);
+      if (embedder) this.refresh(embedder, mount.embedderSurface);
+      return;
+    }
+    const source = record.sources.get(surface);
+    if (!source) return;
+    const tree = this.compose(record, surface, source);
+    record.trees.set(surface, tree);
+    this.emitter.emit('render', {
+      extensionId: record.manifest.id,
+      surface,
+      tree,
+      ...(updatedId === undefined ? {} : { updatedId }),
+    });
+  }
+
   private requireSurface(record: ExtensionRecord, body: JsonObject, method: string): string {
     const surface = requireString(body, 'surface', method);
+    if (record.partials.has(surface)) return surface; // a partial this extension is serving
     if (!this.surfacesFor(record.manifest).includes(surface)) {
       throw new RpcError(ErrorCode.UnknownSurface, `Surface "${surface}" is not available`);
     }

@@ -101,7 +101,8 @@ export class FormController {
   }
 
   private collect(node: SduxNode, visible: CompiledSchema[], enabled: CompiledSchema[]): void {
-    if (node.type === 'sdux.form') return; // nested forms own their fields
+    // Nested forms own their fields, and a partial belongs to another extension entirely.
+    if (node.type === 'sdux.form' || node.type === 'sdux.partial') return;
     const show = this.condition(node.props?.visibleWhen);
     const enable = this.condition(node.props?.enabledWhen);
     if (show) visible = [...visible, show];

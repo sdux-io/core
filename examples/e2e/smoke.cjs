@@ -70,6 +70,22 @@ async function main() {
       assert.equal(await back.getAttribute('href'), '/hello/invoices'); // relative link resolved against the mount
     });
 
+    await step('a partial from another extension is rendered in place and stays its own', async () => {
+      const slot = main.locator('[data-sdux-id="customer"]');
+      await slot.getByText('Contact: li@contoso.example').waitFor();
+      await slot.getByText('Shown inside “hello”.', { exact: false }).waitFor();
+      assert.equal(await status('customers').textContent(), 'active'); // loaded because it was embedded
+      assert.equal(await page.locator('iframe[data-sdux-extension="customers"]').count(), 1);
+      // Its button is handled by the customers extension and updates only its slot.
+      await slot.getByRole('button', { name: 'Add note' }).click();
+      await slot.getByRole('button', { name: 'Add note' }).click();
+      await slot.getByText('Notes: 2').waitFor();
+      await main.getByRole('heading', { name: 'Invoice INV-1002' }).waitFor();
+      // Its links resolve against its own mount, not the embedder's.
+      assert.equal(await slot.getByRole('link', { name: 'Open customer' }).getAttribute('href'), '/customers/customers/contoso');
+      await shot('partial');
+    });
+
     await step('back and forward are routed to the extension', async () => {
       await page.goBack();
       await main.getByRole('cell', { name: 'Contoso' }).waitFor();
@@ -144,6 +160,7 @@ async function main() {
         ['javascript: URL', /javascript: URL: refused \(-32002\)/],
         ['Spoof action', /Action in another namespace: refused \(-32002\)/],
         ['Call hello.secret', /Unpermitted cross-extension call: refused \(-32001\)/],
+        ['Embed customers', /Embedding without a grant: refused \(-32001\)/],
         ['Huge tree', /Oversized tree: refused \(-32002\)/],
       ]) {
         await main.getByRole('button', { name: button, exact: true }).click();

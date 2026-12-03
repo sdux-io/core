@@ -84,9 +84,23 @@ export type StandardComponents = {
   'sdux.link': { text: string; href?: string; onClick?: SduxAction };
   'sdux.alert': { text: string; title?: string; level?: 'info' | 'success' | 'warning' | 'error' };
   'sdux.divider': Record<string, never>;
+  /**
+   * A slot filled by another extension. `route` selects one of the partials
+   * that extension registered and is the only thing passed to it: context
+   * does not cross the boundary in either direction.
+   *
+   * The embedding extension sends only these two props. In the tree the
+   * portal receives, the host has added `status` (and `error`) and placed the
+   * other extension's tree in `children`. Everything below this node belongs
+   * to `extension`: its actions, its links, its form state.
+   */
+  'sdux.partial': { extension: string; route: string };
 };
 
 export type StandardComponentType = keyof StandardComponents;
+
+/** `status` the host sets on an `sdux.partial` node in the tree it gives the portal. */
+export type PartialStatus = 'loading' | 'ready' | 'notFound' | 'error';
 
 /**
  * Props any node inside an `sdux.form` may carry. Each is a JSON Schema
@@ -124,4 +138,5 @@ export const STANDARD_COMPONENT_TYPES = [
   'sdux.link',
   'sdux.alert',
   'sdux.divider',
+  'sdux.partial',
 ] as const satisfies readonly StandardComponentType[];

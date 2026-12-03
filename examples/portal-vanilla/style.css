@@ -89,6 +89,7 @@ tr.selectable:hover td { background: var(--info); }
 .alert-title { font-weight: 600; }
 hr { border: 0; border-top: 1px solid var(--border); width: 100%; margin: 0; }
 a { color: var(--accent); }
+.partial { border-left: 3px solid var(--accent); padding-left: 12px; }
 .unsupported { border: 1px dashed var(--border); border-radius: 6px; padding: 8px 12px; color: var(--muted); font-family: ui-monospace, monospace; font-size: 12px; }
 
 .toasts { position: fixed; right: 16px; bottom: 16px; display: grid; gap: 8px; max-height: 50vh; overflow: hidden; }

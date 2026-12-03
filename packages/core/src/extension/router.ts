@@ -75,7 +75,7 @@ function match(segments: Segment[], parts: string[]): Record<string, string> | u
 }
 
 /** More specific first: static beats `:param` beats `*`, compared segment by segment. */
-function bySpecificity(a: Route, b: Route): number {
+function bySpecificity(a: { segments: Segment[] }, b: { segments: Segment[] }): number {
   const length = Math.max(a.segments.length, b.segments.length);
   for (let index = 0; index < length; index++) {
     const rankA = a.segments[index] ? RANK[a.segments[index]!.kind] : 0;
@@ -83,6 +83,39 @@ function bySpecificity(a: Route, b: Route): number {
     if (rankA !== rankB) return rankB - rankA;
   }
   return 0;
+}
+
+function matchPath<H>(
+  routes: { segments: Segment[]; handler: H }[],
+  path: string,
+): { handler: H; params: Record<string, string> } | undefined {
+  let parts: string[];
+  try {
+    parts = split(path).map(decodeURIComponent);
+  } catch {
+    return undefined;
+  }
+  for (const route of routes) {
+    const params = match(route.segments, parts);
+    if (params) return { handler: route.handler, params };
+  }
+  return undefined;
+}
+
+/** A set of handlers keyed by path pattern, matched most specific first. */
+export class PatternTable<H> {
+  private entries: { pattern: string; segments: Segment[]; handler: H }[] = [];
+
+  add(pattern: string, handler: H): void {
+    const segments = compile(pattern);
+    this.entries = this.entries.filter((entry) => entry.pattern !== pattern);
+    this.entries.push({ pattern, segments, handler });
+    this.entries.sort(bySpecificity);
+  }
+
+  find(path: string): { handler: H; params: Record<string, string> } | undefined {
+    return matchPath(this.entries, path);
+  }
 }
 
 /**
@@ -110,16 +143,8 @@ export class Router {
   }
 
   async dispatch(path: string, query: Record<string, string>, state: Json): Promise<RouteResult> {
-    let parts: string[];
-    try {
-      parts = split(path).map(decodeURIComponent);
-    } catch {
-      return { notFound: true };
-    }
-    for (const route of this.routes) {
-      const params = match(route.segments, parts);
-      if (params) return (await route.handler({ path, params, query, state } as never)) ?? {};
-    }
+    const found = matchPath(this.routes, path);
+    if (found) return (await found.handler({ path, params: found.params, query, state } as never)) ?? {};
     if (this.fallback) return (await this.fallback({ path, params: {}, query, state })) ?? {};
     // An extension that registered nothing simply does not route.
     return this.isEmpty ? {} : { notFound: true };

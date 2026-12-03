@@ -31,6 +31,10 @@ interface FormStore {
 }
 
 export interface RenderContext extends RenderHandlers {
+  /** Handlers for another extension, used when entering one of its partials. */
+  handlersFor(extensionId: string): RenderHandlers;
+  /** Distinguishes ids of different extensions sharing a page. */
+  scope: string;
   forms: FormStore;
   /** Set while rendering inside an `sdux.form`. */
   form?: FormBinding;
@@ -176,7 +180,7 @@ export const components = createComponentRegistry<Component>({
   },
 
   'sdux.form': (node, context) => {
-    const key = node.id ?? `form-${context.forms.anonymous++}`;
+    const key = context.scope + (node.id ?? `form-${context.forms.anonymous++}`);
     let binding = context.forms.active.get(key);
     if (binding) binding.controller.sync(node);
     else {
@@ -334,6 +338,30 @@ export const components = createComponentRegistry<Component>({
   },
 
   'sdux.divider': () => el('hr'),
+
+  // A slot filled by another extension. Below this node everything belongs to
+  // that extension, so its handlers replace the page owner's.
+  'sdux.partial': (node, context) => {
+    const owner = str(node.props?.extension);
+    const root = el('div', 'partial');
+    root.dataset.sduxOwner = owner;
+    const status = node.props?.status;
+    if (status === 'ready') {
+      const inner: RenderContext = {
+        ...context,
+        ...context.handlersFor(owner),
+        scope: `${context.scope}${owner}:${node.id ?? ''}/`,
+        form: undefined,
+      };
+      root.append(...renderChildren(node, inner));
+    } else if (status === 'loading') {
+      root.append(el('p', 'muted', 'Loading…'));
+    } else {
+      const reason = status === 'notFound' ? 'has nothing to show here' : 'could not be shown';
+      root.append(el('div', 'unsupported', `“${owner}” ${reason}.`));
+    }
+    return root;
+  },
 }).fallback((node) => el('div', 'unsupported', `Unsupported component: ${node.type}`));
 
 function renderNode(node: SduxNode, context: RenderContext): HTMLElement {
@@ -368,13 +396,16 @@ export interface SurfaceRenderer {
 }
 
 /** A renderer for one extension's surface. Keep it for as long as the surface lives: it holds form state. */
-export function createSurfaceRenderer(handlers: RenderHandlers): SurfaceRenderer {
+export function createSurfaceRenderer(
+  extensionId: string,
+  handlersFor: (extensionId: string) => RenderHandlers,
+): SurfaceRenderer {
   const forms: FormStore = { active: new Map(), seen: new Set(), anonymous: 0 };
   return {
     render(tree) {
       forms.seen = new Set();
       forms.anonymous = 0;
-      const element = renderNode(tree, { ...handlers, forms });
+      const element = renderNode(tree, { ...handlersFor(extensionId), handlersFor, scope: '', forms });
       for (const key of [...forms.active.keys()]) if (!forms.seen.has(key)) forms.active.delete(key);
       return element;
     },

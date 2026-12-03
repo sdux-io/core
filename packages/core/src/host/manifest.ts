@@ -23,6 +23,8 @@ export interface ExtensionManifest {
      * as exact names (`billing.getInvoice`) or namespace wildcards (`billing.*`).
      */
     call?: string[];
+    /** Ids of extensions whose partials this one may embed with `sdux.partial`. */
+    embed?: string[];
   };
 }
 
