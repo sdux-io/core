@@ -29,9 +29,10 @@ code in its own page.
 | --- | --- |
 | `packages/core` | `@sdux/core`: protocol, host runtime, extension SDK |
 | `examples/portal-vanilla` | Reference portal: a plain-DOM implementation of the standard components |
-| `examples/extension-hello` | A well-behaved extension: tabs, buttons, table, form |
+| `examples/extension-hello` | A well-behaved extension: tabs, buttons, table, and a Zod-backed form |
 | `examples/extension-rogue` | A hostile extension that tries to break out, run in a worker |
 | `docs/protocol.md` | Wire protocol reference |
+| `docs/forms.md` | Forms: schemas across the boundary, validation tiers, conditional elements |
 | `docs/security.md` | Isolation model and what a portal must do |
 
 ## Writing an extension
@@ -95,8 +96,8 @@ The host validates everything an extension sends before you see it. See
 
 | Import | Contents |
 | --- | --- |
-| `@sdux/core` | Protocol types, `RpcPeer`, transports, tree schema and validation, component contracts |
-| `@sdux/core/host` | `createHost`, manifests, iframe connector, component registry |
+| `@sdux/core` | Protocol types, `RpcPeer`, transports, tree schema and validation, component contracts, JSON Schema interpreter |
+| `@sdux/core/host` | `createHost`, manifests, iframe connector, component registry, `FormController` |
 | `@sdux/core/extension` | `connect`, `startWorker`, `h` / `ui` builders |
 | `@sdux/core/testing` | In-process connector for unit tests |
 

@@ -43,6 +43,8 @@ export interface SduxExtension {
 
   /**
    * Turn a function into an action descriptor that can be placed in props.
+   * Whatever the handler returns goes back to the portal component that fired
+   * it; `sdux.form` uses that for `FormSubmitResult`.
    * The same function always maps to the same action, so hoist handlers
    * rather than creating closures per render; put per-item data in `params`.
    */
@@ -132,8 +134,8 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
         actionIds.set(key, method);
         methods.set(method, async (raw) => {
           const invocation = raw as ActionInvocation;
-          await handler(invocation.event as never, invocation.params as never);
-          return null;
+          const result = await handler(invocation.event as never, invocation.params as never);
+          return (result ?? null) as Json;
         });
       }
       return params === undefined ? { $action: method } : { $action: method, params };

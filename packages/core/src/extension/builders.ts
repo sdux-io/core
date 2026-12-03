@@ -1,8 +1,8 @@
 import type { JsonObject } from '../protocol/jsonrpc';
-import type { StandardComponents, StandardComponentType } from '../schema/components';
+import type { FormConditions, StandardComponents, StandardComponentType } from '../schema/components';
 import type { SduxNode } from '../schema/node';
 
-type Props<K extends StandardComponentType> = StandardComponents[K] & { id?: string };
+type Props<K extends StandardComponentType> = StandardComponents[K] & FormConditions & { id?: string };
 type Children = (SduxNode | false | null | undefined)[];
 
 /**
@@ -43,6 +43,8 @@ export const ui = {
   text: leaf('sdux.text'),
   button: leaf('sdux.button'),
   textInput: leaf('sdux.text-input'),
+  numberInput: leaf('sdux.number-input'),
+  hiddenInput: leaf('sdux.hidden-input'),
   select: leaf('sdux.select'),
   checkbox: leaf('sdux.checkbox'),
   table: leaf('sdux.table'),

@@ -1,5 +1,6 @@
 import { ErrorCode, RpcError } from '../protocol/errors';
 import { splitMethod, type JsonObject } from '../protocol/jsonrpc';
+import { findSchemaProblem } from './json-schema';
 import type { SduxNode } from './node';
 
 export interface TreeLimits {
@@ -30,6 +31,8 @@ const TYPE_PATTERN = /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$/;
 const URL_KEY_PATTERN = /^(href|src|url)$|(Href|Src|Url)$/;
 const SAFE_SCHEMES = new Set(['http:', 'https:', 'mailto:', 'tel:']);
 const MAX_PROP_DEPTH = 64;
+/** Props that hold a JSON Schema the portal will evaluate. */
+const SCHEMA_PROPS = new Set(['schema', 'visibleWhen', 'enabledWhen']);
 
 /**
  * True for relative URLs and for absolute URLs with a harmless scheme.
@@ -112,6 +115,10 @@ function checkProps(props: unknown, path: string, budget: Budget): void {
   if (!isPlainObject(props)) fail(path, 'props must be an object');
   for (const [key, value] of Object.entries(props)) {
     checkValue(value, key, `${path}.${key}`, 1, budget);
+    if (SCHEMA_PROPS.has(key) && value !== undefined) {
+      const problem = findSchemaProblem(value);
+      if (problem) fail(`${path}.${key}`, problem);
+    }
   }
 }
 

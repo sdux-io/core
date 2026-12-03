@@ -1,5 +1,5 @@
 import { isAction, isSafeUrl, type Json, type SduxAction, type SduxNode } from '@sdux/core';
-import { createComponentRegistry } from '@sdux/core/host';
+import { FormController, createComponentRegistry } from '@sdux/core/host';
 
 /**
  * A minimal DOM implementation of the standard component contracts.
@@ -8,12 +8,30 @@ import { createComponentRegistry } from '@sdux/core/host';
  * Two rules keep it safe: text only ever goes in through `textContent`, and
  * the only thing an event handler does is hand an action back to the host.
  */
-export interface RenderContext {
+export interface RenderHandlers {
   /** Fire an action. Resolved by the portal to `host.invoke(extensionId, action, event)`. */
-  invoke(action: SduxAction, event?: Json): void;
+  invoke(action: SduxAction, event?: Json): Promise<Json>;
   /** Called for `sdux.link` clicks on in-portal URLs. */
   navigate(href: string): void;
-  renderChildren(node: SduxNode): HTMLElement[];
+}
+
+/** One form's state plus the callbacks that bring its current DOM up to date. */
+interface FormBinding {
+  controller: FormController;
+  refreshers: (() => void)[];
+}
+
+/** Form state for one surface. It outlives individual renders so input survives them. */
+interface FormStore {
+  active: Map<string, FormBinding>;
+  seen: Set<string>;
+  anonymous: number;
+}
+
+export interface RenderContext extends RenderHandlers {
+  forms: FormStore;
+  /** Set while rendering inside an `sdux.form`. */
+  form?: FormBinding;
 }
 
 type Component = (node: SduxNode, context: RenderContext) => HTMLElement;
@@ -31,7 +49,62 @@ const action = (value: unknown): SduxAction | undefined => (isAction(value) ? va
 /** Wire a DOM event to an action, if the extension supplied one. */
 function on(element: HTMLElement, type: string, descriptor: unknown, context: RenderContext, event?: () => Json): void {
   const target = action(descriptor);
-  if (target) element.addEventListener(type, () => context.invoke(target, event?.() ?? null));
+  if (target) element.addEventListener(type, () => void context.invoke(target, event?.() ?? null).catch(() => {}));
+}
+
+type Control = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+
+/**
+ * Label, control and error message for one field. Inside a form the value
+ * lives in the form's controller; outside one the control is free-standing
+ * and only reports through `onChange`.
+ */
+function field(
+  node: SduxNode,
+  context: RenderContext,
+  control: Control,
+  io: { read: () => Json | undefined; write: (value: Json | undefined) => void; event: () => Json; inline?: boolean },
+): HTMLElement {
+  const name = str(node.props?.name);
+  const controller = context.form?.controller;
+  control.name = name;
+  control.dataset.sduxField = name;
+
+  const root = el('div', 'field');
+  const label = el('label', io.inline ? 'check' : 'field-label');
+  const caption = el('span', undefined, str(node.props?.label, name));
+  const required = el('span', 'required', ' *');
+  required.setAttribute('aria-hidden', 'true');
+  caption.append(required);
+  if (io.inline) label.append(control, caption);
+  else label.append(caption, control);
+  const error = el('div', 'field-error');
+  error.id = `error-${Math.random().toString(36).slice(2)}`;
+  root.append(label, error);
+
+  io.write(controller ? controller.getValue(name) : (node.props?.value ?? node.props?.checked));
+  // A select always shows some option; make sure the form's value agrees with what is on screen.
+  if (controller && control instanceof HTMLSelectElement && controller.getValue(name) === undefined) {
+    controller.setValue(name, io.read());
+  }
+  const changeEvent = control instanceof HTMLSelectElement || control.type === 'checkbox' ? 'change' : 'input';
+  if (controller) {
+    control.addEventListener(changeEvent, () => controller.setValue(name, io.read()));
+    control.addEventListener('blur', () => controller.touch(name));
+    context.form!.refreshers.push(() => {
+      const message = controller.errorFor(name);
+      error.textContent = message ?? '';
+      error.hidden = message === undefined;
+      control.setAttribute('aria-invalid', String(message !== undefined));
+      if (message === undefined) control.removeAttribute('aria-describedby');
+      else control.setAttribute('aria-describedby', error.id);
+      required.hidden = !controller.isRequired(name);
+    });
+  } else {
+    error.hidden = required.hidden = true;
+  }
+  on(control, 'change', node.props?.onChange, context, io.event);
+  return root;
 }
 
 export const components = createComponentRegistry<Component>({
@@ -40,7 +113,7 @@ export const components = createComponentRegistry<Component>({
     const classes = ['stack', `gap-${str(props.gap, 'md')}`, `align-${str(props.align, 'stretch')}`];
     if (props.direction === 'horizontal') classes.push('horizontal');
     const root = el('div', classes.join(' '));
-    root.append(...context.renderChildren(node));
+    root.append(...renderChildren(node, context));
     return root;
   },
 
@@ -81,7 +154,7 @@ export const components = createComponentRegistry<Component>({
     }
     const panel = el('div', 'tabpanel');
     panel.setAttribute('role', 'tabpanel');
-    if (active) panel.append(...context.renderChildren(active));
+    if (active) panel.append(...renderChildren(active, context));
     root.append(list, panel);
     return root;
   },
@@ -89,55 +162,98 @@ export const components = createComponentRegistry<Component>({
   // Rendered by `sdux.tabs`; on its own a tab is just its content.
   'sdux.tab': (node, context) => {
     const root = el('div');
-    root.append(...context.renderChildren(node));
+    root.append(...renderChildren(node, context));
     return root;
   },
 
   'sdux.card': (node, context) => {
     const root = el('section', 'card');
     if (node.props?.title) root.append(el('div', 'card-title', str(node.props.title)));
-    root.append(...context.renderChildren(node));
+    root.append(...renderChildren(node, context));
     return root;
   },
 
   'sdux.form': (node, context) => {
+    const key = node.id ?? `form-${context.forms.anonymous++}`;
+    let binding = context.forms.active.get(key);
+    if (binding) binding.controller.sync(node);
+    else {
+      const controller = new FormController(node);
+      const created: FormBinding = { controller, refreshers: [] };
+      controller.subscribe(() => created.refreshers.forEach((refresh) => refresh()));
+      context.forms.active.set(key, (binding = created));
+    }
+    binding.refreshers = []; // the previous DOM for this form is being replaced
+    context.forms.seen.add(key);
+    const { controller, refreshers } = binding;
+
     const form = el('form', 'form');
-    form.append(...context.renderChildren(node));
+    form.noValidate = true; // the controller validates, so messages are consistent
+    form.dataset.sduxForm = key;
+    form.append(...renderChildren(node, { ...context, form: binding }));
+
+    const formError = el('div', 'alert error form-error');
+    formError.setAttribute('role', 'alert');
     const submit = el('button', 'primary', str(node.props?.submitLabel, 'Submit'));
     submit.type = 'submit';
-    form.append(submit);
+    form.append(formError, submit);
+    refreshers.push(() => {
+      formError.hidden = controller.formError === undefined;
+      formError.textContent = controller.formError ?? '';
+      submit.disabled = controller.pending;
+    });
+
     form.addEventListener('submit', (event) => {
       event.preventDefault();
-      const target = action(node.props?.onSubmit);
-      if (!target) return;
-      const values: Record<string, string | boolean> = {};
-      for (const field of Array.from(form.elements)) {
-        if (field instanceof HTMLInputElement && field.type === 'checkbox') values[field.name] = field.checked;
-        else if ((field instanceof HTMLInputElement || field instanceof HTMLSelectElement) && field.name) {
-          values[field.name] = field.value;
-        }
+      const payload = controller.beginSubmit();
+      if (!payload) {
+        form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+        return;
       }
-      context.invoke(target, { values });
+      const target = action(node.props?.onSubmit);
+      if (!target) return void controller.endSubmit(null);
+      context.invoke(target, payload).then(
+        (result) => controller.endSubmit(result),
+        (error: Error) => controller.failSubmit(`Could not submit: ${error.message}`),
+      );
     });
+    refreshers.forEach((refresh) => refresh());
     return form;
   },
 
   'sdux.text-input': (node, context) => {
-    const label = el('label', 'field');
-    const input = el('input');
-    input.type = 'text';
-    input.name = str(node.props?.name);
-    input.value = str(node.props?.value);
+    const kind = node.props?.kind;
+    const input = kind === 'multiline' ? el('textarea') : el('input');
+    if (input instanceof HTMLInputElement) input.type = kind === 'email' || kind === 'password' ? kind : 'text';
     input.placeholder = str(node.props?.placeholder);
-    on(input, 'change', node.props?.onChange, context, () => ({ value: input.value }));
-    label.append(el('span', undefined, str(node.props?.label, input.name)), input);
-    return label;
+    return field(node, context, input, {
+      read: () => input.value,
+      write: (value) => (input.value = str(value)),
+      event: () => ({ value: input.value }),
+    });
   },
 
+  'sdux.number-input': (node, context) => {
+    const input = el('input');
+    input.type = 'number';
+    input.placeholder = str(node.props?.placeholder);
+    for (const attribute of ['min', 'max', 'step'] as const) {
+      const limit = node.props?.[attribute];
+      if (typeof limit === 'number') input[attribute] = String(limit);
+    }
+    const read = () => (input.value === '' || Number.isNaN(input.valueAsNumber) ? undefined : input.valueAsNumber);
+    return field(node, context, input, {
+      read,
+      write: (value) => (input.value = typeof value === 'number' ? String(value) : ''),
+      event: () => ({ value: read() ?? null }),
+    });
+  },
+
+  // The controller already holds the value; there is nothing to draw.
+  'sdux.hidden-input': () => Object.assign(el('span'), { hidden: true }),
+
   'sdux.select': (node, context) => {
-    const label = el('label', 'field');
     const select = el('select');
-    select.name = str(node.props?.name);
     const options = Array.isArray(node.props?.options) ? node.props.options : [];
     for (const option of options) {
       if (typeof option !== 'object' || option === null || Array.isArray(option)) continue;
@@ -145,21 +261,22 @@ export const components = createComponentRegistry<Component>({
       item.value = str(option.value);
       select.append(item);
     }
-    select.value = str(node.props?.value, select.value);
-    on(select, 'change', node.props?.onChange, context, () => ({ value: select.value }));
-    label.append(el('span', undefined, str(node.props?.label, select.name)), select);
-    return label;
+    return field(node, context, select, {
+      read: () => select.value,
+      write: (value) => (select.value = str(value, select.value)),
+      event: () => ({ value: select.value }),
+    });
   },
 
   'sdux.checkbox': (node, context) => {
-    const label = el('label', 'check');
     const input = el('input');
     input.type = 'checkbox';
-    input.name = str(node.props?.name);
-    input.checked = node.props?.checked === true;
-    on(input, 'change', node.props?.onChange, context, () => ({ checked: input.checked }));
-    label.append(input, el('span', undefined, str(node.props?.label)));
-    return label;
+    return field(node, context, input, {
+      read: () => input.checked,
+      write: (value) => (input.checked = value === true),
+      event: () => ({ checked: input.checked }),
+      inline: true,
+    });
   },
 
   'sdux.table': (node, context) => {
@@ -218,23 +335,47 @@ export const components = createComponentRegistry<Component>({
   'sdux.divider': () => el('hr'),
 }).fallback((node) => el('div', 'unsupported', `Unsupported component: ${node.type}`));
 
-/** Render a validated tree to DOM. A component that throws is replaced by the fallback, not the whole page. */
-export function renderTree(tree: SduxNode, handlers: Pick<RenderContext, 'invoke' | 'navigate'>): HTMLElement {
-  const context: RenderContext = {
-    ...handlers,
-    renderChildren: (node) => (node.children ?? []).map(renderNode),
-  };
-  function renderNode(node: SduxNode): HTMLElement {
-    let element: HTMLElement;
-    try {
-      element = components.resolve(node.type)!(node, context);
-    } catch (error) {
-      console.error(`Component "${node.type}" failed to render`, error);
-      element = el('div', 'unsupported', `Failed to render: ${node.type}`);
-    }
-    if (node.id !== undefined) element.dataset.sduxId = node.id;
-    element.dataset.sduxType = node.type;
-    return element;
+function renderNode(node: SduxNode, context: RenderContext): HTMLElement {
+  let element: HTMLElement;
+  try {
+    element = components.resolve(node.type)!(node, context);
+  } catch (error) {
+    console.error(`Component "${node.type}" failed to render`, error);
+    element = el('div', 'unsupported', `Failed to render: ${node.type}`);
   }
-  return renderNode(tree);
+  if (node.id !== undefined) element.dataset.sduxId = node.id;
+  element.dataset.sduxType = node.type;
+
+  // Conditions only mean something inside a form, where there are values to test.
+  const form = node.type === 'sdux.form' ? undefined : context.form;
+  if (form && (node.props?.visibleWhen !== undefined || node.props?.enabledWhen !== undefined)) {
+    form.refreshers.push(() => {
+      element.hidden = !form.controller.isVisible(node);
+      element.inert = !form.controller.isEnabled(node);
+    });
+  }
+  return element;
+}
+
+function renderChildren(node: SduxNode, context: RenderContext): HTMLElement[] {
+  return (node.children ?? []).map((child) => renderNode(child, context));
+}
+
+export interface SurfaceRenderer {
+  /** Render a validated tree to DOM. A component that throws is replaced by a placeholder, not the whole page. */
+  render(tree: SduxNode): HTMLElement;
+}
+
+/** A renderer for one extension's surface. Keep it for as long as the surface lives: it holds form state. */
+export function createSurfaceRenderer(handlers: RenderHandlers): SurfaceRenderer {
+  const forms: FormStore = { active: new Map(), seen: new Set(), anonymous: 0 };
+  return {
+    render(tree) {
+      forms.seen = new Set();
+      forms.anonymous = 0;
+      const element = renderNode(tree, { ...handlers, forms });
+      for (const key of [...forms.active.keys()]) if (!forms.seen.has(key)) forms.active.delete(key);
+      return element;
+    },
+  };
 }

@@ -1,5 +1,5 @@
 import { createHost, type ExtensionManifest } from '@sdux/core/host';
-import { components, renderTree } from './renderer';
+import { components, createSurfaceRenderer, type SurfaceRenderer } from './renderer';
 
 /** Injected by the dev server: the (different) site the example extensions are served from. */
 declare const __EXTENSION_ORIGIN__: string;
@@ -32,6 +32,42 @@ for (const manifest of manifests) host.register(manifest);
 // ---- one extension is shown at a time ------------------------------------
 
 let current: string | undefined;
+const renderers = new Map<string, SurfaceRenderer>();
+
+function rendererFor(extensionId: string): SurfaceRenderer {
+  let renderer = renderers.get(extensionId);
+  if (!renderer) {
+    renderer = createSurfaceRenderer({
+      invoke: (action, event) =>
+        host.invoke(extensionId, action, event).catch((error: Error) => {
+          write(`action failed: ${error.message}`, 'violation');
+          throw error;
+        }),
+      navigate,
+    });
+    renderers.set(extensionId, renderer);
+  }
+  return renderer;
+}
+
+/** A surface is redrawn whole, so put keyboard focus back where it was. */
+function keepingFocus(redraw: () => void): void {
+  const focused = document.activeElement instanceof HTMLElement && main.contains(document.activeElement) ? document.activeElement : undefined;
+  const fieldName = focused?.dataset.sduxField;
+  const formKey = focused?.closest<HTMLElement>('[data-sdux-form]')?.dataset.sduxForm;
+  const nodeId = focused?.closest<HTMLElement>('[data-sdux-id]')?.dataset.sduxId;
+  const caret = focused instanceof HTMLInputElement && focused.type === 'text' ? focused.selectionStart : null;
+  redraw();
+  if (!focused) return;
+  const next =
+    fieldName !== undefined && formKey !== undefined
+      ? main.querySelector<HTMLElement>(`[data-sdux-form="${CSS.escape(formKey)}"] [data-sdux-field="${CSS.escape(fieldName)}"]`)
+      : nodeId !== undefined
+        ? main.querySelector<HTMLElement>(`[data-sdux-id="${CSS.escape(nodeId)}"]`)
+        : null;
+  next?.focus();
+  if (caret !== null && next instanceof HTMLInputElement) next.setSelectionRange(caret, caret);
+}
 
 function show(extensionId: string | undefined): void {
   current = extensionId;
@@ -40,16 +76,7 @@ function show(extensionId: string | undefined): void {
     const message = extensionId ? `“${extensionId}” has nothing on screen.` : 'Open an extension from the left.';
     main.replaceChildren(Object.assign(document.createElement('p'), { className: 'empty', textContent: message }));
   } else {
-    main.replaceChildren(
-      renderTree(tree, {
-        invoke: (action, event) => {
-          host.invoke(extensionId, action, event).catch((error: Error) => {
-            write(`action failed: ${error.message}`, 'violation');
-          });
-        },
-        navigate,
-      }),
-    );
+    keepingFocus(() => main.replaceChildren(rendererFor(extensionId).render(tree)));
   }
   renderNav();
 }
@@ -102,6 +129,7 @@ host.on('render', ({ extensionId, surface, updatedId }) => {
 });
 host.on('dispose', ({ extensionId, surface }) => {
   write(`${extensionId}: dispose ${surface}`);
+  renderers.delete(extensionId); // drops its form state
   if (extensionId === current) show(extensionId);
 });
 host.on('status', ({ extensionId, status, reason }) => {

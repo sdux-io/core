@@ -36,7 +36,7 @@ The first request must be `sdux.handshake`; everything else is refused until it 
 
 | Method | Params | Result |
 | --- | --- | --- |
-| `sdux.handshake` | `{ protocolVersion, sdk? }` | `{ protocolVersion, extensionId, components, surfaces, context }` |
+| `sdux.handshake` | `{ protocolVersion, sdk? }` | `{ protocolVersion, extensionId, components, formats, surfaces, context }` |
 | `sdux.render` | `{ surface, tree }` | `null` |
 | `sdux.update` | `{ surface, id, props }` | `null` |
 | `sdux.dispose` | `{ surface }` | `null` |
@@ -90,6 +90,13 @@ may add types under their own namespace and should render unknown types as a pla
 | Values across all props | 100 000 |
 | String length | 100 000 |
 | Inbound messages per extension | 100/s, burst 200 |
+
+Props named `schema`, `visibleWhen` and `enabledWhen` hold JSON Schemas (see
+[forms.md](forms.md)). Their patterns must compile and be at most 1 000
+characters, and `$ref` may only point into local `$defs`.
+
+A request for an action returns whatever the extension's handler returned.
+`sdux.form` uses this for the submit result: `{ ok?, errors?, formError? }`.
 
 Props must be plain JSON. String props whose key is `href`, `src`, `url` (or
 ends in `Href`/`Src`/`Url`) must be relative or use `http`, `https`, `mailto` or `tel`.

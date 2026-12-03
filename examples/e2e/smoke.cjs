@@ -62,13 +62,56 @@ async function main() {
       await page.locator('#location', { hasText: '/invoices/INV-1002' }).waitFor();
     });
 
-    await step('form submit carries values to the extension', async () => {
+    await step('form validates in the portal before the extension is asked', async () => {
       await main.getByRole('tab', { name: 'Settings' }).click();
+      await main.getByLabel('Name').waitFor();
+      const renders = () => log.locator('li').count();
+      const before = await renders();
+      await main.getByRole('button', { name: 'Save' }).click();
+      await main.locator('.field', { hasText: 'Name' }).getByText('This field is required').waitFor();
+      await main.locator('.field', { hasText: 'Email' }).getByText('This field is required').waitFor();
+      assert.equal(await renders(), before, 'an invalid submit must not reach the extension');
+
+      await main.getByLabel('Name').fill('A');
+      await main.locator('.field', { hasText: 'Name' }).getByText('Must be at least 2 characters').waitFor();
+      await main.getByLabel('Name').fill('admin');
+      await main.getByLabel('Email').fill('nope');
+      await main.locator('.field', { hasText: 'Email' }).getByText('Must be a valid email address').waitFor();
+      await main.getByLabel('Email').fill('grace@example.com');
+      assert.equal(await main.locator('.field-error:visible').count(), 0);
+    });
+
+    await step('conditional section follows the values without a round trip', async () => {
+      const team = main.locator('[data-sdux-id="team-options"]');
+      assert.equal(await team.isVisible(), false);
+      const before = await log.locator('li').count();
+      await main.getByLabel('Plan').selectOption('team');
+      await team.waitFor();
+      assert.equal(await log.locator('li').count(), before);
+      await main.getByRole('button', { name: 'Save' }).click();
+      await team.getByText('This field is required').waitFor(); // required only while "team"
+      await main.getByLabel('Seats').fill('1');
+      await team.getByText('Must be at least 2').waitFor();
+      await main.getByLabel('Seats').fill('5');
+    });
+
+    await step('extension-side errors come back onto the field', async () => {
+      await main.getByRole('button', { name: 'Save' }).click();
+      await main.locator('.field', { hasText: 'Name' }).getByText('That name is taken').waitFor();
       await main.getByLabel('Name').fill('Grace');
-      await main.getByLabel('Plan').selectOption('enterprise');
+      assert.equal(await main.getByText('That name is taken').count(), 0);
+    });
+
+    await step('submit carries visible, hidden and conditionally hidden values', async () => {
+      await main.getByLabel('Plan').selectOption('enterprise'); // hides seats; its value is kept
+      await main.getByLabel('Plan').selectOption('team');
+      assert.equal(await main.getByLabel('Seats').inputValue(), '5');
       await main.getByLabel('Send me the newsletter').check();
       await main.getByRole('button', { name: 'Save' }).click();
-      await main.getByText('Saved Grace on the enterprise plan, with newsletter.').waitFor();
+      await main.getByText('Saved Grace on the team plan with 5 seats (account acct_42).').waitFor();
+      // The extension re-rendered the surface; what the user typed is still there.
+      assert.equal(await main.getByLabel('Name').inputValue(), 'Grace');
+      assert.equal(await main.getByLabel('Send me the newsletter').isChecked(), true);
       await shot('hello');
     });
 

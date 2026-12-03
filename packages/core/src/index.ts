@@ -7,4 +7,5 @@ export * from './transport/message-port';
 export * from './transport/memory';
 export * from './schema/node';
 export * from './schema/validate';
+export * from './schema/json-schema';
 export * from './schema/components';

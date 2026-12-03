@@ -1,4 +1,5 @@
 import type { Json } from '../protocol/jsonrpc';
+import type { JsonSchema } from './json-schema';
 import type { SduxAction } from './node';
 
 /**
@@ -8,6 +9,9 @@ import type { SduxAction } from './node';
  *
  * Where a prop is an action, the comment gives the `event` payload the portal
  * must pass to `host.invoke`.
+ *
+ * Forms: any node inside an `sdux.form` that has a `name` prop is a field,
+ * and any node inside a form may carry the `FormConditions` props.
  */
 export type StandardComponents = {
   /** Lays children out in a row or column. */
@@ -30,16 +34,35 @@ export type StandardComponents = {
   /** A tab; its children are the tab's content. */
   'sdux.tab': { label: string; disabled?: boolean };
   'sdux.card': { title?: string };
-  /** Groups inputs. `onSubmit` event: `{ values: Record<string, string | boolean> }` keyed by input `name`. */
-  'sdux.form': { onSubmit?: SduxAction; submitLabel?: string };
+  /**
+   * Groups fields. The portal owns the values while the user edits and checks
+   * them against `schema` before submitting.
+   * `onSubmit` event: `{ values }`, nested by dotted field name; the handler
+   * returns a `FormSubmitResult`.
+   */
+  'sdux.form': { schema?: JsonSchema; onSubmit?: SduxAction; submitLabel?: string };
   /** `onChange` event: `{ value: string }`. */
   'sdux.text-input': {
     name: string;
     label?: string;
     value?: string;
     placeholder?: string;
+    kind?: 'text' | 'email' | 'password' | 'multiline';
     onChange?: SduxAction;
   };
+  /** Produces a number, or nothing when empty. `onChange` event: `{ value: number | null }`. */
+  'sdux.number-input': {
+    name: string;
+    label?: string;
+    value?: number;
+    placeholder?: string;
+    min?: number;
+    max?: number;
+    step?: number;
+    onChange?: SduxAction;
+  };
+  /** Never shown. Carries data the extension wants back with the submission. */
+  'sdux.hidden-input': { name: string; value: Json };
   /** `onChange` event: `{ value: string }`. */
   'sdux.select': {
     name: string;
@@ -64,6 +87,25 @@ export type StandardComponents = {
 
 export type StandardComponentType = keyof StandardComponents;
 
+/**
+ * Props any node inside an `sdux.form` may carry. Each is a JSON Schema
+ * tested against the form's current values, e.g.
+ * `{ properties: { plan: { const: 'team' } }, required: ['plan'] }`.
+ */
+export type FormConditions = {
+  /** Show the node only while the values match. A hidden field keeps its value and is still submitted. */
+  visibleWhen?: JsonSchema;
+  /** Disable the node while the values do not match. */
+  enabledWhen?: JsonSchema;
+};
+
+/**
+ * What a form's `onSubmit` handler returns. Nothing, or `{ ok: true }`, means
+ * accepted. `errors` is keyed by field name; `formError` is for anything that
+ * does not belong to one field.
+ */
+export type FormSubmitResult = { ok?: boolean; errors?: Record<string, string>; formError?: string } | null | void;
+
 export const STANDARD_COMPONENT_TYPES = [
   'sdux.stack',
   'sdux.heading',
@@ -74,6 +116,8 @@ export const STANDARD_COMPONENT_TYPES = [
   'sdux.card',
   'sdux.form',
   'sdux.text-input',
+  'sdux.number-input',
+  'sdux.hidden-input',
   'sdux.select',
   'sdux.checkbox',
   'sdux.table',

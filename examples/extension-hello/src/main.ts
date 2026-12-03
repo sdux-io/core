@@ -1,4 +1,6 @@
+import { asJsonSchema, issuesToFieldErrors, type FormSubmitResult, type JsonSchema } from '@sdux/core';
 import { connect, ui, type SduxExtension } from '@sdux/core/extension';
+import { z } from 'zod';
 
 const SURFACE = 'main';
 
@@ -7,6 +9,32 @@ const invoices = [
   { id: 'INV-1002', customer: 'Contoso', amount: '$860.50' },
   { id: 'INV-1003', customer: 'Fabrikam', amount: '$2,430.00' },
 ];
+
+// One schema, written with the extension's library of choice. It never crosses
+// the boundary as code: the portal gets its JSON Schema export for instant
+// checks, and the extension runs the real thing again on submit.
+const Settings = z
+  .object({
+    accountId: z.string(),
+    name: z.string().min(2),
+    email: z.email(),
+    plan: z.enum(['free', 'team', 'enterprise']),
+    seats: z.number().int().min(2).max(500).optional(),
+    newsletter: z.boolean().optional(),
+  })
+  .refine((value) => value.plan !== 'team' || value.seats !== undefined, {
+    path: ['seats'],
+    message: 'Team plans need a seat count',
+  });
+
+const isTeam: JsonSchema = { properties: { plan: { const: 'team' } }, required: ['plan'] };
+
+// Refinements do not export, so the one rule the portal should also know about is added declaratively.
+const settingsSchema: JsonSchema = {
+  ...(asJsonSchema(z.toJSONSchema(Settings)) as object),
+  if: isTeam,
+  then: { required: ['seats'] },
+};
 
 async function main(ext: SduxExtension) {
   let count = 0;
@@ -24,17 +52,19 @@ async function main(ext: SduxExtension) {
     await ext.notify(`The portal says you are ${user.name}.`, { level: 'info' });
   };
 
-  const submit = async ({ values }: { values: Record<string, string | boolean> }) => {
-    const name = String(values.name ?? '').trim();
-    if (!name) {
-      await ext.update(SURFACE, 'form-result', { level: 'error', text: 'Name is required.' });
-      return;
-    }
+  const submit = async ({ values }: { values: unknown }): Promise<FormSubmitResult> => {
+    const parsed = Settings.safeParse(values);
+    if (!parsed.success) return { errors: issuesToFieldErrors(parsed.error.issues) };
+    // Something only the extension can know.
+    if (parsed.data.name.toLowerCase() === 'admin') return { errors: { name: 'That name is taken' } };
+
+    const { name, plan, seats, accountId } = parsed.data;
     await ext.update(SURFACE, 'form-result', {
       level: 'success',
-      text: `Saved ${name} on the ${String(values.plan)} plan${values.newsletter ? ', with newsletter' : ''}.`,
+      text: `Saved ${name} on the ${plan} plan${plan === 'team' ? ` with ${seats} seats` : ''} (account ${accountId}).`,
     });
     await ext.notify('Settings saved', { level: 'success' });
+    return { ok: true };
   };
 
   const openInvoice = ({ row }: { row: { id: string } }) => ext.navigate(`/invoices/${row.id}`);
@@ -77,18 +107,25 @@ async function main(ext: SduxExtension) {
           }),
         ]),
         ui.tab({ id: 'settings', label: 'Settings' }, [
-          ui.form({ id: 'settings-form', submitLabel: 'Save', onSubmit: ext.action(submit) }, [
+          ui.form({ id: 'settings-form', submitLabel: 'Save', schema: settingsSchema, onSubmit: ext.action(submit) }, [
+            // Not shown to the user; comes back with the submission.
+            ui.hiddenInput({ name: 'accountId', value: 'acct_42' }),
             ui.textInput({ name: 'name', label: 'Name', placeholder: 'Ada Lovelace' }),
+            ui.textInput({ name: 'email', label: 'Email', kind: 'email', placeholder: 'ada@example.com' }),
             ui.select({
               name: 'plan',
               label: 'Plan',
-              value: 'team',
+              value: 'free',
               options: [
                 { value: 'free', label: 'Free' },
                 { value: 'team', label: 'Team' },
                 { value: 'enterprise', label: 'Enterprise' },
               ],
             }),
+            // Appears as soon as "Team" is chosen, with no round trip to the extension.
+            ui.card({ id: 'team-options', title: 'Team options', visibleWhen: isTeam }, [
+              ui.numberInput({ name: 'seats', label: 'Seats', min: 2, max: 500 }),
+            ]),
             ui.checkbox({ name: 'newsletter', label: 'Send me the newsletter' }),
           ]),
           ui.alert({ id: 'form-result', level: 'info', text: 'Nothing saved yet.' }),

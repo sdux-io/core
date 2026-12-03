@@ -70,9 +70,16 @@ code.text { font-family: ui-monospace, monospace; }
 .tablist button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; }
 .tablist button[aria-selected='true'] { border-bottom-color: var(--accent); color: var(--accent); font-weight: 600; }
 form.form { display: grid; gap: 12px; max-width: 360px; margin-bottom: 16px; }
-label.field { display: grid; gap: 4px; }
+[hidden] { display: none !important; }
+[inert] { opacity: 0.5; }
+.field { display: grid; gap: 4px; }
+label.field-label { display: grid; gap: 4px; }
+.required { color: var(--danger); }
+.field-error { color: var(--danger); font-size: 12px; }
+[aria-invalid='true'] { border-color: var(--danger) !important; }
+textarea { font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--text); min-height: 72px; }
 label.check { display: flex; gap: 8px; align-items: center; }
-input[type='text'], select { font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--text); }
+input[type='text'], input[type='email'], input[type='password'], input[type='number'], select { font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--text); }
 table { border-collapse: collapse; width: 100%; background: var(--panel); border: 1px solid var(--border); }
 th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--border); }
 tr.selectable { cursor: pointer; }

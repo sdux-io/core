@@ -15,6 +15,7 @@ take the portal down.
 | Calling another extension | Denied unless the portal's manifest for the caller lists the method |
 | Eavesdropping or joining a channel | One private port per extension; the bootstrap is accepted only from the iframe's own window, once |
 | Oversized or deeply nested payloads | Depth, node, value and string limits |
+| Schemas that fetch or execute | Form schemas are interpreted, never compiled to code; remote `$ref` is rejected |
 | Message floods | Per-extension token bucket |
 | Never answering | Every request has a timeout |
 | Hanging or dying | Heartbeat; after missed pings the extension's frame is removed and its surfaces cleared |
@@ -42,6 +43,10 @@ take the portal down.
   Running the extension in a worker (`startWorker`) removes this in every
   browser, so portals with untrusted extensions should require it by
   convention. The core cannot verify it from outside.
+- **Regular expressions.** A form schema's `pattern` runs in the portal.
+  Patterns are capped at 1 000 characters and never run against input longer
+  than 10 000, which bounds but does not eliminate pathological backtracking.
+  A portal that cannot accept that can turn patterns off (`CompileOptions.patterns`).
 - **Resource use.** An extension can still consume memory, CPU on other
   cores, and network within its own frame.
 - **Look-alike UI.** An extension can render a tree that imitates portal

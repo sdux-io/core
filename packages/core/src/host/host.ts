@@ -11,6 +11,7 @@ import {
   type NotifyLevel,
 } from '../protocol/messages';
 import { RpcPeer } from '../rpc/peer';
+import { BUILTIN_FORMATS } from '../schema/json-schema';
 import { findNode, isAction, type SduxAction, type SduxNode } from '../schema/node';
 import { validateProps, validateTree, type TreeLimits } from '../schema/validate';
 import { createIframeConnector, type Connection, type Connector } from './connector';
@@ -51,6 +52,8 @@ export interface HostOptions {
   surfaces: readonly string[];
   /** Component types to advertise to extensions (e.g. `registry.types()`). */
   components?: readonly string[];
+  /** Names of custom schema `format`s the portal's forms support, advertised alongside the built-in ones. */
+  formats?: readonly string[];
   /** Portal context handed to each extension at handshake (theme, locale...). */
   context?: Json | ((manifest: ExtensionManifest) => Json);
   /** How extensions are started. Default: hidden sandboxed iframes. */
@@ -470,6 +473,7 @@ export class SduxHost {
       protocolVersion: PROTOCOL_VERSION,
       extensionId: record.manifest.id,
       components: [...(this.options.components ?? [])],
+      formats: [...new Set([...Object.keys(BUILTIN_FORMATS), ...(this.options.formats ?? [])])],
       surfaces: this.surfacesFor(record.manifest),
       context: (typeof context === 'function' ? context(record.manifest) : context) ?? null,
     };

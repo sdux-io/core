@@ -8,7 +8,8 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@sdux/core": "workspace:*"
+    "@sdux/core": "workspace:*",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "esbuild": "^0.25.0",
