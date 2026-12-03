@@ -2,20 +2,23 @@ import type { JsonObject } from '../protocol/jsonrpc';
 import type { FormConditions, StandardComponents, StandardComponentType } from '../schema/components';
 import type { SduxNode } from '../schema/node';
 
-type Props<K extends StandardComponentType> = StandardComponents[K] & FormConditions & { id?: string };
+/** `id` and `context` are node fields, accepted alongside the props for brevity. */
+type NodeFields = { id?: string; context?: JsonObject };
+type Props<K extends StandardComponentType> = StandardComponents[K] & FormConditions & NodeFields;
 type Children = (SduxNode | false | null | undefined)[];
 
 /**
  * Build a node. Standard types get checked props; any other type is accepted
- * with free-form props. `id` may be given alongside the props for brevity.
+ * with free-form props.
  */
 export function h<K extends StandardComponentType>(type: K, props?: Props<K>, children?: Children): SduxNode;
-export function h(type: string, props?: JsonObject & { id?: string }, children?: Children): SduxNode;
-export function h(type: string, props: JsonObject & { id?: string } = {}, children?: Children): SduxNode {
-  const { id, ...rest } = props;
+export function h(type: string, props?: JsonObject & NodeFields, children?: Children): SduxNode;
+export function h(type: string, props: JsonObject & NodeFields = {}, children?: Children): SduxNode {
+  const { id, context, ...rest } = props;
   const node: SduxNode = { type };
   if (id !== undefined) node.id = id;
   if (Object.keys(rest).length > 0) node.props = rest;
+  if (context !== undefined) node.context = context;
   const kept = children?.filter((child): child is SduxNode => Boolean(child));
   if (kept && kept.length > 0) node.children = kept;
   return node;
@@ -44,7 +47,6 @@ export const ui = {
   button: leaf('sdux.button'),
   textInput: leaf('sdux.text-input'),
   numberInput: leaf('sdux.number-input'),
-  hiddenInput: leaf('sdux.hidden-input'),
   select: leaf('sdux.select'),
   checkbox: leaf('sdux.checkbox'),
   table: leaf('sdux.table'),

@@ -249,9 +249,6 @@ export const components = createComponentRegistry<Component>({
     });
   },
 
-  // The controller already holds the value; there is nothing to draw.
-  'sdux.hidden-input': () => Object.assign(el('span'), { hidden: true }),
-
   'sdux.select': (node, context) => {
     const select = el('select');
     const options = Array.isArray(node.props?.options) ? node.props.options : [];

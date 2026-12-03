@@ -25,7 +25,8 @@ const form = (overrides: { name?: string; extra?: ReturnType<typeof ui.text>[] }
     ui.select({ name: 'plan', label: 'Plan', value: 'free', options: [] }),
     teamSection,
     ui.textInput({ name: 'address.city', label: 'City' }),
-    ui.hiddenInput({ name: 'token', value: { csrf: 'abc' } }),
+    // Any node with a name is a field, including portal-specific ones with JSON values.
+    { type: 'acme.token-field', props: { name: 'token', value: { csrf: 'abc' } } },
     ui.button({ label: 'Invite', enabledWhen: isTeam }),
     ...(overrides.extra ?? []),
   ]);

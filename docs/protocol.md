@@ -38,7 +38,7 @@ The first request must be `sdux.handshake`; everything else is refused until it 
 | --- | --- | --- |
 | `sdux.handshake` | `{ protocolVersion, sdk? }` | `{ protocolVersion, extensionId, components, formats, surfaces, context }` |
 | `sdux.render` | `{ surface, tree }` | `null` |
-| `sdux.update` | `{ surface, id, props }` | `null` |
+| `sdux.update` | `{ surface, id, props?, context? }` | `null` |
 | `sdux.dispose` | `{ surface }` | `null` |
 | `sdux.navigate` | `{ to, state? }` | `null` |
 | `sdux.notify` | `{ message, level?, title? }` | `null` |
@@ -47,7 +47,7 @@ The first request must be `sdux.handshake`; everything else is refused until it 
 
 - Versions are `major.minor`; the majors must match.
 - `sdux.render` replaces the whole tree on a surface.
-- `sdux.update` shallow-merges `props` into the node with that `id`.
+- `sdux.update` shallow-merges `props` into the node with that `id` and, if given, replaces its `context`.
 - Calls to another extension are forwarded only if the caller's manifest lists
   the method in `permissions.call` (exact name or `ns.*`). The target is
   loaded on demand.
@@ -58,7 +58,7 @@ The first request must be `sdux.handshake`; everything else is refused until it 
 | --- | --- | --- |
 | `sdux.ping` | request | none; any result counts as alive |
 | `sdux.shutdown` | notification | `{ reason? }` |
-| `<extensionId>.<name>` | request | for actions: `{ params, event }` |
+| `<extensionId>.<name>` | request | for actions: `{ params, event, context }` |
 
 ## 5. Component tree
 
@@ -67,15 +67,25 @@ type SduxNode = {
   type: string;          // "namespace.component", lowercase, e.g. "sdux.tabs"
   id?: string;           // unique within the tree; required for sdux.update
   props?: JsonObject;
+  context?: JsonObject;  // never rendered; returned with actions fired at or below this node
   children?: SduxNode[];
 };
 type SduxAction = { $action: string; params?: Json };  // may appear anywhere in props
 ```
 
 An action's `$action` must be in the sending extension's namespace. When the
-portal fires it, the extension receives `{ params, event }`: `params` is what
-it put on the descriptor, `event` is the payload defined by the component
-contract (for example `{ tab }` for `sdux.tabs` `onSelect`).
+portal fires it, the extension receives `{ params, event, context }`:
+
+- `params` is what the extension put on that one descriptor.
+- `event` is the payload defined by the component contract (for example
+  `{ tab }` for `sdux.tabs` `onSelect`).
+- `context` is the `context` of the node carrying the action merged with that
+  of its ancestors. The merge is shallow and the nearest node wins.
+
+The host does the merge. In the tree it gives the portal, every action
+descriptor already carries its resolved `context`, so portal components pass
+descriptors to `host.invoke` unchanged. An extension cannot put `context` on
+a descriptor itself; the tree is rejected.
 
 The standard vocabulary and its event payloads are defined in
 [`schema/components.ts`](../packages/core/src/schema/components.ts). Portals

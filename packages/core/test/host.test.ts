@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ErrorCode, RpcPeer, type Json, type SduxNode, type Transport } from '../src';
+import { ErrorCode, RpcPeer, findNode, type Json, type SduxNode, type Transport } from '../src';
 import { connect, ui, type SduxExtension } from '../src/extension';
 import { createHost, type HostEvents, type HostOptions, type SduxHost } from '../src/host';
 import { createMemoryConnector } from '../src/testing';
@@ -211,7 +211,7 @@ describe('rendering', () => {
     const action = extensions.billing!.actionFor('open', { invoice: 7 });
     expect(action).toEqual({ $action: 'billing.open', params: { invoice: 7 } });
     await expect(host.invoke('billing', action, { shift: true })).resolves.toEqual({
-      got: { params: { invoice: 7 }, event: { shift: true } },
+      got: { params: { invoice: 7 }, event: { shift: true }, context: {} },
     });
   });
 
@@ -242,6 +242,64 @@ describe('rendering', () => {
       `sdux.render:${ErrorCode.UnknownSurface}`,
       `sdux.update:${ErrorCode.InvalidParams}`,
     ]);
+  });
+
+  it('merges context down the tree and returns it with actions', async () => {
+    const seen: unknown[] = [];
+    const record = (event: unknown, params: unknown, context: unknown) => void seen.push({ event, params, context });
+    const { host, load } = track(
+      setup({
+        billing: async (ext) => {
+          const onClick = ext.action(record, 'p');
+          await ext.render(
+            'main',
+            ui.stack({ context: { account: 'a1', region: 'eu' } }, [
+              ui.card({ id: 'inv', context: { invoice: 7, region: 'us' } }, [
+                ui.button({ id: 'pay', label: 'Pay', onClick }),
+                ui.table({ id: 'lines', columns: [], rows: [{ open: onClick }] }),
+              ]),
+              ui.button({ id: 'outer', label: 'New', onClick }),
+              ui.form({ id: 'f', context: { step: 2 }, onSubmit: onClick }),
+            ]),
+          );
+          ext.expose('rescope', () => ext.setContext('main', 'inv', { invoice: 8 }));
+        },
+      }),
+    );
+    const rendered = next(host, 'render');
+    await load('billing');
+    const { tree } = await rendered;
+    const action = (id: string, prop: string) => findNode(tree, id)!.props![prop] as never;
+
+    await host.invoke('billing', action('pay', 'onClick'), null);
+    await host.invoke('billing', action('outer', 'onClick'), null);
+    await host.invoke('billing', action('f', 'onSubmit'), { values: {} });
+    await host.invoke('billing', (findNode(tree, 'lines')!.props!.rows as never[])[0]!['open'], null);
+    expect(seen).toEqual([
+      { event: null, params: 'p', context: { account: 'a1', region: 'us', invoice: 7 } },
+      { event: null, params: 'p', context: { account: 'a1', region: 'eu' } },
+      { event: { values: {} }, params: 'p', context: { account: 'a1', region: 'eu', step: 2 } },
+      { event: null, params: 'p', context: { account: 'a1', region: 'us', invoice: 7 } },
+    ]);
+
+    // Replacing a node's context re-resolves everything beneath it.
+    const updated = next(host, 'render');
+    await host.call('billing', 'rescope');
+    const fresh = (await updated).tree;
+    await host.invoke('billing', findNode(fresh, 'pay')!.props!.onClick as never, null);
+    expect(seen.at(-1)).toEqual({ event: null, params: 'p', context: { account: 'a1', region: 'eu', invoice: 8 } });
+  });
+
+  it('does not let an extension forge context on an action', async () => {
+    const { extensions, load } = track(setup({ billing: () => {} }));
+    await load('billing');
+    const forged = { $action: 'billing.x', context: { admin: true } };
+    await expect(
+      extensions.billing!.render('main', { type: 'sdux.button', props: { onClick: forged } }),
+    ).rejects.toMatchObject({ code: ErrorCode.InvalidTree });
+    await expect(
+      extensions.billing!.render('main', { type: 'sdux.button', context: 'nope' as never }),
+    ).rejects.toMatchObject({ code: ErrorCode.InvalidTree });
   });
 
   it('limits an extension to the surfaces in its manifest', async () => {

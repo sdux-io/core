@@ -65,7 +65,7 @@ do not export), so tier 2 is not optional. The `onSubmit` handler returns a
 `FormSubmitResult`:
 
 ```ts
-const submit = async ({ values }) => {
+const submit = async ({ values }, _params, context) => {
   const parsed = Settings.safeParse(values);
   if (!parsed.success) return { errors: issuesToFieldErrors(parsed.error.issues) };
   if (await nameTaken(parsed.data.name)) return { errors: { name: 'That name is taken' } };
@@ -88,9 +88,9 @@ rather than dropped. A server error on a field clears when the user edits it.
   `id`; give forms an id.
 - Empty text fields are left out of the values, so `required` means "filled in".
 - `sdux.number-input` produces numbers, so `type: "number"` needs no parsing.
-- `sdux.hidden-input` draws nothing and carries a JSON value back with the
-  submission. If the schema sets `additionalProperties: false` (Zod objects
-  do), include the hidden field in the schema.
+- Data the extension wants back with the submission, but which is not user
+  input, goes in a node's `context` rather than in a field. It arrives as the
+  handler's third argument and stays out of `values` and the schema.
 
 ## Conditional elements
 

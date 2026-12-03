@@ -65,6 +65,16 @@ await ext.render(
 }
 ```
 
+To get data back with an action, put it in a node's `context`. It is never
+rendered, applies to every action at or below that node, and arrives as the
+handler's third argument:
+
+```ts
+const pay = (_event: null, _params: null, context: { invoiceId: number }) => charge(context.invoiceId);
+
+ui.card({ context: { invoiceId: 7 } }, [ui.button({ label: 'Pay', onClick: ext.action(pay) })]);
+```
+
 Register methods straight after `connect()` resolves. To keep heavy work off
 the main thread, put the code above in a worker and make the entry page just
 `startWorker('extension.js')`; `connect()` works the same in both places.

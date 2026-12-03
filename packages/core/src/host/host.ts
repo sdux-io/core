@@ -12,8 +12,8 @@ import {
 } from '../protocol/messages';
 import { RpcPeer } from '../rpc/peer';
 import { BUILTIN_FORMATS } from '../schema/json-schema';
-import { findNode, isAction, type SduxAction, type SduxNode } from '../schema/node';
-import { validateProps, validateTree, type TreeLimits } from '../schema/validate';
+import { findNode, isAction, resolveContext, type SduxAction, type SduxNode } from '../schema/node';
+import { validateContext, validateProps, validateTree, type TreeLimits } from '../schema/validate';
 import { createIframeConnector, type Connection, type Connector } from './connector';
 import { Emitter } from './emitter';
 import { isCallPermitted, validateManifest, type ExtensionManifest } from './manifest';
@@ -78,7 +78,10 @@ export interface HostOptions {
 interface ExtensionRecord {
   manifest: ExtensionManifest;
   status: ExtensionStatus;
+  /** What the portal renders from: actions carry their resolved context. */
   trees: Map<string, SduxNode>;
+  /** What the extension sent, kept so updates can be applied and context re-resolved. */
+  sources: Map<string, SduxNode>;
   loading?: Promise<void>;
   connection?: Connection;
   peer?: RpcPeer;
@@ -134,6 +137,7 @@ export class SduxHost {
       manifest: structuredClone(manifest),
       status: 'registered',
       trees: new Map(),
+      sources: new Map(),
       handshook: false,
       missed: 0,
     });
@@ -238,7 +242,7 @@ export class SduxHost {
         new RpcError(ErrorCode.Forbidden, `Action "${action.$action}" does not belong to "${extensionId}"`),
       );
     }
-    const invocation: ActionInvocation = { params: action.params ?? null, event };
+    const invocation: ActionInvocation = { params: action.params ?? null, event, context: action.context ?? {} };
     return this.send(extensionId, action.$action, invocation);
   }
 
@@ -342,6 +346,7 @@ export class SduxHost {
 
     const surfaces = [...record.trees.keys()];
     record.trees.clear();
+    record.sources.clear();
     for (const surface of surfaces) this.emitter.emit('dispose', { extensionId: record.manifest.id, surface });
     if (record.status !== status) this.setStatus(record, status, reason);
   }
@@ -387,29 +392,40 @@ export class SduxHost {
         case HostMethod.Render: {
           const surface = this.requireSurface(record, body, method);
           validateTree(body.tree, { extensionId: id, limits: this.options.treeLimits });
-          record.trees.set(surface, body.tree);
-          this.emitter.emit('render', { extensionId: id, surface, tree: body.tree });
+          const tree = resolveContext(body.tree);
+          record.sources.set(surface, body.tree);
+          record.trees.set(surface, tree);
+          this.emitter.emit('render', { extensionId: id, surface, tree });
           return null;
         }
         case HostMethod.Update: {
           const surface = this.requireSurface(record, body, method);
           const nodeId = requireString(body, 'id', method);
-          validateProps(body.props, { extensionId: id, limits: this.options.treeLimits });
-          const current = record.trees.get(surface);
+          if (body.props === undefined && body.context === undefined) {
+            throw new RpcError(ErrorCode.InvalidParams, `"${method}" requires "props" or "context"`);
+          }
+          const limits = { extensionId: id, limits: this.options.treeLimits };
+          if (body.props !== undefined) validateProps(body.props, limits);
+          if (body.context !== undefined) validateContext(body.context, limits);
+          const current = record.sources.get(surface);
           const target = current && findNode(current, nodeId);
           if (!current || !target) {
             throw new RpcError(ErrorCode.InvalidParams, `No node "${nodeId}" on surface "${surface}"`);
           }
-          // Copy-on-write so a portal holding the previous tree can diff by reference.
-          const tree = structuredClone(current);
-          const node = findNode(tree, nodeId)!;
-          node.props = { ...node.props, ...body.props };
+          // Copy-on-write so a portal holding the previous tree is never mutated under it.
+          const source = structuredClone(current);
+          const node = findNode(source, nodeId)!;
+          if (body.props !== undefined) node.props = { ...node.props, ...body.props };
+          if (body.context !== undefined) node.context = body.context;
+          const tree = resolveContext(source);
+          record.sources.set(surface, source);
           record.trees.set(surface, tree);
           this.emitter.emit('render', { extensionId: id, surface, tree, updatedId: nodeId });
           return null;
         }
         case HostMethod.Dispose: {
           const surface = this.requireSurface(record, body, method);
+          record.sources.delete(surface);
           if (record.trees.delete(surface)) this.emitter.emit('dispose', { extensionId: id, surface });
           return null;
         }

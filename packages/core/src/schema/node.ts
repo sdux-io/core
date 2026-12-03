@@ -10,6 +10,12 @@ export type SduxNode = {
   /** Stable identity, unique within the tree. Required to target the node with `sdux.update`. */
   id?: string;
   props?: JsonObject;
+  /**
+   * Data the extension wants back with every action fired by this node or
+   * anything beneath it. Never rendered. The host merges it down the tree,
+   * nearest node winning, and delivers the result with the action.
+   */
+  context?: JsonObject;
   children?: SduxNode[];
 };
 
@@ -23,6 +29,11 @@ export type SduxAction = {
   $action: string;
   /** Static data echoed back on invocation. */
   params?: Json;
+  /**
+   * The merged `context` of the node that carries this action. Filled in by
+   * the host on the tree it gives the portal; an extension cannot set it.
+   */
+  context?: JsonObject;
 };
 
 export function isAction(value: unknown): value is SduxAction {
@@ -32,6 +43,28 @@ export function isAction(value: unknown): value is SduxAction {
     !Array.isArray(value) &&
     typeof (value as { $action?: unknown }).$action === 'string'
   );
+}
+
+function withContext(value: Json | undefined, context: JsonObject): Json | undefined {
+  if (typeof value !== 'object' || value === null) return value;
+  if (Array.isArray(value)) return value.map((item) => withContext(item, context) as Json);
+  if (isAction(value)) return { ...value, context };
+  const copy: JsonObject = {};
+  for (const [key, child] of Object.entries(value)) copy[key] = withContext(child, context);
+  return copy;
+}
+
+/**
+ * Produce the tree a portal renders from: a copy in which every action
+ * descriptor carries the merged context of its node and that node's ancestors.
+ * Merging is shallow; the nearest node wins.
+ */
+export function resolveContext(node: SduxNode, inherited: JsonObject = {}): SduxNode {
+  const context = node.context ? { ...inherited, ...node.context } : inherited;
+  const resolved: SduxNode = { ...node };
+  if (node.props && Object.keys(context).length > 0) resolved.props = withContext(node.props, context) as JsonObject;
+  if (node.children) resolved.children = node.children.map((child) => resolveContext(child, context));
+  return resolved;
 }
 
 /** Depth-first search for a node by id. */

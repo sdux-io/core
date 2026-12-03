@@ -15,7 +15,6 @@ const invoices = [
 // checks, and the extension runs the real thing again on submit.
 const Settings = z
   .object({
-    accountId: z.string(),
     name: z.string().min(2),
     email: z.email(),
     plan: z.enum(['free', 'team', 'enterprise']),
@@ -52,16 +51,20 @@ async function main(ext: SduxExtension) {
     await ext.notify(`The portal says you are ${user.name}.`, { level: 'info' });
   };
 
-  const submit = async ({ values }: { values: unknown }): Promise<FormSubmitResult> => {
+  const submit = async (
+    { values }: { values: unknown },
+    _params: null,
+    context: { accountId: string },
+  ): Promise<FormSubmitResult> => {
     const parsed = Settings.safeParse(values);
     if (!parsed.success) return { errors: issuesToFieldErrors(parsed.error.issues) };
     // Something only the extension can know.
     if (parsed.data.name.toLowerCase() === 'admin') return { errors: { name: 'That name is taken' } };
 
-    const { name, plan, seats, accountId } = parsed.data;
+    const { name, plan, seats } = parsed.data;
     await ext.update(SURFACE, 'form-result', {
       level: 'success',
-      text: `Saved ${name} on the ${plan} plan${plan === 'team' ? ` with ${seats} seats` : ''} (account ${accountId}).`,
+      text: `Saved ${name} on the ${plan} plan${plan === 'team' ? ` with ${seats} seats` : ''} (account ${context.accountId}).`,
     });
     await ext.notify('Settings saved', { level: 'success' });
     return { ok: true };
@@ -106,10 +109,9 @@ async function main(ext: SduxExtension) {
             onRowSelect: ext.action(openInvoice),
           }),
         ]),
-        ui.tab({ id: 'settings', label: 'Settings' }, [
+        // Context is never rendered. It comes back with every action fired at or below this node.
+        ui.tab({ id: 'settings', label: 'Settings', context: { accountId: 'acct_42' } }, [
           ui.form({ id: 'settings-form', submitLabel: 'Save', schema: settingsSchema, onSubmit: ext.action(submit) }, [
-            // Not shown to the user; comes back with the submission.
-            ui.hiddenInput({ name: 'accountId', value: 'acct_42' }),
             ui.textInput({ name: 'name', label: 'Name', placeholder: 'Ada Lovelace' }),
             ui.textInput({ name: 'email', label: 'Email', kind: 'email', placeholder: 'ada@example.com' }),
             ui.select({

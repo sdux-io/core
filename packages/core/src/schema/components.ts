@@ -10,6 +10,9 @@ import type { SduxAction } from './node';
  * Where a prop is an action, the comment gives the `event` payload the portal
  * must pass to `host.invoke`.
  *
+ * Data the extension wants back with an action is not a component: put it in
+ * a node's `context` field (see `SduxNode`).
+ *
  * Forms: any node inside an `sdux.form` that has a `name` prop is a field,
  * and any node inside a form may carry the `FormConditions` props.
  */
@@ -61,8 +64,6 @@ export type StandardComponents = {
     step?: number;
     onChange?: SduxAction;
   };
-  /** Never shown. Carries data the extension wants back with the submission. */
-  'sdux.hidden-input': { name: string; value: Json };
   /** `onChange` event: `{ value: string }`. */
   'sdux.select': {
     name: string;
@@ -117,7 +118,6 @@ export const STANDARD_COMPONENT_TYPES = [
   'sdux.form',
   'sdux.text-input',
   'sdux.number-input',
-  'sdux.hidden-input',
   'sdux.select',
   'sdux.checkbox',
   'sdux.table',

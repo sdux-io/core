@@ -122,13 +122,18 @@ function checkProps(props: unknown, path: string, budget: Budget): void {
   }
 }
 
+function checkContext(context: unknown, path: string, budget: Budget): void {
+  if (!isPlainObject(context)) fail(path, 'context must be an object');
+  for (const [key, value] of Object.entries(context)) checkValue(value, undefined, `${path}.${key}`, 1, budget);
+}
+
 function checkNode(node: unknown, path: string, depth: number, budget: Budget): void {
   if (!isPlainObject(node)) fail(path, 'Node must be an object');
   if (depth > budget.limits.maxDepth) fail(path, 'Tree is nested too deeply');
   if (++budget.nodes > budget.limits.maxNodes) fail(path, 'Tree has too many nodes');
 
   for (const key of Object.keys(node)) {
-    if (key !== 'type' && key !== 'id' && key !== 'props' && key !== 'children') {
+    if (key !== 'type' && key !== 'id' && key !== 'props' && key !== 'context' && key !== 'children') {
       fail(path, `Unexpected node field "${key}"`);
     }
   }
@@ -143,6 +148,7 @@ function checkNode(node: unknown, path: string, depth: number, budget: Budget): 
     budget.ids.add(node.id);
   }
   checkProps(node.props, `${path}.props`, budget);
+  if (node.context !== undefined) checkContext(node.context, `${path}.context`, budget);
   if (node.children !== undefined) {
     if (!Array.isArray(node.children)) fail(path, 'children must be an array');
     node.children.forEach((child, index) => checkNode(child, `${path}.children[${index}]`, depth + 1, budget));
@@ -162,6 +168,11 @@ function budgetFor(options: ValidateOptions): Budget {
 /** Validate an untrusted component tree. Throws RpcError(InvalidTree) with the offending path. */
 export function validateTree(tree: unknown, options: ValidateOptions): asserts tree is SduxNode {
   checkNode(tree, '$', 1, budgetFor(options));
+}
+
+/** Validate an untrusted context object, e.g. the payload of `sdux.update`. */
+export function validateContext(context: unknown, options: ValidateOptions): asserts context is JsonObject {
+  checkContext(context, '$.context', budgetFor(options));
 }
 
 /** Validate an untrusted props object, e.g. the payload of `sdux.update`. */

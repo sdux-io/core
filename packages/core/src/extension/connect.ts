@@ -21,7 +21,8 @@ export interface ConnectOptions extends BootstrapOptions {
 }
 
 export type MethodHandler = (params: Json | undefined) => Json | undefined | void | Promise<Json | undefined | void>;
-export type ActionHandler<E = Json, P = Json> = (event: E, params: P) => unknown;
+/** `context` is the merged node context: see `SduxNode.context`. */
+export type ActionHandler<E = Json, P = Json, C = JsonObject> = (event: E, params: P, context: C) => unknown;
 
 /** The extension's handle on the portal. */
 export interface SduxExtension {
@@ -36,6 +37,8 @@ export interface SduxExtension {
   render(surface: string, tree: SduxNode): Promise<void>;
   /** Shallow-merge props into one node (by `id`) of the tree already on a surface. */
   update(surface: string, id: string, props: JsonObject): Promise<void>;
+  /** Replace one node's `context`. Actions beneath it pick up the change. */
+  setContext(surface: string, id: string, context: JsonObject): Promise<void>;
   /** Clear a surface. */
   dispose(surface: string): Promise<void>;
   navigate(to: string, state?: Json): Promise<void>;
@@ -48,14 +51,14 @@ export interface SduxExtension {
    * The same function always maps to the same action, so hoist handlers
    * rather than creating closures per render; put per-item data in `params`.
    */
-  action<E = Json, P = Json>(handler: ActionHandler<E, P>, params?: P & Json): SduxAction;
+  action<E = Json, P = Json, C = JsonObject>(handler: ActionHandler<E, P, C>, params?: P & Json): SduxAction;
   /**
    * Expose `<id>.<name>` to the portal (and to extensions it permits).
    * Calls that arrive early are held until the task after `connect()`
    * resolves, so methods registered straight after it never miss one.
    */
   expose(name: string, handler: MethodHandler): void;
-  /** Build a descriptor for a method registered with `expose`; its handler receives `{ params, event }`. */
+  /** Build a descriptor for a method registered with `expose`; its handler receives `{ params, event, context }`. */
   actionFor(name: string, params?: Json): SduxAction;
 
   /** Call any host method: a portal API such as `portal.getUser`, or another extension's method. */
@@ -74,7 +77,7 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
   const transport = options.transport ?? messagePortTransport(await acquirePort(options));
 
   const methods = new Map<string, MethodHandler>();
-  const actionIds = new Map<ActionHandler<never, never>, string>();
+  const actionIds = new Map<ActionHandler<never, never, never>, string>();
   const shutdownListeners = new Set<(reason?: string) => void>();
   let nextAction = 1;
   let openGate!: () => void;
@@ -122,19 +125,20 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
 
     render: (surface, tree) => send(HostMethod.Render, { surface, tree }),
     update: (surface, nodeId, props) => send(HostMethod.Update, { surface, id: nodeId, props }),
+    setContext: (surface, nodeId, context) => send(HostMethod.Update, { surface, id: nodeId, context }),
     dispose: (surface) => send(HostMethod.Dispose, { surface }),
     navigate: (to, state) => send(HostMethod.Navigate, state === undefined ? { to } : { to, state }),
     notify: (message, extra = {}) => send(HostMethod.Notify, { message, ...extra }),
 
     action(handler, params) {
-      const key = handler as ActionHandler<never, never>;
+      const key = handler as ActionHandler<never, never, never>;
       let method = actionIds.get(key);
       if (!method) {
         method = qualify(`$action-${nextAction++}`);
         actionIds.set(key, method);
         methods.set(method, async (raw) => {
           const invocation = raw as ActionInvocation;
-          const result = await handler(invocation.event as never, invocation.params as never);
+          const result = await handler(invocation.event as never, invocation.params as never, (invocation.context ?? {}) as never);
           return (result ?? null) as Json;
         });
       }

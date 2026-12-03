@@ -40,7 +40,8 @@ export type HandshakeResult = {
 };
 
 export type RenderParams = { surface: string; tree: SduxNode };
-export type UpdateParams = { surface: string; id: string; props: JsonObject };
+/** At least one of `props` (shallow-merged) and `context` (replaced) must be given. */
+export type UpdateParams = { surface: string; id: string; props?: JsonObject; context?: JsonObject };
 export type DisposeParams = { surface: string };
 export type NavigateParams = { to: string; state?: Json };
 export type NotifyLevel = 'info' | 'success' | 'warning' | 'error';
@@ -52,6 +53,8 @@ export type ActionInvocation = {
   params: Json;
   /** Payload supplied by the portal component, e.g. `{ tab: 'usage' }`. */
   event: Json;
+  /** Merged `context` of the node that fired the action and its ancestors. Empty if none was set. */
+  context: JsonObject;
 };
 
 /**
