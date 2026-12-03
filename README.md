@@ -1,16 +1,59 @@
 # SDUX core
 
-Core library for **SDUX (Server Driven UX)**: a portal renders UI that is
-*described* by independently hosted extensions, without ever running their
-code in its own page.
+[![CI](https://github.com/sdux-io/core/actions/workflows/ci.yml/badge.svg)](https://github.com/sdux-io/core/actions/workflows/ci.yml)
+[![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
+![Node: >=20](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)
 
-- Extensions run in hidden, sandboxed, cross-origin iframes (optionally in a
-  worker inside that iframe). They never touch the portal's DOM.
-- Portal and extension talk JSON-RPC 2.0 over a private `MessageChannel`.
-- An extension renders by sending a JSON component tree (`sdux.render`).
-  The portal maps each node `type` to a real component in its own UI framework.
-- Interactions are **actions**: serialisable descriptors in the tree that the
-  portal wires to real event handlers and the host routes back to the extension.
+**Server Driven UX for portals built from independently hosted extensions.**
+
+`@sdux/core` lets a portal render UI that is *described* by extensions hosted
+on other origins, without ever running their code in its own page. An
+extension sends a JSON component tree; the portal draws it with its own
+components and routes interactions back. A broken or hostile extension cannot
+touch the portal's DOM, styles, cookies or other extensions.
+
+> **Status: early development (0.1.0).** The protocol and APIs may change
+> before 1.0, and the package is not yet published to npm.
+
+## Contents
+
+- [Features](#features)
+- [How it works](#how-it-works)
+- [Installation](#installation)
+- [Quick start](#quick-start)
+- [Core concepts](#core-concepts)
+- [Package entry points](#package-entry-points)
+- [Examples](#examples)
+- [Documentation](#documentation)
+- [Development](#development)
+- [Contributing](#contributing)
+- [Security](#security)
+- [Licence](#licence)
+
+## Features
+
+- **Isolation by default.** Each extension runs in a hidden, sandboxed,
+  opaque-origin iframe, optionally in a worker inside it.
+- **JSON-RPC 2.0 messaging.** Portal and extension talk over a private
+  `MessageChannel` with `namespace.method` naming and request/response
+  correlation, so both sides simply `await` calls.
+- **Framework-agnostic rendering.** Extensions describe UI with a standard
+  component vocabulary; the portal maps each node type to a component in
+  React, Vue, plain DOM or anything else.
+- **Validated input.** The host checks every tree, action and call an
+  extension sends (size limits, unsafe URLs, namespace ownership, rate limits,
+  timeouts) before the portal sees it.
+- **Forms.** JSON Schema crosses the boundary, so extensions can author with
+  Zod, Valibot or by hand, and the portal validates client-side.
+- **Routing.** Each extension owns the URLs under its mount and declares
+  routes with familiar patterns such as `/invoices/:id`.
+- **Partials.** One extension can embed a piece of another's UI inside its
+  own page.
+- **Explicit grants.** Embedding and cross-extension calls work only when the
+  consumer `requires` them and the provider `permits` them.
+- **No runtime dependencies.**
+
+## How it works
 
 ```
  portal page                               extension (other origin)
@@ -23,22 +66,28 @@ code in its own page.
 └──────────────────────────────┘          └───────────────────────────┘
 ```
 
-## Repository layout
+1. The portal registers an extension by manifest and loads its entry page
+   into a sandboxed iframe.
+2. The two sides handshake and switch to a private `MessagePort`.
+3. The extension calls `sdux.render` with a component tree. The host
+   validates it and emits a `render` event for the portal to draw.
+4. Interactive props in the tree are **actions**: serialisable descriptors
+   the portal wires to real event handlers. When one fires, the host routes
+   it back to the extension that owns it.
 
-| Path | What it is |
-| --- | --- |
-| `packages/core` | `@sdux/core`: protocol, host runtime, extension SDK |
-| `examples/portal-vanilla` | Reference portal: a plain-DOM implementation of the standard components |
-| `examples/extension-hello` | A well-behaved extension: tabs, buttons, table, and a Zod-backed form |
-| `examples/extension-customers` | Offers a partial that `hello` embeds in its invoice page |
-| `examples/extension-rogue` | A hostile extension that tries to break out, run in a worker |
-| `docs/protocol.md` | Wire protocol reference |
-| `docs/routing.md` | Routing: mounts, route patterns, navigation |
-| `docs/partials.md` | Partials: embedding one extension's UI in another's page |
-| `docs/forms.md` | Forms: schemas across the boundary, validation tiers, conditional elements |
-| `docs/security.md` | Isolation model and what a portal must do |
+## Installation
 
-## Writing an extension
+```sh
+npm install @sdux/core
+```
+
+The package is ESM-only, ships its own TypeScript types and needs Node 20 or
+later for tooling. Until the first npm release, build it from this repository
+(see [Development](#development)).
+
+## Quick start
+
+### Write an extension
 
 ```ts
 import { connect, ui } from '@sdux/core/extension';
@@ -57,7 +106,7 @@ await ext.render(
 );
 ```
 
-`ui.*` are typed helpers; on the wire that tree is plain JSON:
+`ui.*` are typed helpers. On the wire that tree is plain JSON:
 
 ```json
 {
@@ -68,27 +117,12 @@ await ext.render(
 }
 ```
 
-To get data back with an action, put it in a node's `context`. It is never
-rendered, applies to every action at or below that node, and arrives as the
-handler's third argument:
+Register methods and routes straight after `connect()` resolves. To keep
+heavy work off the main thread, put the extension code in a worker and make
+the entry page just `startWorker('extension.js')`; `connect()` works the same
+in both places.
 
-```ts
-const pay = (_event: null, _params: null, context: { invoiceId: number }) => charge(context.invoiceId);
-
-ui.card({ context: { invoiceId: 7 } }, [ui.button({ label: 'Pay', onClick: ext.action(pay) })]);
-```
-
-Each extension owns the URLs under its mount and routes within them:
-
-```ts
-ext.route('/invoices/:id', ({ params }) => showInvoice(params.id));
-```
-
-Register methods and routes straight after `connect()` resolves. To keep heavy work off
-the main thread, put the code above in a worker and make the entry page just
-`startWorker('extension.js')`; `connect()` works the same in both places.
-
-## Writing a portal
+### Write a portal
 
 ```ts
 import { bindHistory, createHost, createComponentRegistry } from '@sdux/core/host';
@@ -111,8 +145,76 @@ bindHistory(host);
 await host.load('billing');
 ```
 
-The host validates everything an extension sends before you see it. See
-[docs/security.md](docs/security.md) for what remains the portal's job.
+The host validates everything an extension sends before you see it.
+[docs/security.md](docs/security.md) lists what remains the portal's job.
+
+## Core concepts
+
+### Context
+
+To get data back with an action, put it in a node's `context`. It is never
+rendered, applies to every action at or below that node, and arrives as the
+handler's third argument:
+
+```ts
+const pay = (_event: null, _params: null, context: { invoiceId: number }) => charge(context.invoiceId);
+
+ui.card({ context: { invoiceId: 7 } }, [ui.button({ label: 'Pay', onClick: ext.action(pay) })]);
+```
+
+### Forms
+
+A form carries a JSON Schema that the portal validates as the user types. The
+extension has the final say on submit and can return per-field errors.
+Elements can be shown or enabled conditionally with schema predicates.
+
+```ts
+import { asJsonSchema } from '@sdux/core';
+import { z } from 'zod';
+
+const Settings = z.object({ name: z.string().min(2), email: z.email() });
+
+ui.form({ id: 'settings', schema: asJsonSchema(z.toJSONSchema(Settings)), onSubmit: ext.action(submit) }, [
+  ui.textInput({ name: 'name', label: 'Name' }),
+  ui.textInput({ name: 'email', label: 'Email', kind: 'email' }),
+]);
+```
+
+More in [docs/forms.md](docs/forms.md).
+
+### Routing
+
+Each extension owns the URLs under its mount (by default `/<id>`) and routes
+within them. Path parameters are extracted and typed from the pattern:
+
+```ts
+ext.route('/invoices/:id', ({ params }) => showInvoice(params.id));
+```
+
+More in [docs/routing.md](docs/routing.md).
+
+### Partials and grants
+
+An extension can offer a fragment of UI for others to embed, and another can
+place it in its own tree. Context does not cross the boundary.
+
+```ts
+// customers extension
+ext.partial('/customers/:key/card', ({ params }) => ui.card({ title: nameOf(params.key) }));
+
+// billing extension
+ui.partial({ extension: 'customers', route: '/customers/northwind/card' });
+```
+
+Embedding and cross-extension calls are granted statically in the manifests,
+and both sides must agree:
+
+```ts
+host.register({ id: 'billing', entry: '…', requires: { embed: ['customers:/customers/:key/card'] } });
+host.register({ id: 'customers', entry: '…', permits: { embed: { '/customers/:key/card': ['billing'] } } });
+```
+
+More in [docs/partials.md](docs/partials.md).
 
 ## Package entry points
 
@@ -123,7 +225,40 @@ The host validates everything an extension sends before you see it. See
 | `@sdux/core/extension` | `connect`, `startWorker`, `h` / `ui` builders, route patterns |
 | `@sdux/core/testing` | In-process connector for unit tests |
 
+## Examples
+
+The repository includes a reference portal and three extensions:
+
+| Path | What it is |
+| --- | --- |
+| [`examples/portal-vanilla`](examples/portal-vanilla) | Reference portal: a plain-DOM implementation of the standard components |
+| [`examples/extension-hello`](examples/extension-hello) | A well-behaved extension: tabs, buttons, table, routes and a Zod-backed form |
+| [`examples/extension-customers`](examples/extension-customers) | Offers a partial that `hello` embeds in its invoice page |
+| [`examples/extension-rogue`](examples/extension-rogue) | A hostile extension that tries to break out, run in a worker |
+
+Run them with:
+
+```sh
+pnpm install
+pnpm examples
+```
+
+Then open <http://localhost:5173>. The extensions are served from a different
+origin (`http://127.0.0.1:5174`), as they would be in production.
+
+## Documentation
+
+| Document | Covers |
+| --- | --- |
+| [docs/protocol.md](docs/protocol.md) | Wire protocol reference |
+| [docs/security.md](docs/security.md) | Isolation model and what a portal must do |
+| [docs/forms.md](docs/forms.md) | Schemas across the boundary, validation tiers, conditional elements |
+| [docs/routing.md](docs/routing.md) | Mounts, route patterns, navigation |
+| [docs/partials.md](docs/partials.md) | Embedding one extension's UI in another's page, and grants |
+
 ## Development
+
+Requires Node 20 or later and [pnpm](https://pnpm.io) 10.
 
 ```sh
 pnpm install
@@ -133,6 +268,27 @@ pnpm build
 pnpm examples      # portal on http://localhost:5173, extensions on http://127.0.0.1:5174
 pnpm e2e           # browser smoke test; first run: pnpm --filter sdux-examples exec playwright install chromium
 ```
+
+The library lives in [`packages/core`](packages/core); everything under
+[`examples`](examples) is for development and demonstration only and is not
+published.
+
+## Contributing
+
+Issues and pull requests are welcome. For anything larger than a small fix,
+please open an issue first so the approach can be agreed before you invest
+time in it.
+
+Before opening a pull request, make sure `pnpm typecheck`, `pnpm test` and
+`pnpm e2e` pass, and add tests for behaviour you change. Changes to the wire
+protocol should update [docs/protocol.md](docs/protocol.md).
+
+## Security
+
+SDUX is an isolation boundary, so security reports are taken seriously.
+Please do not open a public issue for a vulnerability. Report it privately
+through [GitHub security advisories](https://github.com/sdux-io/core/security/advisories/new)
+instead.
 
 ## Licence
 
