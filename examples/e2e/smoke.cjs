@@ -134,6 +134,12 @@ async function main() {
       assert.equal(await main.getByText('That name is taken').count(), 0);
     });
 
+    await step('a button inside a form sees the current values without submitting', async () => {
+      await main.getByRole('button', { name: 'Check name' }).click();
+      await main.getByText('“Grace” is available.').waitFor();
+      assert.equal(await main.locator('[aria-invalid="true"]').count(), 0);
+    });
+
     await step('submit carries visible, hidden and conditionally hidden values', async () => {
       await main.getByLabel('Plan').selectOption('enterprise'); // hides seats; its value is kept
       await main.getByLabel('Plan').selectOption('team');

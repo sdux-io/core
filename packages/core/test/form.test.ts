@@ -83,6 +83,17 @@ describe('FormController', () => {
     expect(c.beginSubmit()).toBeUndefined(); // no double submit
   });
 
+  it('gives other actions the current values without validating or submitting', () => {
+    const c = new FormController(form());
+    c.setValue('name', 'A'); // too short to submit
+    const event = c.actionEvent();
+    expect(event.values).toMatchObject({ name: 'A' });
+    expect(c.pending).toBe(false);
+    expect(c.errorFor('name')).toBeUndefined(); // untouched fields stay quiet
+    c.setValue('name', 'Ada');
+    expect(event.values).toMatchObject({ name: 'A' }); // a copy, not a live view
+  });
+
   it('shows errors returned by the extension and clears them on edit', () => {
     const c = new FormController(form({ name: 'Ada' }));
     c.beginSubmit();

@@ -42,6 +42,10 @@ ext.route('/files/*', ({ params }) => renderFile(params['*']));
   supplies a fallback.
 - `ext.onLeave(fn)` runs when the portal moves to a URL this extension does
   not own. The extension keeps running, so coming back is instant.
+- If the extension is started again while the portal is still at one of its
+  URLs (after a crash, or `host.unload` then `host.load`), it is handed that
+  route again, with the same state, and the portal sees `route` and `routed`
+  as for any navigation. Everything else it held in memory is gone.
 
 To move, ask the portal:
 

@@ -262,6 +262,11 @@ describe('partials', () => {
     expect(findNode(after, 'fine')!.children).toEqual([]);
     expect(findNode(after, 'own')!.props!.text).toBe('billing content');
     expect(host.status('billing')).toBe('active');
+
+    // It comes back: the slots are requested again without the embedder doing anything.
+    const recovered = rendered((next) => status(next, 'fine') === 'ready' && status(next, 'broken') === 'error');
+    await host.load('crm');
+    expect(findNode(await recovered, 'fine')!.children![0]!.props!.text).toBe('ok');
   });
 
   it('allows nesting up to a limit', async () => {

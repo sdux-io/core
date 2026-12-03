@@ -25,7 +25,10 @@ export type StandardComponents = {
   };
   'sdux.heading': { text: string; level?: 1 | 2 | 3 };
   'sdux.text': { text: string; variant?: 'body' | 'muted' | 'code' };
-  /** `onClick` event: `null`. */
+  /**
+   * `onClick` event: `null`, or inside an `sdux.form` `{ values }`: the form's
+   * current values, not validated.
+   */
   'sdux.button': {
     label: string;
     variant?: 'primary' | 'secondary' | 'danger';
@@ -40,6 +43,8 @@ export type StandardComponents = {
   /**
    * Groups fields. The portal owns the values while the user edits and checks
    * them against `schema` before submitting.
+   * A button or link inside the form gets the current values with its own
+   * action, so it can act on them without submitting.
    * `onSubmit` event: `{ values }`, nested by dotted field name; the handler
    * returns a `FormSubmitResult`.
    */
@@ -80,7 +85,7 @@ export type StandardComponents = {
     rows: { [key: string]: Json | undefined }[];
     onRowSelect?: SduxAction;
   };
-  /** Either navigates to `href` or fires `onClick` (event: `null`). */
+  /** Either navigates to `href` or fires `onClick` (event: `null`, or `{ values }` inside an `sdux.form`). */
   'sdux.link': { text: string; href?: string; onClick?: SduxAction };
   'sdux.alert': { text: string; title?: string; level?: 'info' | 'success' | 'warning' | 'error' };
   'sdux.divider': Record<string, never>;

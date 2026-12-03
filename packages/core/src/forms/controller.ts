@@ -157,6 +157,15 @@ export class FormController {
     return this.snapshot;
   }
 
+  /**
+   * The event payload for an action fired inside the form by anything other
+   * than submitting it, such as a button: the values as they stand. Nothing
+   * is validated and the form's state does not change.
+   */
+  actionEvent(): { values: JsonObject } {
+    return { values: structuredClone(this.getValues()) };
+  }
+
   // ---- conditions ---------------------------------------------------------
 
   /** Whether a node inside the form should be shown, by its own `visibleWhen`. */

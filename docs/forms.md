@@ -77,6 +77,32 @@ const submit = async ({ values }, _params, context) => {
 no field. An error for a field that is not on screen is shown at form level
 rather than dropped. A server error on a field clears when the user edits it.
 
+## Other actions in a form
+
+A button or link inside a form receives the form's current values as its
+event, so it can act on them without submitting: "Test connection", "Save
+draft", "Check availability".
+
+```ts
+const checkName = async ({ values }: { values: { name?: string } }) => {
+  const taken = values.name !== undefined && (await nameTaken(values.name));
+  await ext.update('main', 'name-hint', { text: taken ? 'Taken' : 'Available' });
+};
+
+ui.form({ id: 'settings', schema, onSubmit: ext.action(submit) }, [
+  ui.textInput({ name: 'name', label: 'Name' }),
+  ui.button({ label: 'Check name', onClick: ext.action(checkName) }),
+]);
+```
+
+- The values have the same shape as on submit, but **nothing has been
+  validated**: required fields may be missing and others may be invalid.
+- The form is not marked as submitting and what the handler returns is not
+  applied to it. To show a result, update a node.
+- Outside a form the event is `null`, as before.
+
+A portal gets the payload from `FormController.actionEvent()`.
+
 ## Fields and values
 
 - A field is any node inside an `sdux.form` with a string `name` prop, so

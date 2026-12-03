@@ -124,6 +124,33 @@ describe('host routing', () => {
     expect(await host.navigate('/nowhere')).toEqual({ url: '/nowhere', notFound: true });
   });
 
+  it('hands the current route back to its owner when the owner is loaded again', async () => {
+    start({ billing: undefined, crm: undefined });
+    await host.navigate('/billing/invoices/7?tab=lines', { state: { scroll: 40 } });
+    const routed = events('routed');
+    const again = () => new Promise<void>((resolve) => host.on('routed', () => resolve()));
+
+    host.unload('billing', 'crashed');
+    routes.length = 0;
+    const done = again();
+    await host.load('billing');
+    await done;
+    expect(routes).toEqual(['billing:invoice 7 {"tab":"lines"} {"scroll":40}']);
+    expect(routed).toEqual([{ url: '/billing/invoices/7?tab=lines', extensionId: 'billing', notFound: false, title: 'Invoice 7' }]);
+
+    // Loading something that does not own the current route sends it nothing.
+    await host.load('crm');
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(routes).toHaveLength(1);
+
+    // A navigation that has to load the owner delivers the route once, not twice.
+    host.unload('crm');
+    routes.length = 0;
+    await host.navigate('/crm');
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(routes).toEqual(['crm:/ null']);
+  });
+
   it('tells an extension when the portal leaves it, and keeps it running', async () => {
     start({ billing: undefined, crm: undefined });
     await host.navigate('/billing');

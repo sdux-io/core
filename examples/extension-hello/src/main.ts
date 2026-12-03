@@ -52,6 +52,12 @@ async function main(ext: SduxExtension) {
     await ext.notify(`The portal says you are ${user.name}.`, { level: 'info' });
   };
 
+  const checkName = async ({ values }: { values: { name?: string } }) => {
+    const name = values.name?.trim();
+    const text = !name ? 'Enter a name to check.' : name.toLowerCase() === 'admin' ? `“${name}” is taken.` : `“${name}” is available.`;
+    await ext.update(SURFACE, 'form-result', { level: 'info', text });
+  };
+
   const submit = async (
     { values }: { values: unknown },
     _params: null,
@@ -113,6 +119,8 @@ async function main(ext: SduxExtension) {
         ui.tab({ id: 'settings', label: 'Settings', context: { accountId: 'acct_42' } }, [
           ui.form({ id: 'settings-form', submitLabel: 'Save', schema: settingsSchema, onSubmit: ext.action(submit) }, [
             ui.textInput({ name: 'name', label: 'Name', placeholder: 'Ada Lovelace' }),
+            // Not a submit: a button inside a form is handed the values as they stand, unvalidated.
+            ui.button({ id: 'check-name', label: 'Check name', onClick: ext.action(checkName) }),
             ui.textInput({ name: 'email', label: 'Email', kind: 'email', placeholder: 'ada@example.com' }),
             ui.select({
               name: 'plan',
