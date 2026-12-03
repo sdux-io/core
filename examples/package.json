@@ -1,0 +1,19 @@
+{
+  "name": "sdux-examples",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node dev.mjs",
+    "e2e": "node e2e/smoke.cjs",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@sdux/core": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "playwright": "1.63.0",
+    "typescript": "^5.9.0"
+  }
+}

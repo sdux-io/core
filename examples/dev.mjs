@@ -1,0 +1,81 @@
+// Builds the examples and serves them from two different sites, so the
+// portal and its extensions are genuinely cross-origin:
+//   portal      http://localhost:5173
+//   extensions  http://127.0.0.1:5174/<name>/
+import { build, context } from 'esbuild';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { extname, join, normalize, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('.', import.meta.url));
+const coreSrc = resolve(root, '../packages/core/src');
+const watch = process.argv.includes('--watch');
+
+export const PORTAL_PORT = Number(process.env.PORTAL_PORT ?? 5173);
+export const EXTENSION_PORT = Number(process.env.EXTENSION_PORT ?? 5174);
+
+const options = {
+  bundle: true,
+  format: 'iife', // classic scripts: a sandboxed (opaque-origin) page can load them without CORS
+  target: 'es2022',
+  sourcemap: 'inline',
+  logLevel: 'info',
+  alias: {
+    '@sdux/core/host': join(coreSrc, 'host/index.ts'),
+    '@sdux/core/extension': join(coreSrc, 'extension/index.ts'),
+    '@sdux/core': join(coreSrc, 'index.ts'),
+  },
+  define: { __EXTENSION_ORIGIN__: JSON.stringify(`http://127.0.0.1:${EXTENSION_PORT}`) },
+  entryPoints: {
+    'portal-vanilla/dist/portal': join(root, 'portal-vanilla/src/main.ts'),
+    'extension-hello/dist/extension': join(root, 'extension-hello/src/main.ts'),
+    'extension-customers/dist/extension': join(root, 'extension-customers/src/main.ts'),
+    'extension-rogue/dist/extension': join(root, 'extension-rogue/src/main.ts'),
+    'extension-rogue/dist/boot': join(root, 'extension-rogue/src/boot.ts'),
+  },
+  outdir: root,
+};
+
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+
+function serve(dir, port, host, spa = false) {
+  const base = resolve(root, dir);
+  const server = createServer(async (req, res) => {
+    let path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    if (path.endsWith('/')) path += 'index.html';
+    const file = normalize(join(base, path));
+    if (!file.startsWith(base)) return void res.writeHead(403).end();
+    try {
+      const body = await readFile(file);
+      res.writeHead(200, {
+        'content-type': `${TYPES[extname(file)] ?? 'application/octet-stream'}; charset=utf-8`,
+        'cache-control': 'no-store',
+        // Sandboxed extension pages have an opaque origin; they need this to fetch their own worker script.
+        'access-control-allow-origin': '*',
+      });
+      res.end(body);
+    } catch {
+      // The portal is a single page: any path that is not a file is a route.
+      if (!spa || extname(file)) return void res.writeHead(404).end('Not found');
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+      res.end(await readFile(join(base, 'index.html')));
+    }
+  });
+  return new Promise((done) => server.listen(port, host, () => done(server)));
+}
+
+export async function start() {
+  if (watch) await (await context(options)).watch();
+  else await build(options);
+  const servers = [
+    await serve('portal-vanilla', PORTAL_PORT, 'localhost', true),
+    await serve('.', EXTENSION_PORT, '127.0.0.1'),
+  ];
+  return { url: `http://localhost:${PORTAL_PORT}/`, close: () => servers.forEach((s) => s.close()) };
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const { url } = await start();
+  console.log(`\n  Portal:     ${url}\n  Extensions: http://127.0.0.1:${EXTENSION_PORT}/extension-<name>/\n`);
+}

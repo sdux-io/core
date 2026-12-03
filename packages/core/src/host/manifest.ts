@@ -1,0 +1,47 @@
+import { SDUX_NAMESPACE } from '../protocol/messages';
+import { validateGrants, type Permits, type Requires } from './grants';
+import { MOUNT_PATTERN } from './routing';
+
+/** How a portal describes an extension it is willing to load. */
+export interface ExtensionManifest {
+  /** Unique id and the extension's method namespace. Lowercase letters, digits and dashes. */
+  id: string;
+  /** URL of the extension's HTML entry page. Loaded client-side into a sandboxed iframe. */
+  entry: string;
+  name?: string;
+  version?: string;
+  /**
+   * The URL prefix this extension owns, e.g. `/billing`. Default `/<id>`.
+   * Everything below it is the extension's to route. `/` makes it the
+   * fallback for URLs no other extension owns.
+   */
+  mount?: string;
+  /** Surfaces this extension may render into. Omit to allow every host surface. */
+  surfaces?: string[];
+  /** What this extension needs from others. Takes effect only where the other side `permits` it. */
+  requires?: Requires;
+  /** What this extension offers to others, and to whom. */
+  permits?: Permits;
+}
+
+const ID_PATTERN = /^[a-z][a-z0-9-]{0,63}$/;
+
+export function validateManifest(manifest: ExtensionManifest, reserved: Iterable<string> = []): void {
+  if (!ID_PATTERN.test(manifest.id)) {
+    throw new Error(`Invalid extension id "${manifest.id}": use lowercase letters, digits and dashes`);
+  }
+  if (manifest.id === SDUX_NAMESPACE || [...reserved].includes(manifest.id)) {
+    throw new Error(`Extension id "${manifest.id}" is reserved`);
+  }
+  if (typeof manifest.entry !== 'string' || manifest.entry.length === 0) {
+    throw new Error(`Extension "${manifest.id}" has no entry URL`);
+  }
+  if (manifest.mount !== undefined && !MOUNT_PATTERN.test(manifest.mount)) {
+    throw new Error(`Extension "${manifest.id}" mount must look like "/segment/segment"`);
+  }
+  validateGrants(manifest);
+  const absolute = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(manifest.entry);
+  if (absolute && !['http', 'https'].includes(absolute[1]!.toLowerCase())) {
+    throw new Error(`Extension "${manifest.id}" entry must be an http(s) URL`);
+  }
+}

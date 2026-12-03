@@ -1,0 +1,827 @@
+import { ErrorCode, RpcError } from '../protocol/errors';
+import { splitMethod, type Json, type JsonObject } from '../protocol/jsonrpc';
+import {
+  ExtensionMethod,
+  HostMethod,
+  PROTOCOL_VERSION,
+  SDUX_NAMESPACE,
+  isCompatibleVersion,
+  type ActionInvocation,
+  type HandshakeResult,
+  type NotifyLevel,
+  type PartialRequest,
+  type RouteRequest,
+} from '../protocol/messages';
+import { RpcPeer } from '../rpc/peer';
+import type { PartialStatus } from '../schema/components';
+import { BUILTIN_FORMATS } from '../schema/json-schema';
+import { findNode, isAction, resolveContext, type SduxAction, type SduxNode } from '../schema/node';
+import { validateContext, validateProps, validateTree, type TreeLimits } from '../schema/validate';
+import { createIframeConnector, type Connection, type Connector } from './connector';
+import { Emitter } from './emitter';
+import { decideCall, decideEmbed, findUnmetRequirements, type UnmetRequirement } from './grants';
+import { validateManifest, type ExtensionManifest } from './manifest';
+import { RateLimiter } from './rate-limit';
+import { classifyLink, parsePortalUrl, pathWithin, type LinkTarget } from './routing';
+
+export type ExtensionStatus = 'registered' | 'loading' | 'active' | 'failed' | 'unloaded';
+
+export type HostEvents = {
+  /** A surface has a new tree. `updatedId` is set when it came from `sdux.update`. */
+  render: { extensionId: string; surface: string; tree: SduxNode; updatedId?: string };
+  /** A surface was cleared, by the extension or because it was unloaded. */
+  dispose: { extensionId: string; surface: string };
+  /**
+   * An extension asked to go somewhere. Nothing has happened yet: the portal
+   * decides, updates its address bar and calls `host.navigate(target.url)`.
+   * `state` is present only when the extension is navigating within itself.
+   */
+  navigate: { extensionId: string; to: string; target: LinkTarget; replace: boolean; state?: Json };
+  /** The portal is now at `url`. `extensionId` is its owner; absent means no extension is mounted there. */
+  route: { url: string; extensionId?: string; path?: string };
+  /** The owner has handled the route (or failed to). Not emitted for navigations that were superseded. */
+  routed: { url: string; extensionId?: string; title?: string; notFound: boolean; error?: string };
+  notify: { extensionId: string; message: string; level: NotifyLevel; title?: string };
+  status: { extensionId: string; status: ExtensionStatus; reason?: string };
+  /** An extension sent something the host rejected. Useful for diagnostics. */
+  violation: { extensionId: string; method: string; error: RpcError };
+};
+
+export type HostMethodHandler = (
+  params: Json | undefined,
+  context: { extensionId: string },
+) => Json | undefined | void | Promise<Json | undefined | void>;
+
+export interface HeartbeatOptions {
+  /** Time between pings. Default 15 000 ms. */
+  intervalMs?: number;
+  /** Time to wait for each pong. Default 5 000 ms. */
+  timeoutMs?: number;
+  /** Consecutive missed pongs before the extension is unloaded. Default 2. */
+  maxMissed?: number;
+}
+
+export interface HostOptions {
+  /** Surfaces extensions may render into, e.g. `['main', 'panel']`. */
+  surfaces: readonly string[];
+  /** Component types to advertise to extensions (e.g. `registry.types()`). */
+  components?: readonly string[];
+  /** Names of custom schema `format`s the portal's forms support, advertised alongside the built-in ones. */
+  formats?: readonly string[];
+  /** Information about the portal handed to each extension at handshake (theme, locale...). */
+  metadata?: Json | ((manifest: ExtensionManifest) => Json);
+  /** How extensions are started. Default: hidden sandboxed iframes. */
+  connector?: Connector;
+  /** Time allowed for an extension to load and handshake. Default 10 000 ms. */
+  loadTimeoutMs?: number;
+  /** Time allowed for an extension to answer a request. Default 10 000 ms. */
+  requestTimeoutMs?: number;
+  /**
+   * How long an unloaded extension's frame is kept so it can react to
+   * `sdux.shutdown`. Its channel is closed immediately either way, and a
+   * failed extension is removed at once. Default 250 ms.
+   */
+  shutdownGraceMs?: number;
+  /** Liveness checks; `false` disables them. */
+  heartbeat?: HeartbeatOptions | false;
+  /** Inbound message budget per extension. Default 100/s with a burst of 200; `false` disables it. */
+  rateLimit?: { perSecond: number; burst: number } | false;
+  treeLimits?: Partial<TreeLimits>;
+  /** How deeply partials may embed further partials. Default 4. */
+  maxPartialDepth?: number;
+}
+
+/** How one navigation ended. */
+export interface RouteOutcome {
+  url: string;
+  extensionId?: string;
+  title?: string;
+  notFound: boolean;
+  error?: string;
+  /** A later navigation started before this one finished. */
+  superseded?: boolean;
+}
+
+/** One `sdux.partial` node on screen: a slot in `embedder`'s tree that `owner` fills. */
+interface PartialMount {
+  /** Private surface the owner renders the partial through. */
+  surface: string;
+  owner: string;
+  embedder: string;
+  embedderSurface: string;
+  route: string;
+  /** The provider's partial pattern the grant was given for. */
+  pattern: string;
+  depth: number;
+  status: PartialStatus;
+  error?: string;
+  disposed: boolean;
+}
+
+const PARTIAL = 'sdux.partial';
+
+/** Visit the partial nodes of a tree in a stable order, with the key that identifies each across re-renders. */
+function eachPartial(tree: SduxNode, visit: (node: SduxNode, key: string) => void): void {
+  let anonymous = 0;
+  const walk = (node: SduxNode) => {
+    if (node.type === PARTIAL) return visit(node, node.id ?? `@${anonymous++}`);
+    node.children?.forEach(walk);
+  };
+  walk(tree);
+}
+
+interface ExtensionRecord {
+  manifest: ExtensionManifest;
+  mount: string;
+  /** Partials this extension serves, by their private surface. */
+  partials: Map<string, PartialMount>;
+  /** Partials embedded in this extension's surfaces: surface, then node key. */
+  embeds: Map<string, Map<string, PartialMount>>;
+  status: ExtensionStatus;
+  /** What the portal renders from: actions carry their resolved context. */
+  trees: Map<string, SduxNode>;
+  /** What the extension sent, kept so updates can be applied and context re-resolved. */
+  sources: Map<string, SduxNode>;
+  loading?: Promise<void>;
+  connection?: Connection;
+  peer?: RpcPeer;
+  limiter?: RateLimiter;
+  handshook: boolean;
+  /** Settles the pending load: no argument on handshake, an error if torn down first. */
+  onHandshake?: (error?: Error) => void;
+  heartbeat?: ReturnType<typeof setInterval>;
+  missed: number;
+}
+
+function asObject(params: Json | undefined, method: string): JsonObject {
+  if (typeof params !== 'object' || params === null || Array.isArray(params)) {
+    throw new RpcError(ErrorCode.InvalidParams, `"${method}" expects an object`);
+  }
+  return params;
+}
+
+function requireString(object: JsonObject, key: string, method: string): string {
+  const value = object[key];
+  if (typeof value !== 'string' || value.length === 0) {
+    throw new RpcError(ErrorCode.InvalidParams, `"${method}" requires a string "${key}"`);
+  }
+  return value;
+}
+
+/**
+ * The portal side of SDUX: owns the extension registry, starts extensions in
+ * isolation, validates everything they send and turns it into events the
+ * portal renders from.
+ *
+ * An extension's identity is always the channel its message arrived on. The
+ * namespace in a method name only routes; it never authenticates.
+ */
+export class SduxHost {
+  private readonly extensions = new Map<string, ExtensionRecord>();
+  private readonly exposed = new Map<string, HostMethodHandler>();
+  private readonly emitter = new Emitter<HostEvents>();
+  private readonly connector: Connector;
+  private destroyed = false;
+  private current: { url: string; extensionId?: string; path?: string } | undefined;
+  private navigation = 0;
+  private partialSeq = 0;
+
+  constructor(private readonly options: HostOptions) {
+    this.connector = options.connector ?? createIframeConnector();
+  }
+
+  // ---- registry ---------------------------------------------------------
+
+  register(manifest: ExtensionManifest): void {
+    const portalNamespaces = [...this.exposed.keys()].map((method) => splitMethod(method)!.namespace);
+    validateManifest(manifest, portalNamespaces);
+    if (this.extensions.has(manifest.id)) throw new Error(`Extension "${manifest.id}" is already registered`);
+    const mount = manifest.mount ?? `/${manifest.id}`;
+    for (const other of this.extensions.values()) {
+      if (other.mount === mount) throw new Error(`Mount "${mount}" is already used by "${other.manifest.id}"`);
+    }
+    this.extensions.set(manifest.id, {
+      manifest: { ...structuredClone(manifest), mount },
+      mount,
+      status: 'registered',
+      trees: new Map(),
+      sources: new Map(),
+      partials: new Map(),
+      embeds: new Map(),
+      handshook: false,
+      missed: 0,
+    });
+    this.emitter.emit('status', { extensionId: manifest.id, status: 'registered' });
+  }
+
+  unregister(extensionId: string): void {
+    if (!this.extensions.has(extensionId)) return;
+    this.unload(extensionId, 'unregistered');
+    this.extensions.delete(extensionId);
+  }
+
+  list(): { manifest: ExtensionManifest; status: ExtensionStatus }[] {
+    return [...this.extensions.values()].map(({ manifest, status }) => ({ manifest, status }));
+  }
+
+  /**
+   * `requires` entries that no registered extension satisfies: the provider
+   * is not registered, does not offer the item, or does not permit this
+   * consumer. Call it once everything is registered to catch misconfiguration.
+   */
+  unmetRequirements(): UnmetRequirement[] {
+    return findUnmetRequirements([...this.extensions.values()].map((record) => record.manifest));
+  }
+
+  status(extensionId: string): ExtensionStatus | undefined {
+    return this.extensions.get(extensionId)?.status;
+  }
+
+  /** The tree an extension currently has on a surface, if any. */
+  getTree(extensionId: string, surface: string): SduxNode | undefined {
+    return this.extensions.get(extensionId)?.trees.get(surface);
+  }
+
+  on<K extends keyof HostEvents>(event: K, listener: (payload: HostEvents[K]) => void): () => void {
+    return this.emitter.on(event, listener);
+  }
+
+  // ---- portal API for extensions ---------------------------------------
+
+  /**
+   * Offer a portal-specific method to extensions, e.g. `portal.getUser`.
+   * The namespace must not be `sdux` or a registered extension id.
+   */
+  expose(method: string, handler: HostMethodHandler): void {
+    const parts = splitMethod(method);
+    if (!parts) throw new Error(`"${method}" must look like "<namespace>.<method>"`);
+    if (parts.namespace === SDUX_NAMESPACE || this.extensions.has(parts.namespace)) {
+      throw new Error(`Namespace "${parts.namespace}" is not available for portal methods`);
+    }
+    this.exposed.set(method, handler);
+  }
+
+  // ---- routing ----------------------------------------------------------
+
+  /** Which extension owns a portal URL, and the path below its mount. Longest mount wins. */
+  resolve(url: string): { url: string; extensionId: string; path: string; query: Record<string, string> } | undefined {
+    const parsed = parsePortalUrl(url);
+    if (!parsed) return undefined;
+    let best: { record: ExtensionRecord; path: string } | undefined;
+    for (const record of this.extensions.values()) {
+      const path = pathWithin(record.mount, parsed.path);
+      if (path !== undefined && (!best || record.mount.length > best.record.mount.length)) best = { record, path };
+    }
+    return best && { url: parsed.url, extensionId: best.record.manifest.id, path: best.path, query: parsed.query };
+  }
+
+  /**
+   * Work out where a link written by an extension points: relative links are
+   * relative to its mount. Use it to give `sdux.link` a real `href`.
+   */
+  resolveLink(extensionId: string, to: string): LinkTarget {
+    const record = this.extensions.get(extensionId);
+    if (!record) return { kind: 'invalid', url: to };
+    const target = classifyLink(to, record.mount);
+    if (target.kind !== 'internal') return target;
+    const owner = this.resolve(target.url);
+    return owner ? { ...target, extensionId: owner.extensionId, path: owner.path } : target;
+  }
+
+  /** The URL the host was last told the portal is at. */
+  get location(): { url: string; extensionId?: string; path?: string } | undefined {
+    return this.current;
+  }
+
+  /**
+   * Tell the host the portal is at `url`. It loads the owning extension if
+   * needed and hands it the route. This does not touch browser history; the
+   * portal's router (or `bindHistory`) owns the address bar.
+   */
+  async navigate(url: string, options: { state?: Json } = {}): Promise<RouteOutcome> {
+    const target = this.resolve(url);
+    const token = ++this.navigation;
+    const previous = this.current;
+    const normalised = target?.url ?? parsePortalUrl(url)?.url ?? url;
+    this.current = target ? { url: normalised, extensionId: target.extensionId, path: target.path } : { url: normalised };
+
+    if (previous?.extensionId !== undefined && previous.extensionId !== target?.extensionId) {
+      const left = this.extensions.get(previous.extensionId);
+      if (left?.peer && left.status === 'active') left.peer.notify(ExtensionMethod.Leave);
+    }
+    this.emitter.emit('route', { ...this.current });
+
+    let outcome: RouteOutcome;
+    if (!target) outcome = { url: normalised, notFound: true };
+    else {
+      const base = { url: normalised, extensionId: target.extensionId };
+      try {
+        await this.load(target.extensionId);
+        const request: RouteRequest = { path: target.path, query: target.query, state: options.state ?? null };
+        const result = await this.extensions.get(target.extensionId)!.peer!.request(ExtensionMethod.Route, request);
+        const reply = typeof result === 'object' && result !== null && !Array.isArray(result) ? result : {};
+        outcome = {
+          ...base,
+          notFound: reply.notFound === true,
+          ...(typeof reply.title === 'string' ? { title: reply.title.slice(0, 200) } : {}),
+        };
+      } catch (error) {
+        outcome = { ...base, notFound: false, error: error instanceof Error ? error.message : String(error) };
+      }
+    }
+    if (token !== this.navigation) return { ...outcome, superseded: true };
+    this.emitter.emit('routed', outcome);
+    return outcome;
+  }
+
+  // ---- lifecycle --------------------------------------------------------
+
+  /** Start an extension if it is not already running. Resolves once it has completed the handshake. */
+  load(extensionId: string): Promise<void> {
+    const record = this.extensions.get(extensionId);
+    if (!record) return Promise.reject(new Error(`Unknown extension "${extensionId}"`));
+    if (this.destroyed) return Promise.reject(new Error('Host is destroyed'));
+    if (record.status === 'active') return Promise.resolve();
+    if (record.loading) return record.loading;
+
+    this.setStatus(record, 'loading');
+    record.loading = this.start(record).then(
+      () => {
+        record.loading = undefined;
+        this.setStatus(record, 'active');
+        this.startHeartbeat(record);
+      },
+      (error: unknown) => {
+        record.loading = undefined;
+        if (record.status === 'loading') {
+          this.teardown(record, 'failed', error instanceof Error ? error.message : String(error));
+        }
+        throw error;
+      },
+    );
+    return record.loading;
+  }
+
+  /** Stop an extension and clear everything it rendered. It can be loaded again later. */
+  unload(extensionId: string, reason?: string): void {
+    const record = this.extensions.get(extensionId);
+    if (!record || (record.status !== 'active' && record.status !== 'loading')) return;
+    this.teardown(record, 'unloaded', reason);
+  }
+
+  destroy(): void {
+    if (this.destroyed) return;
+    for (const id of [...this.extensions.keys()]) this.unload(id, 'host destroyed');
+    this.destroyed = true;
+    this.extensions.clear();
+    this.exposed.clear();
+    this.emitter.clear();
+  }
+
+  // ---- calling into extensions -----------------------------------------
+
+  /**
+   * Fire an action from a rendered tree. Portal components call this from
+   * their real event handlers, passing the event payload the component
+   * contract defines.
+   */
+  invoke(extensionId: string, action: SduxAction, event: Json = null): Promise<Json> {
+    if (!isAction(action)) {
+      return Promise.reject(new RpcError(ErrorCode.InvalidParams, 'Not an action descriptor'));
+    }
+    if (splitMethod(action.$action)?.namespace !== extensionId) {
+      return Promise.reject(
+        new RpcError(ErrorCode.Forbidden, `Action "${action.$action}" does not belong to "${extensionId}"`),
+      );
+    }
+    const invocation: ActionInvocation = { params: action.params ?? null, event, context: action.context ?? {} };
+    return this.send(extensionId, action.$action, invocation);
+  }
+
+  /** Call a method the extension exposed, by its short name. */
+  call(extensionId: string, method: string, params?: Json): Promise<Json> {
+    return this.send(extensionId, `${extensionId}.${method}`, params);
+  }
+
+  private send(extensionId: string, method: string, params: Json | undefined): Promise<Json> {
+    const record = this.extensions.get(extensionId);
+    if (!record?.peer || record.status !== 'active') {
+      return Promise.reject(new RpcError(ErrorCode.Unavailable, `Extension "${extensionId}" is not active`));
+    }
+    return record.peer.request(method, params);
+  }
+
+  // ---- internals --------------------------------------------------------
+
+  private async start(record: ExtensionRecord): Promise<void> {
+    const timeoutMs = this.options.loadTimeoutMs ?? 10_000;
+    const started = Date.now();
+    const connection = await this.connector(record.manifest, { timeoutMs });
+    if (record.status !== 'loading') {
+      connection.dispose(); // unloaded while the frame was still starting
+      throw new Error(`Extension "${record.manifest.id}" was unloaded while loading`);
+    }
+
+    const limit = this.options.rateLimit;
+    record.connection = connection;
+    record.limiter = limit === false ? undefined : new RateLimiter(limit?.perSecond ?? 100, limit?.burst ?? 200);
+    record.handshook = false;
+    record.missed = 0;
+    record.peer = new RpcPeer(connection.transport, {
+      timeoutMs: this.options.requestTimeoutMs ?? 10_000,
+      handler: (method, params) => this.dispatch(record, method, params),
+      onError: (error) => console.error(`[sdux] ${record.manifest.id}:`, error),
+    });
+
+    await new Promise<void>((resolve, reject) => {
+      const remaining = Math.max(0, timeoutMs - (Date.now() - started));
+      const timer = setTimeout(
+        () => reject(new Error(`Extension "${record.manifest.id}" did not complete the handshake`)),
+        remaining,
+      );
+      record.onHandshake = (error) => {
+        clearTimeout(timer);
+        if (error) reject(error);
+        else resolve();
+      };
+    });
+  }
+
+  private startHeartbeat(record: ExtensionRecord): void {
+    const heartbeat = this.options.heartbeat;
+    if (heartbeat === false) return;
+    const intervalMs = heartbeat?.intervalMs ?? 15_000;
+    const timeoutMs = heartbeat?.timeoutMs ?? 5_000;
+    const maxMissed = heartbeat?.maxMissed ?? 2;
+    const peer = record.peer!;
+    let inFlight = false;
+
+    record.heartbeat = setInterval(() => {
+      if (inFlight) return;
+      inFlight = true;
+      peer.request(ExtensionMethod.Ping, undefined, { timeoutMs }).then(
+        () => {
+          inFlight = false;
+          record.missed = 0;
+        },
+        () => {
+          inFlight = false;
+          if (record.peer !== peer || peer.isClosed) return;
+          if (++record.missed >= maxMissed) this.teardown(record, 'failed', 'unresponsive');
+        },
+      );
+    }, intervalMs);
+  }
+
+  private teardown(record: ExtensionRecord, status: ExtensionStatus, reason?: string): void {
+    if (record.heartbeat !== undefined) clearInterval(record.heartbeat);
+    record.heartbeat = undefined;
+    record.onHandshake?.(new Error(`Extension "${record.manifest.id}" was unloaded while loading`));
+    record.onHandshake = undefined;
+
+    if (record.peer && !record.peer.isClosed) {
+      try {
+        record.peer.notify(ExtensionMethod.Shutdown, reason === undefined ? {} : { reason });
+      } catch {
+        // best effort
+      }
+      record.peer.close(`Extension "${record.manifest.id}" was unloaded`);
+    }
+    const connection = record.connection;
+    const graceMs = status === 'unloaded' ? (this.options.shutdownGraceMs ?? 250) : 0;
+    if (connection && graceMs > 0) setTimeout(() => connection.dispose(), graceMs);
+    else connection?.dispose();
+    record.peer = undefined;
+    record.connection = undefined;
+    record.limiter = undefined;
+    record.handshook = false;
+
+    // Partials it embedded go away; partials it served show as failed where they were embedded.
+    for (const embedded of [...record.embeds.values()]) for (const mount of [...embedded.values()]) this.disposePartial(mount);
+    record.embeds.clear();
+    const orphaned = [...record.partials.values()];
+    record.partials.clear();
+    for (const mount of orphaned) {
+      mount.status = 'error';
+      mount.error = `Extension "${record.manifest.id}" is not running`;
+    }
+
+    const surfaces = [...record.trees.keys()];
+    record.trees.clear();
+    record.sources.clear();
+    for (const surface of surfaces) this.emitter.emit('dispose', { extensionId: record.manifest.id, surface });
+    for (const mount of orphaned) {
+      const embedder = this.extensions.get(mount.embedder);
+      if (embedder && embedder !== record && !mount.disposed) this.refresh(embedder, mount.embedderSurface);
+    }
+    if (record.status !== status) this.setStatus(record, status, reason);
+  }
+
+  private setStatus(record: ExtensionRecord, status: ExtensionStatus, reason?: string): void {
+    record.status = status;
+    this.emitter.emit('status', {
+      extensionId: record.manifest.id,
+      status,
+      ...(reason === undefined ? {} : { reason }),
+    });
+  }
+
+  private surfacesFor(manifest: ExtensionManifest): string[] {
+    return this.options.surfaces.filter((surface) => !manifest.surfaces || manifest.surfaces.includes(surface));
+  }
+
+  private async dispatch(record: ExtensionRecord, method: string, params: Json | undefined): Promise<Json | undefined | void> {
+    try {
+      return await this.route(record, method, params);
+    } catch (error) {
+      if (error instanceof RpcError) {
+        this.emitter.emit('violation', { extensionId: record.manifest.id, method, error });
+      }
+      throw error;
+    }
+  }
+
+  private async route(record: ExtensionRecord, method: string, params: Json | undefined): Promise<Json | undefined | void> {
+    const id = record.manifest.id;
+    if (record.limiter && !record.limiter.take()) {
+      throw new RpcError(ErrorCode.RateLimited, 'Too many messages');
+    }
+    const parts = splitMethod(method);
+    if (!parts) throw new RpcError(ErrorCode.MethodNotFound, `Unknown method "${method}"`);
+
+    if (method === HostMethod.Handshake) return this.handshake(record, asObject(params, method));
+    if (!record.handshook) throw new RpcError(ErrorCode.Forbidden, 'Handshake required');
+
+    if (parts.namespace === SDUX_NAMESPACE) {
+      const body = asObject(params, method);
+      switch (method) {
+        case HostMethod.Render: {
+          const surface = this.requireSurface(record, body, method);
+          validateTree(body.tree, { extensionId: id, limits: this.options.treeLimits });
+          this.checkPartials(record, surface, body.tree);
+          record.sources.set(surface, body.tree);
+          this.reconcilePartials(record, surface);
+          this.refresh(record, surface);
+          return null;
+        }
+        case HostMethod.Update: {
+          const surface = this.requireSurface(record, body, method);
+          const nodeId = requireString(body, 'id', method);
+          if (body.props === undefined && body.context === undefined) {
+            throw new RpcError(ErrorCode.InvalidParams, `"${method}" requires "props" or "context"`);
+          }
+          const limits = { extensionId: id, limits: this.options.treeLimits };
+          if (body.props !== undefined) validateProps(body.props, limits);
+          if (body.context !== undefined) validateContext(body.context, limits);
+          const current = record.sources.get(surface);
+          const target = current && findNode(current, nodeId);
+          if (!current || !target) {
+            throw new RpcError(ErrorCode.InvalidParams, `No node "${nodeId}" on surface "${surface}"`);
+          }
+          // Copy-on-write so a portal holding the previous tree is never mutated under it.
+          const source = structuredClone(current);
+          const node = findNode(source, nodeId)!;
+          if (body.props !== undefined) node.props = { ...node.props, ...body.props };
+          if (body.context !== undefined) node.context = body.context;
+          this.checkPartials(record, surface, source);
+          record.sources.set(surface, source);
+          this.reconcilePartials(record, surface);
+          this.refresh(record, surface, nodeId);
+          return null;
+        }
+        case HostMethod.Dispose: {
+          const surface = this.requireSurface(record, body, method);
+          record.sources.delete(surface);
+          this.reconcilePartials(record, surface);
+          if (record.partials.has(surface)) this.refresh(record, surface);
+          else if (record.trees.delete(surface)) this.emitter.emit('dispose', { extensionId: id, surface });
+          return null;
+        }
+        case HostMethod.Navigate: {
+          const to = requireString(body, 'to', method);
+          const target = this.resolveLink(id, to);
+          if (target.kind === 'invalid') throw new RpcError(ErrorCode.InvalidParams, `Cannot navigate to "${to}"`);
+          // State is private to an extension: it is never carried into another one.
+          const own = target.kind === 'internal' && target.extensionId === id;
+          this.emitter.emit('navigate', {
+            extensionId: id,
+            to,
+            target,
+            replace: body.replace === true,
+            ...(own && body.state !== undefined ? { state: body.state } : {}),
+          });
+          return null;
+        }
+        case HostMethod.Notify: {
+          const message = requireString(body, 'message', method);
+          const levels: readonly string[] = ['info', 'success', 'warning', 'error'];
+          const level = (levels.includes(body.level as string) ? body.level : 'info') as NotifyLevel;
+          this.emitter.emit('notify', {
+            extensionId: id,
+            message,
+            level,
+            ...(typeof body.title === 'string' ? { title: body.title } : {}),
+          });
+          return null;
+        }
+        default:
+          throw new RpcError(ErrorCode.MethodNotFound, `Unknown method "${method}"`);
+      }
+    }
+
+    const exposed = this.exposed.get(method);
+    if (exposed) return exposed(params, { extensionId: id });
+
+    // Extension-to-extension, brokered and permission-checked by the host.
+    const target = this.extensions.get(parts.namespace);
+    if (target && target !== record) {
+      const decision = decideCall(record.manifest, target.manifest, parts.name);
+      if (!decision.allowed) throw new RpcError(ErrorCode.Forbidden, decision.reason);
+      try {
+        await this.load(target.manifest.id);
+      } catch {
+        throw new RpcError(ErrorCode.Unavailable, `Extension "${target.manifest.id}" is not available`);
+      }
+      return target.peer!.request(method, params);
+    }
+
+    throw new RpcError(ErrorCode.MethodNotFound, `Unknown method "${method}"`);
+  }
+
+  private handshake(record: ExtensionRecord, params: JsonObject): Json {
+    if (record.handshook) throw new RpcError(ErrorCode.InvalidRequest, 'Handshake already completed');
+    const theirs = params.protocolVersion;
+    if (typeof theirs !== 'string' || !isCompatibleVersion(theirs)) {
+      throw new RpcError(
+        ErrorCode.IncompatibleVersion,
+        `Protocol ${String(theirs)} is not compatible with host protocol ${PROTOCOL_VERSION}`,
+      );
+    }
+    const { metadata } = this.options;
+    const result: HandshakeResult = {
+      protocolVersion: PROTOCOL_VERSION,
+      extensionId: record.manifest.id,
+      components: [...(this.options.components ?? [])],
+      formats: [...new Set([...Object.keys(BUILTIN_FORMATS), ...(this.options.formats ?? [])])],
+      surfaces: this.surfacesFor(record.manifest),
+      metadata: (typeof metadata === 'function' ? metadata(record.manifest) : metadata) ?? null,
+    };
+    record.handshook = true;
+    record.onHandshake?.();
+    record.onHandshake = undefined;
+    return result;
+  }
+
+  // ---- partials ---------------------------------------------------------
+
+  /** Refuse a tree whose partials this extension may not embed. Runs before anything is stored. */
+  private checkPartials(record: ExtensionRecord, surface: string, tree: SduxNode): void {
+    const id = record.manifest.id;
+    let found = false;
+    eachPartial(tree, (node) => {
+      found = true;
+      const target = node.props?.extension;
+      const route = node.props?.route;
+      if (typeof target !== 'string' || typeof route !== 'string' || !route.startsWith('/') || !parsePortalUrl(route)) {
+        throw new RpcError(ErrorCode.InvalidTree, 'A partial needs an "extension" and a "route" starting with "/"');
+      }
+      if (target === id) throw new RpcError(ErrorCode.InvalidTree, 'An extension cannot embed its own partial');
+      const provider = this.extensions.get(target);
+      if (!provider) throw new RpcError(ErrorCode.Unavailable, `Unknown extension "${target}"`);
+      const decision = decideEmbed(record.manifest, provider.manifest, parsePortalUrl(route)!.path);
+      if (!decision.allowed) throw new RpcError(ErrorCode.Forbidden, decision.reason);
+    });
+    const depth = (record.partials.get(surface)?.depth ?? 0) + 1;
+    if (found && depth > (this.options.maxPartialDepth ?? 4)) {
+      throw new RpcError(ErrorCode.InvalidTree, 'Partials are nested too deeply');
+    }
+  }
+
+  /** Bring the partials embedded in one surface in line with its current tree. */
+  private reconcilePartials(record: ExtensionRecord, surface: string): void {
+    const before = record.embeds.get(surface) ?? new Map<string, PartialMount>();
+    const after = new Map<string, PartialMount>();
+    const source = record.sources.get(surface);
+    if (source) {
+      eachPartial(source, (node, key) => {
+        const owner = node.props!.extension as string;
+        const route = node.props!.route as string;
+        const existing = before.get(key);
+        // Same slot asking for the same thing: leave it alone. A failed one gets another try.
+        if (existing && existing.owner === owner && existing.route === route && existing.status !== 'error') {
+          before.delete(key);
+          after.set(key, existing);
+          return;
+        }
+        const mount: PartialMount = {
+          surface: `partial:${++this.partialSeq}`,
+          owner,
+          embedder: record.manifest.id,
+          embedderSurface: surface,
+          route,
+          pattern: (decideEmbed(record.manifest, this.extensions.get(owner)!.manifest, parsePortalUrl(route)!.path) as { pattern: string }).pattern,
+          depth: (record.partials.get(surface)?.depth ?? 0) + 1,
+          status: 'loading',
+          disposed: false,
+        };
+        after.set(key, mount);
+        this.extensions.get(owner)!.partials.set(mount.surface, mount);
+        void this.fillPartial(mount);
+      });
+    }
+    for (const stale of before.values()) this.disposePartial(stale);
+    if (after.size > 0) record.embeds.set(surface, after);
+    else record.embeds.delete(surface);
+  }
+
+  private async fillPartial(mount: PartialMount): Promise<void> {
+    try {
+      await this.load(mount.owner);
+      if (mount.disposed) return;
+      const { path, query } = parsePortalUrl(mount.route)!;
+      const request: PartialRequest = { surface: mount.surface, pattern: mount.pattern, path, query, embedder: mount.embedder };
+      const result = await this.extensions.get(mount.owner)!.peer!.request(ExtensionMethod.Partial, request);
+      const missing = typeof result === 'object' && result !== null && !Array.isArray(result) && result.notFound === true;
+      mount.status = missing ? 'notFound' : 'ready';
+    } catch (error) {
+      mount.status = 'error';
+      mount.error = error instanceof Error ? error.message : String(error);
+    }
+    const embedder = this.extensions.get(mount.embedder);
+    if (embedder && !mount.disposed) this.refresh(embedder, mount.embedderSurface);
+  }
+
+  private disposePartial(mount: PartialMount): void {
+    if (mount.disposed) return;
+    mount.disposed = true;
+    const owner = this.extensions.get(mount.owner);
+    if (!owner) return;
+    for (const nested of [...(owner.embeds.get(mount.surface)?.values() ?? [])]) this.disposePartial(nested);
+    owner.embeds.delete(mount.surface);
+    owner.sources.delete(mount.surface);
+    if (owner.partials.delete(mount.surface) && owner.peer && owner.status === 'active') {
+      owner.peer.notify(ExtensionMethod.PartialDisposed, { surface: mount.surface });
+    }
+  }
+
+  /**
+   * The tree a portal renders for a surface: context resolved, and each
+   * partial node filled with its owner's tree. A partial's tree starts from
+   * empty context, so nothing of the embedder's reaches the other extension.
+   */
+  private compose(record: ExtensionRecord, surface: string, source: SduxNode): SduxNode {
+    const embeds = record.embeds.get(surface);
+    let anonymous = 0;
+    const fill = (node: SduxNode): SduxNode => {
+      if (node.type !== PARTIAL) return node.children ? { ...node, children: node.children.map(fill) } : node;
+      const mount = embeds?.get(node.id ?? `@${anonymous++}`);
+      const owner = mount && this.extensions.get(mount.owner);
+      const inner = mount?.status === 'ready' ? owner?.sources.get(mount.surface) : undefined;
+      return {
+        type: PARTIAL,
+        ...(node.id === undefined ? {} : { id: node.id }),
+        props: {
+          extension: node.props?.extension,
+          route: node.props?.route,
+          status: mount?.status ?? 'error',
+          ...(mount?.error === undefined ? {} : { error: mount.error }),
+        },
+        children: inner ? [this.compose(owner!, mount!.surface, inner)] : [],
+      };
+    };
+    return fill(resolveContext(source));
+  }
+
+  /** Recompose and emit the page a surface belongs to. For a partial's surface that is its embedder's. */
+  private refresh(record: ExtensionRecord, surface: string, updatedId?: string): void {
+    const mount = record.partials.get(surface);
+    if (mount) {
+      const embedder = this.extensions.get(mount.embedder);
+      if (embedder) this.refresh(embedder, mount.embedderSurface);
+      return;
+    }
+    const source = record.sources.get(surface);
+    if (!source) return;
+    const tree = this.compose(record, surface, source);
+    record.trees.set(surface, tree);
+    this.emitter.emit('render', {
+      extensionId: record.manifest.id,
+      surface,
+      tree,
+      ...(updatedId === undefined ? {} : { updatedId }),
+    });
+  }
+
+  private requireSurface(record: ExtensionRecord, body: JsonObject, method: string): string {
+    const surface = requireString(body, 'surface', method);
+    if (record.partials.has(surface)) return surface; // a partial this extension is serving
+    if (!this.surfacesFor(record.manifest).includes(surface)) {
+      throw new RpcError(ErrorCode.UnknownSurface, `Surface "${surface}" is not available`);
+    }
+    return surface;
+  }
+}
+
+export function createHost(options: HostOptions): SduxHost {
+  return new SduxHost(options);
+}

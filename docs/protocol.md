@@ -1,0 +1,136 @@
+# SDUX wire protocol (v1.0)
+
+## 1. Bootstrap
+
+Before any JSON-RPC, the two sides establish a private channel.
+
+1. The host creates `<iframe sandbox="allow-scripts" src="{manifest.entry}">`, hidden.
+2. The extension posts `{ "sdux": "ready", "v": 1 }` to `window.parent`.
+3. The host accepts that message only from that iframe's window, and only
+   once. It replies with `{ "sdux": "connect", "v": 1 }`, transferring one
+   port of a new `MessageChannel`.
+4. All further traffic uses the port. Nothing else is sent on `window`.
+
+In worker mode the entry page performs steps 2–3 and forwards the port to its
+worker using the same two messages.
+
+## 2. Messages
+
+JSON-RPC 2.0, one message per `postMessage`, no batches. Both sides can send
+requests and notifications.
+
+Methods are `<namespace>.<name>`; the namespace is the text before the first dot.
+
+| Namespace | Owner |
+| --- | --- |
+| `sdux` | The framework, in both directions |
+| an extension id | That extension's methods and actions |
+| anything else | Portal-defined APIs registered with `host.expose` |
+
+**The namespace routes, it does not authenticate.** The host identifies an
+extension by the channel a message arrived on.
+
+## 3. Extension → host
+
+The first request must be `sdux.handshake`; everything else is refused until it succeeds.
+
+| Method | Params | Result |
+| --- | --- | --- |
+| `sdux.handshake` | `{ protocolVersion, sdk? }` | `{ protocolVersion, extensionId, components, formats, surfaces, metadata }` |
+| `sdux.render` | `{ surface, tree }` | `null` |
+| `sdux.update` | `{ surface, id, props?, context? }` | `null` |
+| `sdux.dispose` | `{ surface }` | `null` |
+| `sdux.navigate` | `{ to, state?, replace? }` | `null` |
+| `sdux.notify` | `{ message, level?, title? }` | `null` |
+| `<portal ns>.<name>` | portal-defined | portal-defined |
+| `<other extension>.<name>` | forwarded unchanged | the other extension's result |
+
+- Versions are `major.minor`; the majors must match.
+- `sdux.navigate` is a request, not a command. `to` is relative to the extension's mount, an absolute
+  portal path or an external URL; see [routing.md](routing.md).
+- `sdux.render` replaces the whole tree on a surface. Besides the portal's surfaces, an extension may
+  render to the private surface of a partial it is serving.
+- A tree containing `sdux.partial` nodes is refused unless the embedder's manifest `requires` each partial
+  and its owner's manifest `permits` the embedder.
+- `sdux.update` shallow-merges `props` into the node with that `id` and, if given, replaces its `context`.
+- Calls to another extension are forwarded only if the caller's manifest lists
+  the method in `requires.call` and the target's manifest `permits.call` names the caller. The target is
+  loaded on demand.
+
+## 4. Host → extension
+
+| Method | Kind | Params |
+| --- | --- | --- |
+| `sdux.ping` | request | none; any result counts as alive |
+| `sdux.shutdown` | notification | `{ reason? }` |
+| `sdux.route` | request | `{ path, query, state }`; result `{ title?, notFound? }` |
+| `sdux.partial` | request | `{ surface, pattern, path, query, embedder }`; result `{ notFound? }`. See [partials.md](partials.md) |
+| `sdux.partialDisposed` | notification | `{ surface }` |
+| `sdux.leave` | notification | none; the portal moved to a URL this extension does not own |
+| `<extensionId>.<name>` | request | for actions: `{ params, event, context }` |
+
+## 5. Component tree
+
+```ts
+type SduxNode = {
+  type: string;          // "namespace.component", lowercase, e.g. "sdux.tabs"
+  id?: string;           // unique within the tree; required for sdux.update
+  props?: JsonObject;
+  context?: JsonObject;  // never rendered; returned with actions fired at or below this node
+  children?: SduxNode[];
+};
+type SduxAction = { $action: string; params?: Json };  // may appear anywhere in props
+```
+
+An action's `$action` must be in the sending extension's namespace. When the
+portal fires it, the extension receives `{ params, event, context }`:
+
+- `params` is what the extension put on that one descriptor.
+- `event` is the payload defined by the component contract (for example
+  `{ tab }` for `sdux.tabs` `onSelect`).
+- `context` is the `context` of the node carrying the action merged with that
+  of its ancestors. The merge is shallow and the nearest node wins.
+
+The host does the merge. In the tree it gives the portal, every action
+descriptor already carries its resolved `context`, so portal components pass
+descriptors to `host.invoke` unchanged. An extension cannot put `context` on
+a descriptor itself; the tree is rejected.
+
+The standard vocabulary and its event payloads are defined in
+[`schema/components.ts`](../packages/core/src/schema/components.ts). Portals
+may add types under their own namespace and should render unknown types as a placeholder.
+
+### Limits (defaults, configurable per host)
+
+| Limit | Default |
+| --- | --- |
+| Node depth | 32 |
+| Node count | 5 000 |
+| Values across all props | 100 000 |
+| String length | 100 000 |
+| Inbound messages per extension | 100/s, burst 200 |
+
+Props named `schema`, `visibleWhen` and `enabledWhen` hold JSON Schemas (see
+[forms.md](forms.md)). Their patterns must compile and be at most 1 000
+characters, and `$ref` may only point into local `$defs`.
+
+A request for an action returns whatever the extension's handler returned.
+`sdux.form` uses this for the submit result: `{ ok?, errors?, formError? }`.
+
+Props must be plain JSON. String props whose key is `href`, `src`, `url` (or
+ends in `Href`/`Src`/`Url`) must be relative or use `http`, `https`, `mailto` or `tel`.
+
+## 6. Errors
+
+Standard JSON-RPC codes, plus:
+
+| Code | Name | Meaning |
+| --- | --- | --- |
+| -32000 | Timeout | No response in time (raised locally) |
+| -32001 | Forbidden | Not permitted, or handshake missing |
+| -32002 | InvalidTree | Tree or props failed validation; `data.path` locates it |
+| -32003 | RateLimited | Message budget exceeded |
+| -32004 | UnknownSurface | Surface does not exist or is not granted |
+| -32005 | Closed | Channel closed (raised locally) |
+| -32006 | Unavailable | Target extension is not running |
+| -32007 | IncompatibleVersion | Protocol majors differ |
