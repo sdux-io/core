@@ -133,3 +133,7 @@ pnpm build
 pnpm examples      # portal on http://localhost:5173, extensions on http://127.0.0.1:5174
 pnpm e2e           # browser smoke test; first run: pnpm --filter sdux-examples exec playwright install chromium
 ```
+
+## Licence
+
+[MIT](LICENSE)
