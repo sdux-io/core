@@ -102,7 +102,8 @@ and draws a visible edge around the slot.
 ## Failure and limits
 
 - The owner is loaded on demand. If it fails, hangs or is unloaded, only its
-  slots show an error; the embedding page carries on.
+  slots show an error; the embedding page carries on. When the owner is
+  loaded again, those slots are requested again automatically.
 - Partials may embed further partials, up to `maxPartialDepth` (default 4).
   The same limit stops cycles.
 - An extension cannot embed its own partial.

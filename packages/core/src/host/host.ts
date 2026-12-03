@@ -183,6 +183,10 @@ export class SduxHost {
   private readonly connector: Connector;
   private destroyed = false;
   private current: { url: string; extensionId?: string; path?: string } | undefined;
+  /** State handed over with the current route, kept so the route can be delivered again after a reload. */
+  private currentState: Json = null;
+  /** The extension a navigation in flight is about to hand its route to. */
+  private routing: string | undefined;
   private navigation = 0;
   private partialSeq = 0;
 
@@ -304,6 +308,8 @@ export class SduxHost {
     const previous = this.current;
     const normalised = target?.url ?? parsePortalUrl(url)?.url ?? url;
     this.current = target ? { url: normalised, extensionId: target.extensionId, path: target.path } : { url: normalised };
+    this.currentState = options.state ?? null;
+    this.routing = target?.extensionId;
 
     if (previous?.extensionId !== undefined && previous.extensionId !== target?.extensionId) {
       const left = this.extensions.get(previous.extensionId);
@@ -330,13 +336,19 @@ export class SduxHost {
       }
     }
     if (token !== this.navigation) return { ...outcome, superseded: true };
+    this.routing = undefined;
     this.emitter.emit('routed', outcome);
     return outcome;
   }
 
   // ---- lifecycle --------------------------------------------------------
 
-  /** Start an extension if it is not already running. Resolves once it has completed the handshake. */
+  /**
+   * Start an extension if it is not already running. Resolves once it has
+   * completed the handshake. An extension that is started again picks up
+   * where the portal is: if it owns the current route it is handed that route
+   * again, and partials of its that are embedded elsewhere are requested again.
+   */
   load(extensionId: string): Promise<void> {
     const record = this.extensions.get(extensionId);
     if (!record) return Promise.reject(new Error(`Unknown extension "${extensionId}"`));
@@ -350,6 +362,7 @@ export class SduxHost {
         record.loading = undefined;
         this.setStatus(record, 'active');
         this.startHeartbeat(record);
+        this.resume(record);
       },
       (error: unknown) => {
         record.loading = undefined;
@@ -360,6 +373,24 @@ export class SduxHost {
       },
     );
     return record.loading;
+  }
+
+  /** Give a freshly started extension back what the portal is still showing of it. */
+  private resume(record: ExtensionRecord): void {
+    const id = record.manifest.id;
+    // A navigation that is waiting on this load delivers the route itself.
+    if (this.current?.extensionId === id && this.routing !== id) {
+      void this.navigate(this.current.url, { state: this.currentState });
+    }
+    // Its partials failed where they were embedded when it stopped; ask for them again.
+    for (const embedder of this.extensions.values()) {
+      for (const [surface, mounts] of [...embedder.embeds]) {
+        if ([...mounts.values()].some((mount) => mount.owner === id && mount.status === 'error')) {
+          this.reconcilePartials(embedder, surface);
+          this.refresh(embedder, surface);
+        }
+      }
+    }
   }
 
   /** Stop an extension and clear everything it rendered. It can be loaded again later. */

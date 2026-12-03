@@ -138,7 +138,8 @@ export const components = createComponentRegistry<Component>({
     const button = el('button', str(node.props?.variant, 'secondary'), str(node.props?.label));
     button.type = 'button';
     button.disabled = node.props?.disabled === true;
-    on(button, 'click', node.props?.onClick, context);
+    // Inside a form, a button's action carries the values as they stand.
+    on(button, 'click', node.props?.onClick, context, () => context.form?.controller.actionEvent() ?? null);
     return button;
   },
 
@@ -320,7 +321,7 @@ export const components = createComponentRegistry<Component>({
       const target = action(node.props?.onClick);
       if (target) {
         event.preventDefault();
-        void context.invoke(target, null).catch(() => {});
+        void context.invoke(target, context.form?.controller.actionEvent() ?? null).catch(() => {});
       } else if (resolved?.internal && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
         event.preventDefault();
         context.navigate(resolved.href);
