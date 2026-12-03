@@ -36,7 +36,7 @@ The first request must be `sdux.handshake`; everything else is refused until it 
 
 | Method | Params | Result |
 | --- | --- | --- |
-| `sdux.handshake` | `{ protocolVersion, sdk? }` | `{ protocolVersion, extensionId, components, formats, surfaces, context }` |
+| `sdux.handshake` | `{ protocolVersion, sdk? }` | `{ protocolVersion, extensionId, components, formats, surfaces, metadata }` |
 | `sdux.render` | `{ surface, tree }` | `null` |
 | `sdux.update` | `{ surface, id, props?, context? }` | `null` |
 | `sdux.dispose` | `{ surface }` | `null` |

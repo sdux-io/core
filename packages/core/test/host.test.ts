@@ -54,7 +54,7 @@ afterEach(() => {
 describe('handshake and lifecycle', () => {
   it('assigns identity from the manifest and advertises capabilities', async () => {
     const { host, extensions, load } = track(
-      setup({ billing: () => {} }, { context: (manifest) => ({ theme: 'dark', for: manifest.id }) }),
+      setup({ billing: () => {} }, { metadata: (manifest) => ({ theme: 'dark', for: manifest.id }) }),
     );
     const statuses: string[] = [];
     host.on('status', ({ status }) => statuses.push(status));
@@ -63,7 +63,7 @@ describe('handshake and lifecycle', () => {
     const ext = extensions.billing!;
     expect(ext.id).toBe('billing');
     expect(ext.host.surfaces).toEqual(['main', 'panel']);
-    expect(ext.host.context).toEqual({ theme: 'dark', for: 'billing' });
+    expect(ext.host.metadata).toEqual({ theme: 'dark', for: 'billing' });
     expect(ext.supports('sdux.tabs')).toBe(true);
     expect(ext.supports('acme.chart')).toBe(false);
     expect(statuses).toEqual(['loading', 'active']);

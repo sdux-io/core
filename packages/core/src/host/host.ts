@@ -54,8 +54,8 @@ export interface HostOptions {
   components?: readonly string[];
   /** Names of custom schema `format`s the portal's forms support, advertised alongside the built-in ones. */
   formats?: readonly string[];
-  /** Portal context handed to each extension at handshake (theme, locale...). */
-  context?: Json | ((manifest: ExtensionManifest) => Json);
+  /** Information about the portal handed to each extension at handshake (theme, locale...). */
+  metadata?: Json | ((manifest: ExtensionManifest) => Json);
   /** How extensions are started. Default: hidden sandboxed iframes. */
   connector?: Connector;
   /** Time allowed for an extension to load and handshake. Default 10 000 ms. */
@@ -484,14 +484,14 @@ export class SduxHost {
         `Protocol ${String(theirs)} is not compatible with host protocol ${PROTOCOL_VERSION}`,
       );
     }
-    const { context } = this.options;
+    const { metadata } = this.options;
     const result: HandshakeResult = {
       protocolVersion: PROTOCOL_VERSION,
       extensionId: record.manifest.id,
       components: [...(this.options.components ?? [])],
       formats: [...new Set([...Object.keys(BUILTIN_FORMATS), ...(this.options.formats ?? [])])],
       surfaces: this.surfacesFor(record.manifest),
-      context: (typeof context === 'function' ? context(record.manifest) : context) ?? null,
+      metadata: (typeof metadata === 'function' ? metadata(record.manifest) : metadata) ?? null,
     };
     record.handshook = true;
     record.onHandshake?.();

@@ -19,7 +19,7 @@ const locationLabel = $('location');
 const host = createHost({
   surfaces: ['main'],
   components: components.types(),
-  context: { theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light', locale: navigator.language },
+  metadata: { theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light', locale: navigator.language },
   // Short intervals so the "Hang" demo resolves quickly; the defaults are far more relaxed.
   heartbeat: { intervalMs: 1_500, timeoutMs: 1_000, maxMissed: 2 },
 });

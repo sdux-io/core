@@ -35,8 +35,8 @@ export type HandshakeResult = {
   formats: string[];
   /** Surfaces this extension may render into. */
   surfaces: string[];
-  /** Portal-defined context such as theme or locale. */
-  context: Json;
+  /** Portal-defined information about the environment, such as theme or locale. */
+  metadata: Json;
 };
 
 export type RenderParams = { surface: string; tree: SduxNode };
