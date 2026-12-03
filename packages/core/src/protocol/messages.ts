@@ -15,7 +15,11 @@ export const HostMethod = {
   Dispose: 'sdux.dispose',
   Navigate: 'sdux.navigate',
   Notify: 'sdux.notify',
+  GetToken: 'sdux.getToken',
 } as const;
+
+/** The token resource that stands for the asking extension's own backend. */
+export const SELF_TOKEN = 'self';
 
 /** Methods every extension serves to the host (implemented by the SDK). */
 export const ExtensionMethod = {
@@ -45,6 +49,24 @@ export type HandshakeResult = {
   surfaces: string[];
   /** Portal-defined information about the environment, such as theme or locale. */
   metadata: Json;
+  /** The token resources this extension may ask for with `sdux.getToken`. */
+  tokens: {
+    /** By resource name. `origins`, if given, is where that token is meant to be sent. */
+    resources: Record<string, { origins?: string[] }>;
+    /** The resource used when none is named. */
+    default?: string;
+  };
+};
+
+/** `resource` is `self`, a shared resource the extension's manifest requires, or omitted for the portal's default. */
+export type TokenParams = { resource?: string; scopes?: string[]; forceRefresh?: boolean };
+export type TokenResult = {
+  token: string;
+  /** How to present the token: `Authorization: <tokenType> <token>`. Normally `Bearer`. */
+  tokenType: string;
+  /** Milliseconds since the epoch. */
+  expiresAt: number;
+  scopes: string[];
 };
 
 export type RenderParams = { surface: string; tree: SduxNode };

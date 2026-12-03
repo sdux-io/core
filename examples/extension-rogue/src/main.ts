@@ -32,6 +32,7 @@ async function main(ext: SduxExtension) {
   const embed = attempt('Embedding without a grant', () =>
     ext.render('main', ui.partial({ extension: 'customers', route: '/customers/contoso/card' })),
   );
+  const token = attempt('Token it never declared', () => ext.getToken('directory'));
   const hugeTree = attempt('Oversized tree', () =>
     ext.render('main', ui.stack({}, Array.from({ length: 20_000 }, () => ui.divider()))),
   );
@@ -63,6 +64,7 @@ async function main(ext: SduxExtension) {
         ui.button({ id: 'spoof', label: 'Spoof action', variant: 'danger', onClick: ext.action(spoofAction) }),
         ui.button({ id: 'cross-call', label: 'Call hello.secret', variant: 'danger', onClick: ext.action(crossCall) }),
         ui.button({ id: 'embed', label: 'Embed customers', variant: 'danger', onClick: ext.action(embed) }),
+        ui.button({ id: 'token', label: 'Take a token', variant: 'danger', onClick: ext.action(token) }),
         ui.button({ id: 'huge', label: 'Huge tree', variant: 'danger', onClick: ext.action(hugeTree) }),
         ui.button({ id: 'flood', label: 'Flood', variant: 'danger', onClick: ext.action(flood) }),
         ui.button({ id: 'hang', label: 'Hang', variant: 'danger', onClick: ext.action(hang) }),

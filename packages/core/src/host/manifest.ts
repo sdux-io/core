@@ -1,6 +1,7 @@
 import { SDUX_NAMESPACE } from '../protocol/messages';
 import { validateGrants, type Permits, type Requires } from './grants';
 import { MOUNT_PATTERN } from './routing';
+import { isTokenResourceName, validateTokenResource, type TokenResource } from './tokens';
 
 /** How a portal describes an extension it is willing to load. */
 export interface ExtensionManifest {
@@ -22,6 +23,11 @@ export interface ExtensionManifest {
   requires?: Requires;
   /** What this extension offers to others, and to whom. */
   permits?: Permits;
+  /** Token settings particular to this extension. */
+  tokens?: {
+    /** Its own backend. With this, the extension can ask the portal for a `self` token. */
+    self?: TokenResource;
+  };
 }
 
 const ID_PATTERN = /^[a-z][a-z0-9-]{0,63}$/;
@@ -40,6 +46,10 @@ export function validateManifest(manifest: ExtensionManifest, reserved: Iterable
     throw new Error(`Extension "${manifest.id}" mount must look like "/segment/segment"`);
   }
   validateGrants(manifest);
+  if (manifest.tokens?.self !== undefined) validateTokenResource(`Extension "${manifest.id}" tokens.self`, manifest.tokens.self);
+  for (const name of manifest.requires?.tokens ?? []) {
+    if (!isTokenResourceName(name)) throw new Error(`Extension "${manifest.id}": requires.tokens entry "${String(name)}" is not a resource name`);
+  }
   const absolute = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(manifest.entry);
   if (absolute && !['http', 'https'].includes(absolute[1]!.toLowerCase())) {
     throw new Error(`Extension "${manifest.id}" entry must be an http(s) URL`);

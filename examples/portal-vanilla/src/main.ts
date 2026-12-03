@@ -1,4 +1,4 @@
-import { bindHistory, createHost, type ExtensionManifest } from '@sdux/core/host';
+import { bindHistory, createHost, type ExtensionManifest, type TokenGrant, type TokenRequest } from '@sdux/core/host';
 import { components, createSurfaceRenderer, type RenderHandlers, type SurfaceRenderer } from './renderer';
 
 /** Injected by the dev server: the (different) site the example extensions are served from. */
@@ -12,7 +12,9 @@ const manifests: ExtensionManifest[] = [
     mount: '/hello',
     entry: `${__EXTENSION_ORIGIN__}/extension-hello/`,
     // What hello needs from other extensions...
-    requires: { embed: ['customers:/customers/:key/card'] },
+    // ...and from the portal: a token for the shared directory service. `self` needs no entry here.
+    requires: { embed: ['customers:/customers/:key/card'], tokens: ['directory'] },
+    tokens: { self: { audience: 'api://hello', origins: ['https://hello-api.example.com'] } },
   },
   {
     id: 'customers',
@@ -23,6 +25,18 @@ const manifests: ExtensionManifest[] = [
   },
   { id: 'rogue', name: 'Rogue', entry: `${__EXTENSION_ORIGIN__}/extension-rogue/` },
 ];
+
+/**
+ * Stands in for the portal's identity provider. A real portal would exchange
+ * its session for a token with this audience (OAuth token exchange,
+ * on-behalf-of, MSAL...). This one is unsigned and proves nothing.
+ */
+function demoToken({ extensionId, audience, scopes }: TokenRequest): TokenGrant {
+  const expiresAt = Date.now() + 5 * 60_000;
+  const part = (value: object) => btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const claims = { sub: 'ada', aud: audience, azp: extensionId, scp: scopes.join(' '), exp: Math.floor(expiresAt / 1000) };
+  return { token: `${part({ alg: 'none', typ: 'JWT' })}.${part(claims)}.`, expiresAt };
+}
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const main = $('main');
@@ -37,6 +51,11 @@ const host = createHost({
   metadata: { theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light', locale: navigator.language },
   // Short intervals so the "Hang" demo resolves quickly; the defaults are far more relaxed.
   heartbeat: { intervalMs: 1_500, timeoutMs: 1_000, maxMissed: 2 },
+  // Extensions get tokens only from the portal, and only for audiences it has agreed to.
+  tokens: {
+    resources: { directory: { audience: 'https://directory.example.com', scopes: ['user.read'] } },
+    acquire: demoToken,
+  },
 });
 
 // A portal-specific API, available to every extension as `portal.getUser`.
