@@ -1,0 +1,24 @@
+{
+  "name": "@sdux/core",
+  "version": "0.1.0",
+  "description": "Core protocol, host runtime and extension SDK for SDUX (Server Driven UX)",
+  "type": "module",
+  "sideEffects": false,
+  "files": ["dist"],
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./host": { "types": "./dist/host/index.d.ts", "import": "./dist/host/index.js" },
+    "./extension": { "types": "./dist/extension/index.d.ts", "import": "./dist/extension/index.js" },
+    "./testing": { "types": "./dist/testing/index.d.ts", "import": "./dist/testing/index.js" }
+  },
+  "scripts": {
+    "build": "tsup",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "tsup": "^8.5.0",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0"
+  }
+}

@@ -1,0 +1,50 @@
+# Security model
+
+The threat: an extension is buggy or hostile. It must not be able to read or
+change the portal page, impersonate or interfere with another extension, or
+take the portal down.
+
+## What the core enforces
+
+| Risk | Control |
+| --- | --- |
+| Reading the portal's DOM, cookies, storage | Extensions run in `sandbox="allow-scripts"` iframes with an opaque origin |
+| Injecting markup or script | There is no HTML on the wire. Trees are JSON, validated, and unsafe URL schemes are rejected |
+| Impersonating another extension | Identity is the `MessageChannel` the message arrived on, never a field in it |
+| Triggering another extension's code | Actions must be in the sender's namespace, checked at render and again at invoke |
+| Calling another extension | Denied unless the portal's manifest for the caller lists the method |
+| Eavesdropping or joining a channel | One private port per extension; the bootstrap is accepted only from the iframe's own window, once |
+| Oversized or deeply nested payloads | Depth, node, value and string limits |
+| Message floods | Per-extension token bucket |
+| Never answering | Every request has a timeout |
+| Hanging or dying | Heartbeat; after missed pings the extension's frame is removed and its surfaces cleared |
+
+## What the portal must do
+
+- **Render text as text.** Never pass a prop to `innerHTML` or an equivalent.
+  The reference renderer uses `textContent` only.
+- **Treat props as untrusted** even after validation: validation checks
+  shape and safety, not meaning. Tolerate missing or wrongly typed props.
+- **Only register manifests you chose.** `permissions.call` and `surfaces`
+  are grants made by the portal operator, not requests by the extension.
+- **Keep the default sandbox.** `allow-same-origin` is only safe when the
+  entry is on a different origin from the portal, and never add
+  `allow-top-navigation` or `allow-popups` without a reason.
+- **Set a Content-Security-Policy** with a `frame-src` allow-list of extension origins.
+- **Decide what `navigate` and `notify` may do.** They are events, not
+  commands; the portal chooses whether and how to honour them.
+
+## Known limits
+
+- **Main-thread hangs.** Whether a cross-origin iframe gets its own process
+  is up to the browser. Where it does not, an extension that busy-loops on
+  its main thread also blocks the portal, and the heartbeat cannot run.
+  Running the extension in a worker (`startWorker`) removes this in every
+  browser, so portals with untrusted extensions should require it by
+  convention. The core cannot verify it from outside.
+- **Resource use.** An extension can still consume memory, CPU on other
+  cores, and network within its own frame.
+- **Look-alike UI.** An extension can render a tree that imitates portal
+  chrome inside its surface. Make surface boundaries visually clear.
+- **Cross-extension callers are anonymous to the callee.** The host forwards
+  permitted calls unchanged; authorisation is the manifest grant.

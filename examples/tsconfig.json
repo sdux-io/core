@@ -1,0 +1,10 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "paths": {
+      "@sdux/core": ["../packages/core/src/index.ts"],
+      "@sdux/core/*": ["../packages/core/src/*/index.ts"]
+    }
+  },
+  "include": ["portal-vanilla", "extension-hello", "extension-rogue"]
+}

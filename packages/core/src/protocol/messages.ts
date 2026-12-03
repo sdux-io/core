@@ -1,0 +1,78 @@
+import type { Json, JsonObject } from './jsonrpc';
+import type { SduxNode } from '../schema/node';
+
+/** Protocol version, `major.minor`. Peers must share the major version. */
+export const PROTOCOL_VERSION = '1.0';
+
+/** Namespace reserved for framework methods in both directions. */
+export const SDUX_NAMESPACE = 'sdux';
+
+/** Methods the host serves to extensions. */
+export const HostMethod = {
+  Handshake: 'sdux.handshake',
+  Render: 'sdux.render',
+  Update: 'sdux.update',
+  Dispose: 'sdux.dispose',
+  Navigate: 'sdux.navigate',
+  Notify: 'sdux.notify',
+} as const;
+
+/** Methods every extension serves to the host (implemented by the SDK). */
+export const ExtensionMethod = {
+  Ping: 'sdux.ping',
+  /** Notification sent just before the host tears the extension down. */
+  Shutdown: 'sdux.shutdown',
+} as const;
+
+export type HandshakeParams = { protocolVersion: string; sdk?: string };
+export type HandshakeResult = {
+  protocolVersion: string;
+  /** The id the host knows this extension by. Its methods live under `<extensionId>.*`. */
+  extensionId: string;
+  /** Component types the portal can render. Empty means "not advertised". */
+  components: string[];
+  /** Surfaces this extension may render into. */
+  surfaces: string[];
+  /** Portal-defined context such as theme or locale. */
+  context: Json;
+};
+
+export type RenderParams = { surface: string; tree: SduxNode };
+export type UpdateParams = { surface: string; id: string; props: JsonObject };
+export type DisposeParams = { surface: string };
+export type NavigateParams = { to: string; state?: Json };
+export type NotifyLevel = 'info' | 'success' | 'warning' | 'error';
+export type NotifyParams = { message: string; level?: NotifyLevel; title?: string };
+
+/** What an extension receives when the host invokes one of its actions. */
+export type ActionInvocation = {
+  /** The `params` the extension put on the action descriptor. */
+  params: Json;
+  /** Payload supplied by the portal component, e.g. `{ tab: 'usage' }`. */
+  event: Json;
+};
+
+/**
+ * Bootstrap messages exchanged on `window` before the dedicated port exists.
+ * They carry nothing sensitive: the extension announces it is listening and
+ * the host answers with a transferred MessagePort.
+ */
+export type BootstrapReady = { sdux: 'ready'; v: 1 };
+export type BootstrapConnect = { sdux: 'connect'; v: 1 };
+
+function isBootstrap(value: unknown, kind: string): boolean {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    (value as { sdux?: unknown }).sdux === kind &&
+    (value as { v?: unknown }).v === 1
+  );
+}
+export const isBootstrapReady = (value: unknown): value is BootstrapReady => isBootstrap(value, 'ready');
+export const isBootstrapConnect = (value: unknown): value is BootstrapConnect => isBootstrap(value, 'connect');
+
+export function isCompatibleVersion(theirs: string, ours: string = PROTOCOL_VERSION): boolean {
+  const major = (v: string) => /^(\d+)\.\d+$/.exec(v)?.[1];
+  const a = major(theirs);
+  return a !== undefined && a === major(ours);
+}

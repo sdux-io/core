@@ -1,0 +1,162 @@
+import { ErrorCode, RpcError } from '../protocol/errors';
+import { splitMethod, type Json, type JsonObject } from '../protocol/jsonrpc';
+import {
+  ExtensionMethod,
+  HostMethod,
+  PROTOCOL_VERSION,
+  type ActionInvocation,
+  type HandshakeParams,
+  type HandshakeResult,
+  type NotifyLevel,
+} from '../protocol/messages';
+import { RpcPeer } from '../rpc/peer';
+import type { SduxAction, SduxNode } from '../schema/node';
+import { messagePortTransport } from '../transport/message-port';
+import type { Transport } from '../transport/types';
+import { acquirePort, type BootstrapOptions } from './bootstrap';
+
+export interface ConnectOptions extends BootstrapOptions {
+  /** Use an existing channel instead of bootstrapping from the portal. Mainly for tests. */
+  transport?: Transport;
+}
+
+export type MethodHandler = (params: Json | undefined) => Json | undefined | void | Promise<Json | undefined | void>;
+export type ActionHandler<E = Json, P = Json> = (event: E, params: P) => unknown;
+
+/** The extension's handle on the portal. */
+export interface SduxExtension {
+  /** The id the portal registered this extension under. */
+  readonly id: string;
+  /** What the portal told us at handshake. */
+  readonly host: Readonly<HandshakeResult>;
+  /** Whether the portal advertised this component type. True when it advertised nothing. */
+  supports(type: string): boolean;
+
+  /** Replace everything this extension shows on a surface. */
+  render(surface: string, tree: SduxNode): Promise<void>;
+  /** Shallow-merge props into one node (by `id`) of the tree already on a surface. */
+  update(surface: string, id: string, props: JsonObject): Promise<void>;
+  /** Clear a surface. */
+  dispose(surface: string): Promise<void>;
+  navigate(to: string, state?: Json): Promise<void>;
+  notify(message: string, options?: { level?: NotifyLevel; title?: string }): Promise<void>;
+
+  /**
+   * Turn a function into an action descriptor that can be placed in props.
+   * The same function always maps to the same action, so hoist handlers
+   * rather than creating closures per render; put per-item data in `params`.
+   */
+  action<E = Json, P = Json>(handler: ActionHandler<E, P>, params?: P & Json): SduxAction;
+  /**
+   * Expose `<id>.<name>` to the portal (and to extensions it permits).
+   * Calls that arrive early are held until the task after `connect()`
+   * resolves, so methods registered straight after it never miss one.
+   */
+  expose(name: string, handler: MethodHandler): void;
+  /** Build a descriptor for a method registered with `expose`; its handler receives `{ params, event }`. */
+  actionFor(name: string, params?: Json): SduxAction;
+
+  /** Call any host method: a portal API such as `portal.getUser`, or another extension's method. */
+  call<T extends Json = Json>(method: string, params?: Json): Promise<T>;
+
+  /** Run when the portal is about to tear this extension down. */
+  onShutdown(listener: (reason?: string) => void): () => void;
+  close(): void;
+}
+
+/**
+ * Connect to the portal that loaded this extension and complete the handshake.
+ * Works unchanged in the extension's iframe page or in a worker started with `startWorker`.
+ */
+export async function connect(options: ConnectOptions = {}): Promise<SduxExtension> {
+  const transport = options.transport ?? messagePortTransport(await acquirePort(options));
+
+  const methods = new Map<string, MethodHandler>();
+  const actionIds = new Map<ActionHandler<never, never>, string>();
+  const shutdownListeners = new Set<(reason?: string) => void>();
+  let nextAction = 1;
+  let openGate!: () => void;
+  const gate = new Promise<void>((resolve) => (openGate = resolve));
+
+  const peer = new RpcPeer(transport, {
+    timeoutMs: options.timeoutMs ?? 10_000,
+    onError: (error) => console.error('[sdux]', error),
+    async handler(method, params) {
+      if (method === ExtensionMethod.Ping) return 'pong';
+      await gate;
+      if (method === ExtensionMethod.Shutdown) {
+        const reason =
+          typeof params === 'object' && params !== null && !Array.isArray(params) && typeof params.reason === 'string'
+            ? params.reason
+            : undefined;
+        for (const listener of [...shutdownListeners]) listener(reason);
+        return null;
+      }
+      const handler = methods.get(method);
+      if (!handler) throw new RpcError(ErrorCode.MethodNotFound, `Unknown method "${method}"`);
+      return handler(params);
+    },
+  });
+
+  let host: HandshakeResult;
+  try {
+    const hello: HandshakeParams = { protocolVersion: PROTOCOL_VERSION, sdk: '@sdux/core' };
+    host = await peer.request<HandshakeResult>(HostMethod.Handshake, hello);
+  } catch (error) {
+    peer.close();
+    throw error;
+  }
+  setTimeout(openGate, 0);
+  const id = host.extensionId;
+  const qualify = (name: string) => `${id}.${name}`;
+  const send = async (method: string, params: Json): Promise<void> => {
+    await peer.request(method, params);
+  };
+
+  return {
+    id,
+    host,
+    supports: (type) => host.components.length === 0 || host.components.includes(type),
+
+    render: (surface, tree) => send(HostMethod.Render, { surface, tree }),
+    update: (surface, nodeId, props) => send(HostMethod.Update, { surface, id: nodeId, props }),
+    dispose: (surface) => send(HostMethod.Dispose, { surface }),
+    navigate: (to, state) => send(HostMethod.Navigate, state === undefined ? { to } : { to, state }),
+    notify: (message, extra = {}) => send(HostMethod.Notify, { message, ...extra }),
+
+    action(handler, params) {
+      const key = handler as ActionHandler<never, never>;
+      let method = actionIds.get(key);
+      if (!method) {
+        method = qualify(`$action-${nextAction++}`);
+        actionIds.set(key, method);
+        methods.set(method, async (raw) => {
+          const invocation = raw as ActionInvocation;
+          await handler(invocation.event as never, invocation.params as never);
+          return null;
+        });
+      }
+      return params === undefined ? { $action: method } : { $action: method, params };
+    },
+    expose(name, handler) {
+      if (name.startsWith('$')) throw new Error('Method names starting with "$" are reserved');
+      methods.set(qualify(name), handler);
+    },
+    actionFor(name, params) {
+      return params === undefined ? { $action: qualify(name) } : { $action: qualify(name), params };
+    },
+
+    call(method, params) {
+      if (!splitMethod(method)) {
+        return Promise.reject(new RpcError(ErrorCode.InvalidParams, 'Method must be "<namespace>.<method>"'));
+      }
+      return peer.request(method, params);
+    },
+
+    onShutdown(listener) {
+      shutdownListeners.add(listener);
+      return () => shutdownListeners.delete(listener);
+    },
+    close: () => peer.close(),
+  };
+}

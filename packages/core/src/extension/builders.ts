@@ -1,0 +1,52 @@
+import type { JsonObject } from '../protocol/jsonrpc';
+import type { StandardComponents, StandardComponentType } from '../schema/components';
+import type { SduxNode } from '../schema/node';
+
+type Props<K extends StandardComponentType> = StandardComponents[K] & { id?: string };
+type Children = (SduxNode | false | null | undefined)[];
+
+/**
+ * Build a node. Standard types get checked props; any other type is accepted
+ * with free-form props. `id` may be given alongside the props for brevity.
+ */
+export function h<K extends StandardComponentType>(type: K, props?: Props<K>, children?: Children): SduxNode;
+export function h(type: string, props?: JsonObject & { id?: string }, children?: Children): SduxNode;
+export function h(type: string, props: JsonObject & { id?: string } = {}, children?: Children): SduxNode {
+  const { id, ...rest } = props;
+  const node: SduxNode = { type };
+  if (id !== undefined) node.id = id;
+  if (Object.keys(rest).length > 0) node.props = rest;
+  const kept = children?.filter((child): child is SduxNode => Boolean(child));
+  if (kept && kept.length > 0) node.children = kept;
+  return node;
+}
+
+const leaf =
+  <K extends StandardComponentType>(type: K) =>
+  (props: Props<K>): SduxNode =>
+    h(type, props);
+
+const container =
+  <K extends StandardComponentType>(type: K) =>
+  (props: Props<K>, children: Children = []): SduxNode =>
+    h(type, props, children);
+
+/** Typed shorthands for the standard components. */
+export const ui = {
+  stack: container('sdux.stack'),
+  card: container('sdux.card'),
+  tabs: container('sdux.tabs'),
+  /** A tab needs an `id`: it is what `sdux.tabs` reports and what `active` refers to. */
+  tab: (props: Props<'sdux.tab'> & { id: string }, children: Children = []) => h('sdux.tab', props, children),
+  form: container('sdux.form'),
+  heading: leaf('sdux.heading'),
+  text: leaf('sdux.text'),
+  button: leaf('sdux.button'),
+  textInput: leaf('sdux.text-input'),
+  select: leaf('sdux.select'),
+  checkbox: leaf('sdux.checkbox'),
+  table: leaf('sdux.table'),
+  link: leaf('sdux.link'),
+  alert: leaf('sdux.alert'),
+  divider: (): SduxNode => ({ type: 'sdux.divider' }),
+};
