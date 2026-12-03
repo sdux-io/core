@@ -63,7 +63,14 @@ export type RouteRequest = { path: string; query: Record<string, string>; state:
  * Sent with `sdux.partial`. `surface` is a private surface created for this
  * one embedding; the extension renders and updates the partial through it.
  */
-export type PartialRequest = { surface: string; path: string; query: Record<string, string>; embedder: string };
+export type PartialRequest = {
+  surface: string;
+  /** The partial the host authorised, exactly as the extension registered it. Only that handler may answer. */
+  pattern: string;
+  path: string;
+  query: Record<string, string>;
+  embedder: string;
+};
 export type PartialResult = { notFound?: boolean };
 /** What a route handler may tell the portal. */
 export type RouteResult = { title?: string; notFound?: boolean };

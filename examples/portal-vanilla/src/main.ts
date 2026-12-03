@@ -11,10 +11,16 @@ const manifests: ExtensionManifest[] = [
     name: 'Hello',
     mount: '/hello',
     entry: `${__EXTENSION_ORIGIN__}/extension-hello/`,
-    // The portal operator decides who may embed whom.
-    permissions: { embed: ['customers'] },
+    // What hello needs from other extensions...
+    requires: { embed: ['customers:/customers/:key/card'] },
   },
-  { id: 'customers', name: 'Customers', entry: `${__EXTENSION_ORIGIN__}/extension-customers/` },
+  {
+    id: 'customers',
+    name: 'Customers',
+    entry: `${__EXTENSION_ORIGIN__}/extension-customers/`,
+    // ...and who customers lets use what it offers. Access needs both.
+    permits: { embed: { '/customers/:key/card': ['hello'] } },
+  },
   { id: 'rogue', name: 'Rogue', entry: `${__EXTENSION_ORIGIN__}/extension-rogue/` },
 ];
 
@@ -37,6 +43,11 @@ const host = createHost({
 host.expose('portal.getUser', () => ({ name: 'Ada Lovelace' }));
 
 for (const manifest of manifests) host.register(manifest);
+
+// Surface misconfigured grants at startup rather than when a user reaches them.
+for (const unmet of host.unmetRequirements()) {
+  console.warn(`[portal] ${unmet.extensionId} requires ${unmet.kind} "${unmet.requirement}": ${unmet.reason}`);
+}
 
 // ---- one extension is shown at a time ------------------------------------
 

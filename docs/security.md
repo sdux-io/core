@@ -12,8 +12,8 @@ take the portal down.
 | Injecting markup or script | There is no HTML on the wire. Trees are JSON, validated, and unsafe URL schemes are rejected |
 | Impersonating another extension | Identity is the `MessageChannel` the message arrived on, never a field in it |
 | Triggering another extension's code | Actions must be in the sender's namespace, checked at render and again at invoke |
-| Calling another extension | Denied unless the portal's manifest for the caller lists the method |
-| Embedding another extension's UI | Denied unless the manifest grants it; the embedder cannot read the partial, update it, receive its actions or pass it context |
+| Calling another extension | Denied unless the caller's manifest `requires` the method and the provider's `permits` that caller |
+| Embedding another extension's UI | Denied unless both manifests agree, per partial; the embedder cannot read the partial, update it, receive its actions or pass it context |
 | Eavesdropping or joining a channel | One private port per extension; the bootstrap is accepted only from the iframe's own window, once |
 | Oversized or deeply nested payloads | Depth, node, value and string limits |
 | Schemas that fetch or execute | Form schemas are interpreted, never compiled to code; remote `$ref` is rejected |
@@ -27,8 +27,10 @@ take the portal down.
   The reference renderer uses `textContent` only.
 - **Treat props as untrusted** even after validation: validation checks
   shape and safety, not meaning. Tolerate missing or wrongly typed props.
-- **Only register manifests you chose.** `permissions.call` and `surfaces`
-  are grants made by the portal operator, not requests by the extension.
+- **Only register manifests you chose.** `requires`, `permits` and `surfaces`
+  take effect because the portal registered them. If manifests are supplied
+  by extension authors, review them: a `permits` entry speaks for the
+  provider only if it really came from the provider.
 - **Keep the default sandbox.** `allow-same-origin` is only safe when the
   entry is on a different origin from the portal, and never add
   `allow-top-navigation` or `allow-popups` without a reason.
@@ -50,7 +52,7 @@ take the portal down.
   A portal that cannot accept that can turn patterns off (`CompileOptions.patterns`).
 - **Resource use.** An extension can still consume memory, CPU on other
   cores, and network within its own frame.
-- **Misleading surroundings.** An extension granted `embed` can place another
+- **Misleading surroundings.** An extension permitted to embed can place another
   extension's real controls next to text of its own choosing. Grant it only
   between extensions that trust each other's intent, and draw partial
   boundaries visibly.

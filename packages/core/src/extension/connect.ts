@@ -78,7 +78,8 @@ export interface SduxExtension {
   route<Pattern extends string>(pattern: Pattern, handler: RouteHandler<RouteParams<Pattern>>): void;
   /**
    * Offer a piece of UI that other extensions may embed with `sdux.partial`,
-   * if the portal has granted them `permissions.embed`. Patterns work as in
+   * once this extension's manifest `permits.embed` lists the same pattern and
+   * theirs `requires` it. Patterns work as in
    * `route`, but partials are a separate set: a page route is never embeddable
    * and a partial never answers a URL.
    *
@@ -153,8 +154,9 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
         return router.dispatch(path, query, state);
       }
       if (method === ExtensionMethod.Partial) {
-        const { surface, path, query, embedder } = params as PartialRequest;
-        const found = partials.find(path);
+        const { surface, pattern, path, query, embedder } = params as PartialRequest;
+        // The host has checked the grant for this one pattern; a more specific sibling must not answer instead.
+        const found = partials.exact(pattern, path);
         if (!found) return { notFound: true };
         const disposers: (() => void)[] = [];
         partialDisposers.set(surface, disposers);

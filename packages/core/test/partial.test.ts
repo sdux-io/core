@@ -37,7 +37,14 @@ function rendered(accept: (tree: SduxNode) => boolean): Promise<SduxNode> {
 const status = (tree: SduxNode, id = 'slot') => findNode(tree, id)?.props?.status;
 const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
 
-const embedsCrm = { billing: { permissions: { embed: ['crm'] } } };
+const embedsCrm = {
+  billing: { requires: { embed: ['crm:*'] } },
+  crm: {
+    permits: {
+      embed: { '/customers/:id/card': ['billing'], '/fine': ['billing'], '/broken': ['billing'], '/unimplemented': ['billing'] },
+    },
+  },
+};
 const page = (route: string) =>
   ui.stack({ context: { billingSecret: 'b-1' } }, [ui.partial({ id: 'slot', extension: 'crm', route })]);
 
@@ -135,15 +142,83 @@ describe('partials', () => {
     expect(served).toEqual(['1', '2']);
   });
 
-  it('requires a grant and refuses malformed, self-referencing and unknown targets', async () => {
+  it('needs both sides to agree, per partial', async () => {
+    start(
+      { billing: () => {}, crm: () => {}, nosy: () => {}, picky: () => {} },
+      {
+        billing: { requires: { embed: ['crm:/customers/:id/card', 'crm:/customers/admin/card', 'crm:/public'] } },
+        nosy: { requires: { embed: ['crm:*'] } },
+        picky: {}, // permitted by crm, but never asked
+        crm: {
+          permits: {
+            embed: {
+              '/customers/:id/card': ['billing', 'picky'],
+              '/customers/admin/card': ['picky'], // more specific, and not for billing
+              '/public': '*',
+            },
+          },
+        },
+      },
+    );
+    await Promise.all([host.load('billing'), host.load('nosy'), host.load('picky')]);
+    await settle();
+    const embed = (who: string, route: string) =>
+      extensions[who]!.render('main', { type: 'sdux.partial', props: { extension: 'crm', route } });
+    const refused = (message: string) => ({ code: ErrorCode.Forbidden, message });
+
+    await expect(embed('billing', '/customers/7/card')).resolves.toBeUndefined();
+    await expect(embed('billing', '/public')).resolves.toBeUndefined();
+    await expect(embed('nosy', '/public')).resolves.toBeUndefined(); // "*" admits anyone who requires it
+    // The most specific pattern decides, so a general grant does not open a narrower partial.
+    await expect(embed('billing', '/customers/admin/card')).rejects.toMatchObject(
+      refused('"crm" does not permit "billing" to embed "/customers/admin/card"'),
+    );
+    await expect(embed('nosy', '/customers/7/card')).rejects.toMatchObject(
+      refused('"crm" does not permit "nosy" to embed "/customers/:id/card"'),
+    );
+    await expect(embed('picky', '/customers/7/card')).rejects.toMatchObject(
+      refused('"picky" does not require "crm:/customers/:id/card"'),
+    );
+    await expect(embed('billing', '/secret')).rejects.toMatchObject(refused('"crm" offers no partial at "/secret"'));
+  });
+
+  it('reports requirements nobody satisfies', () => {
+    start(
+      { billing: () => {}, crm: () => {} },
+      {
+        billing: {
+          requires: {
+            embed: ['crm:/card', 'crm:/private', 'crm:/nope', 'ghost:*'],
+            call: ['crm.lookup', 'crm.purge', 'crm.missing', 'ghost.thing'],
+          },
+        },
+        crm: { permits: { embed: { '/card': ['billing'], '/private': ['other'] }, call: { lookup: '*', purge: [] } } },
+      },
+    );
+    expect(host.unmetRequirements()).toEqual([
+      { extensionId: 'billing', kind: 'embed', requirement: 'crm:/private', reason: 'not-permitted' },
+      { extensionId: 'billing', kind: 'embed', requirement: 'crm:/nope', reason: 'not-offered' },
+      { extensionId: 'billing', kind: 'embed', requirement: 'ghost:*', reason: 'unknown-extension' },
+      { extensionId: 'billing', kind: 'call', requirement: 'crm.purge', reason: 'not-permitted' },
+      { extensionId: 'billing', kind: 'call', requirement: 'crm.missing', reason: 'not-offered' },
+      { extensionId: 'billing', kind: 'call', requirement: 'ghost.thing', reason: 'unknown-extension' },
+    ]);
+    const entry = 'https://x.example.com/';
+    expect(() => host.register({ id: 'a', entry, requires: { embed: ['crm/card'] } })).toThrow(/<extension>:<pattern>/);
+    expect(() => host.register({ id: 'a', entry, requires: { call: ['crm'] } })).toThrow(/<extension>.<method>/);
+    expect(() => host.register({ id: 'a', entry, permits: { embed: { card: '*' } } })).toThrow(/start with/);
+    expect(() => host.register({ id: 'a', entry, permits: { call: { x: 'everyone' as never } } })).toThrow(/list of extension ids/);
+  });
+
+  it('refuses malformed, self-referencing and unknown targets', async () => {
     start({ billing: () => {}, crm: () => {}, nosy: () => {} }, embedsCrm);
     await Promise.all([host.load('billing'), host.load('nosy')]);
     await settle();
     const attempt = (who: string, props: Record<string, unknown>) =>
       extensions[who]!.render('main', { type: 'sdux.partial', props: props as never });
 
-    await expect(attempt('nosy', { extension: 'crm', route: '/x' })).rejects.toMatchObject({ code: ErrorCode.Forbidden });
-    await expect(attempt('billing', { extension: 'nosy', route: '/x' })).rejects.toMatchObject({ code: ErrorCode.Forbidden });
+    await expect(attempt('nosy', { extension: 'crm', route: '/fine' })).rejects.toMatchObject({ code: ErrorCode.Forbidden });
+    await expect(attempt('billing', { extension: 'ghost', route: '/x' })).rejects.toMatchObject({ code: ErrorCode.Unavailable });
     await expect(attempt('billing', { extension: 'billing', route: '/x' })).rejects.toMatchObject({ code: ErrorCode.InvalidTree });
     await expect(attempt('billing', { extension: 'crm', route: 'relative' })).rejects.toMatchObject({ code: ErrorCode.InvalidTree });
     await expect(attempt('billing', { extension: 'crm' })).rejects.toMatchObject({ code: ErrorCode.InvalidTree });
@@ -159,7 +234,8 @@ describe('partials', () => {
             'main',
             ui.stack({}, [
               ui.text({ id: 'own', text: 'billing content' }),
-              ui.partial({ id: 'missing', extension: 'crm', route: '/nope' }),
+              // Permitted in the manifest, but crm's code never registered it.
+              ui.partial({ id: 'missing', extension: 'crm', route: '/unimplemented' }),
               ui.partial({ id: 'broken', extension: 'crm', route: '/broken' }),
               ui.partial({ id: 'fine', extension: 'crm', route: '/fine' }),
             ]),
@@ -199,9 +275,9 @@ describe('partials', () => {
         b: nest('a'), // a cycle, stopped by the depth limit
       },
       {
-        billing: { permissions: { embed: ['a'] } },
-        a: { permissions: { embed: ['b'] } },
-        b: { permissions: { embed: ['a'] } },
+        billing: { requires: { embed: ['a:/p'] } },
+        a: { requires: { embed: ['b:/p'] }, permits: { embed: { '/p': ['billing', 'b'] } } },
+        b: { requires: { embed: ['a:/p'] }, permits: { embed: { '/p': ['a'] } } },
       },
       { maxPartialDepth: 2 },
     );

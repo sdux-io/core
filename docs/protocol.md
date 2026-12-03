@@ -50,10 +50,11 @@ The first request must be `sdux.handshake`; everything else is refused until it 
   portal path or an external URL; see [routing.md](routing.md).
 - `sdux.render` replaces the whole tree on a surface. Besides the portal's surfaces, an extension may
   render to the private surface of a partial it is serving.
-- A tree containing `sdux.partial` nodes is refused unless the manifest grants `permissions.embed` for each target.
+- A tree containing `sdux.partial` nodes is refused unless the embedder's manifest `requires` each partial
+  and its owner's manifest `permits` the embedder.
 - `sdux.update` shallow-merges `props` into the node with that `id` and, if given, replaces its `context`.
 - Calls to another extension are forwarded only if the caller's manifest lists
-  the method in `permissions.call` (exact name or `ns.*`). The target is
+  the method in `requires.call` and the target's manifest `permits.call` names the caller. The target is
   loaded on demand.
 
 ## 4. Host → extension
@@ -63,7 +64,7 @@ The first request must be `sdux.handshake`; everything else is refused until it 
 | `sdux.ping` | request | none; any result counts as alive |
 | `sdux.shutdown` | notification | `{ reason? }` |
 | `sdux.route` | request | `{ path, query, state }`; result `{ title?, notFound? }` |
-| `sdux.partial` | request | `{ surface, path, query, embedder }`; result `{ notFound? }`. See [partials.md](partials.md) |
+| `sdux.partial` | request | `{ surface, pattern, path, query, embedder }`; result `{ notFound? }`. See [partials.md](partials.md) |
 | `sdux.partialDisposed` | notification | `{ surface }` |
 | `sdux.leave` | notification | none; the portal moved to a URL this extension does not own |
 | `<extensionId>.<name>` | request | for actions: `{ params, event, context }` |

@@ -35,11 +35,39 @@ ui.partial({ id: 'customer', extension: 'customers', route: '/customers/42/card?
 - The route (path and query) is the only thing passed to the other extension.
 - Give the node an `id`. A slot with the same id, extension and route is left
   alone across re-renders; change the route and it is requested again.
-- The portal must have granted it. In the embedder's manifest:
-  `permissions: { embed: ['customers'] }`. Without the grant the render is refused.
+- Both manifests must agree (see [Grants](#grants)). Otherwise the render is refused.
 
 The embedding extension gets no handle on the result. It cannot read the
 partial's tree, update nodes inside it, or receive its actions.
+
+## Grants
+
+Embedding takes two declarations, both in the manifests the portal registers:
+
+```ts
+host.register({ id: 'hello', entry: '…',
+  requires: { embed: ['customers:/customers/:id/card'] } });      // what it needs
+
+host.register({ id: 'customers', entry: '…',
+  permits: { embed: { '/customers/:id/card': ['hello'] } } });    // what it offers, and to whom
+```
+
+- A partial is embeddable only if the embedder `requires` it **and** its
+  owner `permits` that embedder. `'*'` in `permits` admits any extension that
+  requires it. `'<extension>:*'` in `requires` asks for whatever that
+  extension permits.
+- The pattern in the manifest is the same string passed to `ext.partial`.
+  The host matches the requested route against the owner's permitted
+  patterns, lets the most specific one decide, and tells the owner which
+  pattern it authorised. A general grant therefore never opens a narrower
+  partial, and a partial missing from `permits` is not embeddable by anyone.
+- Because both sides are static, a refused embed is rejected at once and
+  never starts the other extension. The owner still receives `embedder` and
+  can refuse at runtime on top.
+- `host.unmetRequirements()` lists `requires` entries nobody satisfies.
+
+Cross-extension calls work the same way, with `requires.call: ['billing.total']`
+on the caller and `permits.call: { total: ['reports'] }` on the provider.
 
 ## Context does not cross the boundary
 

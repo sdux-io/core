@@ -19,7 +19,8 @@ import { findNode, isAction, resolveContext, type SduxAction, type SduxNode } fr
 import { validateContext, validateProps, validateTree, type TreeLimits } from '../schema/validate';
 import { createIframeConnector, type Connection, type Connector } from './connector';
 import { Emitter } from './emitter';
-import { isCallPermitted, validateManifest, type ExtensionManifest } from './manifest';
+import { decideCall, decideEmbed, findUnmetRequirements, type UnmetRequirement } from './grants';
+import { validateManifest, type ExtensionManifest } from './manifest';
 import { RateLimiter } from './rate-limit';
 import { classifyLink, parsePortalUrl, pathWithin, type LinkTarget } from './routing';
 
@@ -109,6 +110,8 @@ interface PartialMount {
   embedder: string;
   embedderSurface: string;
   route: string;
+  /** The provider's partial pattern the grant was given for. */
+  pattern: string;
   depth: number;
   status: PartialStatus;
   error?: string;
@@ -219,6 +222,15 @@ export class SduxHost {
 
   list(): { manifest: ExtensionManifest; status: ExtensionStatus }[] {
     return [...this.extensions.values()].map(({ manifest, status }) => ({ manifest, status }));
+  }
+
+  /**
+   * `requires` entries that no registered extension satisfies: the provider
+   * is not registered, does not offer the item, or does not permit this
+   * consumer. Call it once everything is registered to catch misconfiguration.
+   */
+  unmetRequirements(): UnmetRequirement[] {
+    return findUnmetRequirements([...this.extensions.values()].map((record) => record.manifest));
   }
 
   status(extensionId: string): ExtensionStatus | undefined {
@@ -623,9 +635,8 @@ export class SduxHost {
     // Extension-to-extension, brokered and permission-checked by the host.
     const target = this.extensions.get(parts.namespace);
     if (target && target !== record) {
-      if (!isCallPermitted(record.manifest.permissions?.call, method)) {
-        throw new RpcError(ErrorCode.Forbidden, `"${id}" may not call "${method}"`);
-      }
+      const decision = decideCall(record.manifest, target.manifest, parts.name);
+      if (!decision.allowed) throw new RpcError(ErrorCode.Forbidden, decision.reason);
       try {
         await this.load(target.manifest.id);
       } catch {
@@ -675,10 +686,10 @@ export class SduxHost {
         throw new RpcError(ErrorCode.InvalidTree, 'A partial needs an "extension" and a "route" starting with "/"');
       }
       if (target === id) throw new RpcError(ErrorCode.InvalidTree, 'An extension cannot embed its own partial');
-      if (!record.manifest.permissions?.embed?.includes(target)) {
-        throw new RpcError(ErrorCode.Forbidden, `"${id}" may not embed partials of "${target}"`);
-      }
-      if (!this.extensions.has(target)) throw new RpcError(ErrorCode.Unavailable, `Unknown extension "${target}"`);
+      const provider = this.extensions.get(target);
+      if (!provider) throw new RpcError(ErrorCode.Unavailable, `Unknown extension "${target}"`);
+      const decision = decideEmbed(record.manifest, provider.manifest, parsePortalUrl(route)!.path);
+      if (!decision.allowed) throw new RpcError(ErrorCode.Forbidden, decision.reason);
     });
     const depth = (record.partials.get(surface)?.depth ?? 0) + 1;
     if (found && depth > (this.options.maxPartialDepth ?? 4)) {
@@ -708,6 +719,7 @@ export class SduxHost {
           embedder: record.manifest.id,
           embedderSurface: surface,
           route,
+          pattern: (decideEmbed(record.manifest, this.extensions.get(owner)!.manifest, parsePortalUrl(route)!.path) as { pattern: string }).pattern,
           depth: (record.partials.get(surface)?.depth ?? 0) + 1,
           status: 'loading',
           disposed: false,
@@ -727,7 +739,7 @@ export class SduxHost {
       await this.load(mount.owner);
       if (mount.disposed) return;
       const { path, query } = parsePortalUrl(mount.route)!;
-      const request: PartialRequest = { surface: mount.surface, path, query, embedder: mount.embedder };
+      const request: PartialRequest = { surface: mount.surface, pattern: mount.pattern, path, query, embedder: mount.embedder };
       const result = await this.extensions.get(mount.owner)!.peer!.request(ExtensionMethod.Partial, request);
       const missing = typeof result === 'object' && result !== null && !Array.isArray(result) && result.notFound === true;
       mount.status = missing ? 'notFound' : 'ready';

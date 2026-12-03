@@ -349,10 +349,17 @@ describe('isolation between extensions', () => {
         nosy: () => {},
       }),
     );
+    // billing says who may call what; reports says what it needs.
+    host.unregister('billing');
+    host.register({
+      id: 'billing',
+      entry: 'https://billing.example.com/',
+      permits: { call: { total: ['reports'], refund: ['reports'] } },
+    });
     host.register({
       id: 'reports',
       entry: 'https://reports.example.com/',
-      permissions: { call: ['billing.total'] },
+      requires: { call: ['billing.total', 'billing.audit'] },
     });
     await load('nosy', 'reports');
 
@@ -363,7 +370,15 @@ describe('isolation between extensions', () => {
       asked: { year: 2026 },
     });
     expect(host.status('billing')).toBe('active');
-    await expect(extensions.reports!.call('billing.refund')).rejects.toMatchObject({ code: ErrorCode.Forbidden });
+    // Each side has to agree: requiring is not enough, and neither is being permitted.
+    await expect(extensions.reports!.call('billing.refund')).rejects.toMatchObject({
+      code: ErrorCode.Forbidden,
+      message: '"reports" does not require "billing.refund"',
+    });
+    await expect(extensions.reports!.call('billing.audit')).rejects.toMatchObject({
+      code: ErrorCode.Forbidden,
+      message: '"billing" does not permit "reports" to call "audit"',
+    });
     await expect(extensions.nosy!.call('billing.total')).rejects.toMatchObject({ code: ErrorCode.Forbidden });
     await expect(extensions.nosy!.call('nosy.self')).rejects.toMatchObject({ code: ErrorCode.MethodNotFound });
   });
