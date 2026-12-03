@@ -11,7 +11,9 @@ import { FormController, createComponentRegistry } from '@sdux/core/host';
 export interface RenderHandlers {
   /** Fire an action. Resolved by the portal to `host.invoke(extensionId, action, event)`. */
   invoke(action: SduxAction, event?: Json): Promise<Json>;
-  /** Called for `sdux.link` clicks on in-portal URLs. */
+  /** Resolve an extension-written link to a real `href`, and say whether the portal should handle the click itself. */
+  link(to: string): { href: string; internal: boolean } | undefined;
+  /** Go to a portal URL returned by `link`. */
   navigate(href: string): void;
 }
 
@@ -304,18 +306,20 @@ export const components = createComponentRegistry<Component>({
 
   'sdux.link': (node, context) => {
     const link = el('a', undefined, str(node.props?.text));
-    const href = str(node.props?.href);
+    // A real href, so middle-click, copy-link and open-in-new-tab all work.
+    const resolved = typeof node.props?.href === 'string' ? context.link(node.props.href) : undefined;
     // The host already rejected unsafe schemes; checking again here is cheap defence in depth.
-    link.href = href && isSafeUrl(href) ? href : '#';
+    link.href = resolved && isSafeUrl(resolved.href) ? resolved.href : '#';
     link.rel = 'noopener noreferrer';
+    if (resolved && !resolved.internal) link.target = '_blank';
     link.addEventListener('click', (event) => {
       const target = action(node.props?.onClick);
       if (target) {
         event.preventDefault();
-        context.invoke(target, null);
-      } else if (href.startsWith('/')) {
+        void context.invoke(target, null).catch(() => {});
+      } else if (resolved?.internal && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
         event.preventDefault();
-        context.navigate(href);
+        context.navigate(resolved.href);
       }
     });
     return link;

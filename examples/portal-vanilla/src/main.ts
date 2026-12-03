@@ -1,11 +1,12 @@
-import { createHost, type ExtensionManifest } from '@sdux/core/host';
+import { bindHistory, createHost, type ExtensionManifest } from '@sdux/core/host';
 import { components, createSurfaceRenderer, type SurfaceRenderer } from './renderer';
 
 /** Injected by the dev server: the (different) site the example extensions are served from. */
 declare const __EXTENSION_ORIGIN__: string;
 
+// Each extension owns the URLs under its mount, which defaults to `/<id>`.
 const manifests: ExtensionManifest[] = [
-  { id: 'hello', name: 'Hello', entry: `${__EXTENSION_ORIGIN__}/extension-hello/` },
+  { id: 'hello', name: 'Hello', mount: '/hello', entry: `${__EXTENSION_ORIGIN__}/extension-hello/` },
   { id: 'rogue', name: 'Rogue', entry: `${__EXTENSION_ORIGIN__}/extension-rogue/` },
 ];
 
@@ -43,7 +44,14 @@ function rendererFor(extensionId: string): SurfaceRenderer {
           write(`action failed: ${error.message}`, 'violation');
           throw error;
         }),
-      navigate,
+      link: (to) => {
+        const target = host.resolveLink(extensionId, to);
+        if (target.kind === 'invalid') return undefined;
+        return target.kind === 'internal'
+          ? { href: router.href(target.url), internal: true }
+          : { href: target.url, internal: false };
+      },
+      navigate: (href) => void router.navigate(href),
     });
     renderers.set(extensionId, renderer);
   }
@@ -69,20 +77,25 @@ function keepingFocus(redraw: () => void): void {
   if (caret !== null && next instanceof HTMLInputElement) next.setSelectionRange(caret, caret);
 }
 
-function show(extensionId: string | undefined): void {
-  current = extensionId;
-  const tree = extensionId ? host.getTree(extensionId, 'main') : undefined;
-  if (!extensionId || !tree) {
-    const message = extensionId ? `“${extensionId}” has nothing on screen.` : 'Open an extension from the left.';
+let notFound = false;
+
+/** Draw the main surface for whichever extension owns the current URL. */
+function show(): void {
+  const tree = current ? host.getTree(current, 'main') : undefined;
+  const message = notFound
+    ? `Nothing lives at ${host.location?.url ?? 'this address'}.`
+    : !current
+      ? 'Open an extension from the left.'
+      : !tree
+        ? `“${current}” has nothing on screen.`
+        : undefined;
+  if (message !== undefined) {
     main.replaceChildren(Object.assign(document.createElement('p'), { className: 'empty', textContent: message }));
   } else {
-    keepingFocus(() => main.replaceChildren(rendererFor(extensionId).render(tree)));
+    const extensionId = current!;
+    keepingFocus(() => main.replaceChildren(rendererFor(extensionId).render(tree!)));
   }
   renderNav();
-}
-
-function navigate(to: string): void {
-  locationLabel.textContent = to;
 }
 
 function renderNav(): void {
@@ -100,10 +113,7 @@ function renderNav(): void {
 
       const open = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Open' });
       open.disabled = status === 'loading';
-      open.addEventListener('click', () => {
-        show(manifest.id);
-        host.load(manifest.id).catch((error: Error) => write(`${manifest.id}: ${error.message}`, 'violation'));
-      });
+      open.addEventListener('click', () => void router.navigate(manifest.mount!));
       const unload = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Unload' });
       unload.disabled = status !== 'active';
       unload.addEventListener('click', () => host.unload(manifest.id, 'closed by user'));
@@ -125,12 +135,12 @@ function write(text: string, className = ''): void {
 
 host.on('render', ({ extensionId, surface, updatedId }) => {
   write(`${extensionId}: ${updatedId ? `update #${updatedId}` : 'render'} → ${surface}`);
-  if (extensionId === current) show(extensionId);
+  if (extensionId === current) show();
 });
 host.on('dispose', ({ extensionId, surface }) => {
   write(`${extensionId}: dispose ${surface}`);
   renderers.delete(extensionId); // drops its form state
-  if (extensionId === current) show(extensionId);
+  if (extensionId === current) show();
 });
 host.on('status', ({ extensionId, status, reason }) => {
   write(`${extensionId}: ${status}${reason ? ` (${reason})` : ''}`, status === 'failed' ? 'violation' : '');
@@ -142,9 +152,24 @@ host.on('violation', ({ extensionId, method, error }) => {
   const detail = error.code === -32003 ? 'rate limited' : `${method} refused: ${error.message}`;
   write(`${extensionId}: ${detail}`, 'violation');
 });
-host.on('navigate', ({ extensionId, to }) => {
-  write(`${extensionId}: navigate ${to}`);
-  navigate(to);
+// The URL decides which extension is on screen.
+host.on('route', ({ url, extensionId }) => {
+  write(`route ${url} → ${extensionId ?? 'nobody'}`);
+  current = extensionId;
+  notFound = extensionId === undefined && url !== '/';
+  locationLabel.textContent = url;
+  show();
+});
+host.on('routed', ({ extensionId, title, notFound: missing, error }) => {
+  document.title = title ? `${title} · SDUX reference portal` : 'SDUX reference portal';
+  if (error) write(`route failed: ${error}`, 'violation');
+  if (extensionId !== undefined && missing !== notFound) {
+    notFound = missing;
+    show();
+  }
+});
+host.on('navigate', ({ extensionId, to, target }) => {
+  write(`${extensionId}: navigate ${to}${target.kind === 'external' ? ' (external)' : ''}`);
 });
 host.on('notify', ({ extensionId, message, level }) => {
   write(`${extensionId}: notify [${level}] ${message}`);
@@ -154,7 +179,11 @@ host.on('notify', ({ extensionId, message, level }) => {
   setTimeout(() => toast.remove(), 4_000);
 });
 
-show(undefined);
+// Owns the address bar: routes the URL the page opened on, follows back/forward
+// and carries out navigation requests from extensions.
+const router = bindHistory(host, {
+  onExternal: (url, extensionId) => write(`${extensionId}: external link ${url} not followed`, 'violation'),
+});
 
 // Handy when poking around in devtools.
 Object.assign(window, { sduxHost: host });

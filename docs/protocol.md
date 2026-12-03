@@ -40,12 +40,14 @@ The first request must be `sdux.handshake`; everything else is refused until it 
 | `sdux.render` | `{ surface, tree }` | `null` |
 | `sdux.update` | `{ surface, id, props?, context? }` | `null` |
 | `sdux.dispose` | `{ surface }` | `null` |
-| `sdux.navigate` | `{ to, state? }` | `null` |
+| `sdux.navigate` | `{ to, state?, replace? }` | `null` |
 | `sdux.notify` | `{ message, level?, title? }` | `null` |
 | `<portal ns>.<name>` | portal-defined | portal-defined |
 | `<other extension>.<name>` | forwarded unchanged | the other extension's result |
 
 - Versions are `major.minor`; the majors must match.
+- `sdux.navigate` is a request, not a command. `to` is relative to the extension's mount, an absolute
+  portal path or an external URL; see [routing.md](routing.md).
 - `sdux.render` replaces the whole tree on a surface.
 - `sdux.update` shallow-merges `props` into the node with that `id` and, if given, replaces its `context`.
 - Calls to another extension are forwarded only if the caller's manifest lists
@@ -58,6 +60,8 @@ The first request must be `sdux.handshake`; everything else is refused until it 
 | --- | --- | --- |
 | `sdux.ping` | request | none; any result counts as alive |
 | `sdux.shutdown` | notification | `{ reason? }` |
+| `sdux.route` | request | `{ path, query, state }`; result `{ title?, notFound? }` |
+| `sdux.leave` | notification | none; the portal moved to a URL this extension does not own |
 | `<extensionId>.<name>` | request | for actions: `{ params, event, context }` |
 
 ## 5. Component tree

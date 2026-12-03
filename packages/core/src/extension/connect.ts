@@ -8,12 +8,14 @@ import {
   type HandshakeParams,
   type HandshakeResult,
   type NotifyLevel,
+  type RouteRequest,
 } from '../protocol/messages';
 import { RpcPeer } from '../rpc/peer';
 import type { SduxAction, SduxNode } from '../schema/node';
 import { messagePortTransport } from '../transport/message-port';
 import type { Transport } from '../transport/types';
 import { acquirePort, type BootstrapOptions } from './bootstrap';
+import { Router, type RouteHandler, type RouteParams } from './router';
 
 export interface ConnectOptions extends BootstrapOptions {
   /** Use an existing channel instead of bootstrapping from the portal. Mainly for tests. */
@@ -41,7 +43,24 @@ export interface SduxExtension {
   setContext(surface: string, id: string, context: JsonObject): Promise<void>;
   /** Clear a surface. */
   dispose(surface: string): Promise<void>;
-  navigate(to: string, state?: Json): Promise<void>;
+  /**
+   * Ask the portal to go to a URL: relative to this extension's mount
+   * (`invoices/7`), an absolute portal path, or an external URL. The portal
+   * decides; if it agrees, the matching route handler runs.
+   */
+  navigate(to: string, options?: { state?: Json; replace?: boolean }): Promise<void>;
+  /**
+   * Handle the paths below this extension's mount that match `pattern`.
+   * `:name` captures one segment and a trailing `*` captures the rest; both
+   * arrive decoded in `params`. The most specific pattern wins.
+   *
+   *     ext.route('/invoices/:id', ({ params }) => showInvoice(params.id));
+   */
+  route<Pattern extends string>(pattern: Pattern, handler: RouteHandler<RouteParams<Pattern>>): void;
+  /** Handle any path no pattern matches. Without this, such paths are reported to the portal as not found. */
+  onRoute(handler: RouteHandler): void;
+  /** Run when the portal navigates away to something this extension does not own. It keeps running. */
+  onLeave(listener: () => void): () => void;
   notify(message: string, options?: { level?: NotifyLevel; title?: string }): Promise<void>;
 
   /**
@@ -79,6 +98,8 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
   const methods = new Map<string, MethodHandler>();
   const actionIds = new Map<ActionHandler<never, never, never>, string>();
   const shutdownListeners = new Set<(reason?: string) => void>();
+  const leaveListeners = new Set<() => void>();
+  const router = new Router();
   let nextAction = 1;
   let openGate!: () => void;
   const gate = new Promise<void>((resolve) => (openGate = resolve));
@@ -95,6 +116,14 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
             ? params.reason
             : undefined;
         for (const listener of [...shutdownListeners]) listener(reason);
+        return null;
+      }
+      if (method === ExtensionMethod.Route) {
+        const { path, query, state } = params as RouteRequest;
+        return router.dispatch(path, query, state);
+      }
+      if (method === ExtensionMethod.Leave) {
+        for (const listener of [...leaveListeners]) listener();
         return null;
       }
       const handler = methods.get(method);
@@ -127,7 +156,13 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
     update: (surface, nodeId, props) => send(HostMethod.Update, { surface, id: nodeId, props }),
     setContext: (surface, nodeId, context) => send(HostMethod.Update, { surface, id: nodeId, context }),
     dispose: (surface) => send(HostMethod.Dispose, { surface }),
-    navigate: (to, state) => send(HostMethod.Navigate, state === undefined ? { to } : { to, state }),
+    navigate: (to, extra = {}) => send(HostMethod.Navigate, { to, ...extra }),
+    route: (pattern, handler) => router.add(pattern, handler as RouteHandler<never>),
+    onRoute: (handler) => router.setFallback(handler),
+    onLeave(listener) {
+      leaveListeners.add(listener);
+      return () => leaveListeners.delete(listener);
+    },
     notify: (message, extra = {}) => send(HostMethod.Notify, { message, ...extra }),
 
     action(handler, params) {

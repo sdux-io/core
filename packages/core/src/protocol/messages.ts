@@ -22,6 +22,10 @@ export const ExtensionMethod = {
   Ping: 'sdux.ping',
   /** Notification sent just before the host tears the extension down. */
   Shutdown: 'sdux.shutdown',
+  /** Request: the portal is now at a URL inside this extension's mount. */
+  Route: 'sdux.route',
+  /** Notification: the portal moved to a URL another extension (or nobody) owns. */
+  Leave: 'sdux.leave',
 } as const;
 
 export type HandshakeParams = { protocolVersion: string; sdk?: string };
@@ -43,7 +47,16 @@ export type RenderParams = { surface: string; tree: SduxNode };
 /** At least one of `props` (shallow-merged) and `context` (replaced) must be given. */
 export type UpdateParams = { surface: string; id: string; props?: JsonObject; context?: JsonObject };
 export type DisposeParams = { surface: string };
-export type NavigateParams = { to: string; state?: Json };
+/**
+ * `to` is relative to the extension's mount (`invoices/7`), an absolute
+ * portal path (`/customers/42`) or an external URL. `state` comes back with
+ * the route, and only if the destination is the requesting extension.
+ */
+export type NavigateParams = { to: string; state?: Json; replace?: boolean };
+/** Sent with `sdux.route`. `path` is the part of the URL below the extension's mount. */
+export type RouteRequest = { path: string; query: Record<string, string>; state: Json };
+/** What a route handler may tell the portal. */
+export type RouteResult = { title?: string; notFound?: boolean };
 export type NotifyLevel = 'info' | 'success' | 'warning' | 'error';
 export type NotifyParams = { message: string; level?: NotifyLevel; title?: string };
 

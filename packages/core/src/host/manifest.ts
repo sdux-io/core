@@ -1,4 +1,5 @@
 import { SDUX_NAMESPACE } from '../protocol/messages';
+import { MOUNT_PATTERN } from './routing';
 
 /** How a portal describes an extension it is willing to load. */
 export interface ExtensionManifest {
@@ -8,6 +9,12 @@ export interface ExtensionManifest {
   entry: string;
   name?: string;
   version?: string;
+  /**
+   * The URL prefix this extension owns, e.g. `/billing`. Default `/<id>`.
+   * Everything below it is the extension's to route. `/` makes it the
+   * fallback for URLs no other extension owns.
+   */
+  mount?: string;
   /** Surfaces this extension may render into. Omit to allow every host surface. */
   surfaces?: string[];
   permissions?: {
@@ -30,6 +37,9 @@ export function validateManifest(manifest: ExtensionManifest, reserved: Iterable
   }
   if (typeof manifest.entry !== 'string' || manifest.entry.length === 0) {
     throw new Error(`Extension "${manifest.id}" has no entry URL`);
+  }
+  if (manifest.mount !== undefined && !MOUNT_PATTERN.test(manifest.mount)) {
+    throw new Error(`Extension "${manifest.id}" mount must look like "/segment/segment"`);
   }
   const absolute = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(manifest.entry);
   if (absolute && !['http', 'https'].includes(absolute[1]!.toLowerCase())) {

@@ -58,8 +58,25 @@ async function main() {
       await main.getByRole('tab', { name: 'Invoices' }).click();
       await main.getByRole('cell', { name: 'Contoso' }).waitFor();
       assert.equal(await main.getByRole('tab', { name: 'Invoices' }).getAttribute('aria-selected'), 'true');
+      assert.equal(new URL(page.url()).pathname, '/hello/invoices');
+    });
+
+    await step('a route with a parameter renders the matching page', async () => {
       await main.getByRole('cell', { name: 'Contoso' }).click();
-      await page.locator('#location', { hasText: '/invoices/INV-1002' }).waitFor();
+      await main.getByRole('heading', { name: 'Invoice INV-1002' }).waitFor();
+      assert.equal(new URL(page.url()).pathname, '/hello/invoices/INV-1002');
+      await page.waitForFunction(() => document.title.startsWith('Invoice INV-1002'));
+      const back = main.getByRole('link', { name: '← All invoices' });
+      assert.equal(await back.getAttribute('href'), '/hello/invoices'); // relative link resolved against the mount
+    });
+
+    await step('back and forward are routed to the extension', async () => {
+      await page.goBack();
+      await main.getByRole('cell', { name: 'Contoso' }).waitFor();
+      await page.goForward();
+      await main.getByRole('heading', { name: 'Invoice INV-1002' }).waitFor();
+      await main.getByRole('link', { name: '← All invoices' }).click();
+      await main.getByRole('cell', { name: 'Contoso' }).waitFor();
     });
 
     await step('form validates in the portal before the extension is asked', async () => {
@@ -165,6 +182,18 @@ async function main() {
       await page.locator('[data-extension="hello"] button', { hasText: 'Unload' }).click();
       await main.getByText('“hello” has nothing on screen.').waitFor();
       await page.waitForFunction(() => !document.querySelector('iframe[data-sdux-extension="hello"]'));
+    });
+
+    await step('a deep link loads the owning extension and only that one', async () => {
+      const fresh = await browser.newPage();
+      await fresh.goto(`${server.url}hello/invoices/INV-1003`);
+      await fresh.locator('#main').getByRole('heading', { name: 'Invoice INV-1003' }).waitFor();
+      assert.equal(await fresh.locator('[data-extension="rogue"] .ext-status').textContent(), 'registered');
+      await fresh.goto(`${server.url}hello/invoices/NOPE`);
+      await fresh.locator('#main').getByText('Nothing lives at /hello/invoices/NOPE.').waitFor();
+      await fresh.goto(`${server.url}elsewhere`);
+      await fresh.locator('#main').getByText('Nothing lives at /elsewhere.').waitFor();
+      await fresh.close();
     });
 
     assert.deepEqual(errors, [], 'the portal page threw');

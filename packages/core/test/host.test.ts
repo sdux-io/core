@@ -319,9 +319,15 @@ describe('rendering', () => {
     await load('billing');
     const navigated = next(host, 'navigate');
     const notified = next(host, 'notify');
-    await extensions.billing!.navigate('/invoices/7', { from: 'list' });
+    await extensions.billing!.navigate('invoices/7', { state: { from: 'list' } });
     await extensions.billing!.notify('Saved', { level: 'success' });
-    expect(await navigated).toEqual({ extensionId: 'billing', to: '/invoices/7', state: { from: 'list' } });
+    expect(await navigated).toEqual({
+      extensionId: 'billing',
+      to: 'invoices/7',
+      target: { kind: 'internal', url: '/billing/invoices/7', extensionId: 'billing', path: '/invoices/7' },
+      replace: false,
+      state: { from: 'list' },
+    });
     expect(await notified).toEqual({ extensionId: 'billing', message: 'Saved', level: 'success' });
   });
 });

@@ -39,7 +39,8 @@ async function main(ext: SduxExtension) {
   let count = 0;
 
   // Handlers are hoisted: each function maps to exactly one action.
-  const selectTab = ({ tab }: { tab: string }) => ext.update(SURFACE, 'tabs', { active: tab });
+  // Tabs are URLs: selecting one asks the portal to navigate, and the route handler does the rest.
+  const selectTab = ({ tab }: { tab: string }) => ext.navigate(tab === 'overview' ? '' : tab);
 
   const bump = (_event: null, by: number) => {
     count += by;
@@ -70,20 +71,19 @@ async function main(ext: SduxExtension) {
     return { ok: true };
   };
 
-  const openInvoice = ({ row }: { row: { id: string } }) => ext.navigate(`/invoices/${row.id}`);
+  const openInvoice = ({ row }: { row: { id: string } }) => ext.navigate(`invoices/${row.id}`);
 
   // Other extensions can call this only if the portal's manifest for them allows it.
   ext.expose('secret', () => 'the hello extension’s secret');
 
-  await ext.render(
-    SURFACE,
+  const tabsPage = (active: string) =>
     ui.stack({ gap: 'md' }, [
       ui.heading({ text: 'Hello extension', level: 1 }),
       ui.text({
         variant: 'muted',
         text: `Running as "${ext.id}" in a sandboxed iframe. Everything below was described as JSON and drawn by the portal.`,
       }),
-      ui.tabs({ id: 'tabs', active: 'overview', onSelect: ext.action(selectTab) }, [
+      ui.tabs({ id: 'tabs', active, onSelect: ext.action(selectTab) }, [
         ui.tab({ id: 'overview', label: 'Overview' }, [
           ui.card({ title: 'Counter' }, [
             ui.text({ id: 'count', text: 'Count: 0' }),
@@ -135,8 +135,34 @@ async function main(ext: SduxExtension) {
       ]),
       // A type this portal does not implement, to show graceful degradation.
       ...(ext.supports('acme.sparkline') ? [] : [{ type: 'acme.sparkline', props: { points: [1, 4, 2, 8] } }]),
-    ]),
-  );
+    ]);
+
+  // Routes are relative to wherever the portal mounted this extension.
+  let showing: 'tabs' | 'invoice' | undefined;
+  const showTab = async (tab: string, title: string) => {
+    // The tabs page stays in place between tabs so the form keeps its state.
+    if (showing === 'tabs') await ext.update(SURFACE, 'tabs', { active: tab });
+    else await ext.render(SURFACE, tabsPage(tab));
+    showing = 'tabs';
+    return { title };
+  };
+  ext.route('/', () => showTab('overview', 'Hello'));
+  ext.route('/invoices', () => showTab('invoices', 'Invoices'));
+  ext.route('/settings', () => showTab('settings', 'Settings'));
+  ext.route('/invoices/:id', async ({ params }) => {
+    const invoice = invoices.find((candidate) => candidate.id === params.id);
+    if (!invoice) return { notFound: true };
+    showing = 'invoice';
+    await ext.render(
+      SURFACE,
+      ui.stack({ gap: 'md' }, [
+        ui.link({ id: 'back', text: '← All invoices', href: 'invoices' }),
+        ui.heading({ text: `Invoice ${invoice.id}`, level: 1 }),
+        ui.card({ title: invoice.customer }, [ui.text({ text: `Amount due: ${invoice.amount}` })]),
+      ]),
+    );
+    return { title: `Invoice ${invoice.id}` };
+  });
 }
 
 connect().then(main, (error) => console.error('hello extension failed to start', error));

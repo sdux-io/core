@@ -9,6 +9,7 @@ import {
   type ActionInvocation,
   type HandshakeResult,
   type NotifyLevel,
+  type RouteRequest,
 } from '../protocol/messages';
 import { RpcPeer } from '../rpc/peer';
 import { BUILTIN_FORMATS } from '../schema/json-schema';
@@ -18,6 +19,7 @@ import { createIframeConnector, type Connection, type Connector } from './connec
 import { Emitter } from './emitter';
 import { isCallPermitted, validateManifest, type ExtensionManifest } from './manifest';
 import { RateLimiter } from './rate-limit';
+import { classifyLink, parsePortalUrl, pathWithin, type LinkTarget } from './routing';
 
 export type ExtensionStatus = 'registered' | 'loading' | 'active' | 'failed' | 'unloaded';
 
@@ -26,7 +28,16 @@ export type HostEvents = {
   render: { extensionId: string; surface: string; tree: SduxNode; updatedId?: string };
   /** A surface was cleared, by the extension or because it was unloaded. */
   dispose: { extensionId: string; surface: string };
-  navigate: { extensionId: string; to: string; state?: Json };
+  /**
+   * An extension asked to go somewhere. Nothing has happened yet: the portal
+   * decides, updates its address bar and calls `host.navigate(target.url)`.
+   * `state` is present only when the extension is navigating within itself.
+   */
+  navigate: { extensionId: string; to: string; target: LinkTarget; replace: boolean; state?: Json };
+  /** The portal is now at `url`. `extensionId` is its owner; absent means no extension is mounted there. */
+  route: { url: string; extensionId?: string; path?: string };
+  /** The owner has handled the route (or failed to). Not emitted for navigations that were superseded. */
+  routed: { url: string; extensionId?: string; title?: string; notFound: boolean; error?: string };
   notify: { extensionId: string; message: string; level: NotifyLevel; title?: string };
   status: { extensionId: string; status: ExtensionStatus; reason?: string };
   /** An extension sent something the host rejected. Useful for diagnostics. */
@@ -75,8 +86,20 @@ export interface HostOptions {
   treeLimits?: Partial<TreeLimits>;
 }
 
+/** How one navigation ended. */
+export interface RouteOutcome {
+  url: string;
+  extensionId?: string;
+  title?: string;
+  notFound: boolean;
+  error?: string;
+  /** A later navigation started before this one finished. */
+  superseded?: boolean;
+}
+
 interface ExtensionRecord {
   manifest: ExtensionManifest;
+  mount: string;
   status: ExtensionStatus;
   /** What the portal renders from: actions carry their resolved context. */
   trees: Map<string, SduxNode>;
@@ -122,6 +145,8 @@ export class SduxHost {
   private readonly emitter = new Emitter<HostEvents>();
   private readonly connector: Connector;
   private destroyed = false;
+  private current: { url: string; extensionId?: string; path?: string } | undefined;
+  private navigation = 0;
 
   constructor(private readonly options: HostOptions) {
     this.connector = options.connector ?? createIframeConnector();
@@ -133,8 +158,13 @@ export class SduxHost {
     const portalNamespaces = [...this.exposed.keys()].map((method) => splitMethod(method)!.namespace);
     validateManifest(manifest, portalNamespaces);
     if (this.extensions.has(manifest.id)) throw new Error(`Extension "${manifest.id}" is already registered`);
+    const mount = manifest.mount ?? `/${manifest.id}`;
+    for (const other of this.extensions.values()) {
+      if (other.mount === mount) throw new Error(`Mount "${mount}" is already used by "${other.manifest.id}"`);
+    }
     this.extensions.set(manifest.id, {
-      manifest: structuredClone(manifest),
+      manifest: { ...structuredClone(manifest), mount },
+      mount,
       status: 'registered',
       trees: new Map(),
       sources: new Map(),
@@ -180,6 +210,79 @@ export class SduxHost {
       throw new Error(`Namespace "${parts.namespace}" is not available for portal methods`);
     }
     this.exposed.set(method, handler);
+  }
+
+  // ---- routing ----------------------------------------------------------
+
+  /** Which extension owns a portal URL, and the path below its mount. Longest mount wins. */
+  resolve(url: string): { url: string; extensionId: string; path: string; query: Record<string, string> } | undefined {
+    const parsed = parsePortalUrl(url);
+    if (!parsed) return undefined;
+    let best: { record: ExtensionRecord; path: string } | undefined;
+    for (const record of this.extensions.values()) {
+      const path = pathWithin(record.mount, parsed.path);
+      if (path !== undefined && (!best || record.mount.length > best.record.mount.length)) best = { record, path };
+    }
+    return best && { url: parsed.url, extensionId: best.record.manifest.id, path: best.path, query: parsed.query };
+  }
+
+  /**
+   * Work out where a link written by an extension points: relative links are
+   * relative to its mount. Use it to give `sdux.link` a real `href`.
+   */
+  resolveLink(extensionId: string, to: string): LinkTarget {
+    const record = this.extensions.get(extensionId);
+    if (!record) return { kind: 'invalid', url: to };
+    const target = classifyLink(to, record.mount);
+    if (target.kind !== 'internal') return target;
+    const owner = this.resolve(target.url);
+    return owner ? { ...target, extensionId: owner.extensionId, path: owner.path } : target;
+  }
+
+  /** The URL the host was last told the portal is at. */
+  get location(): { url: string; extensionId?: string; path?: string } | undefined {
+    return this.current;
+  }
+
+  /**
+   * Tell the host the portal is at `url`. It loads the owning extension if
+   * needed and hands it the route. This does not touch browser history; the
+   * portal's router (or `bindHistory`) owns the address bar.
+   */
+  async navigate(url: string, options: { state?: Json } = {}): Promise<RouteOutcome> {
+    const target = this.resolve(url);
+    const token = ++this.navigation;
+    const previous = this.current;
+    const normalised = target?.url ?? parsePortalUrl(url)?.url ?? url;
+    this.current = target ? { url: normalised, extensionId: target.extensionId, path: target.path } : { url: normalised };
+
+    if (previous?.extensionId !== undefined && previous.extensionId !== target?.extensionId) {
+      const left = this.extensions.get(previous.extensionId);
+      if (left?.peer && left.status === 'active') left.peer.notify(ExtensionMethod.Leave);
+    }
+    this.emitter.emit('route', { ...this.current });
+
+    let outcome: RouteOutcome;
+    if (!target) outcome = { url: normalised, notFound: true };
+    else {
+      const base = { url: normalised, extensionId: target.extensionId };
+      try {
+        await this.load(target.extensionId);
+        const request: RouteRequest = { path: target.path, query: target.query, state: options.state ?? null };
+        const result = await this.extensions.get(target.extensionId)!.peer!.request(ExtensionMethod.Route, request);
+        const reply = typeof result === 'object' && result !== null && !Array.isArray(result) ? result : {};
+        outcome = {
+          ...base,
+          notFound: reply.notFound === true,
+          ...(typeof reply.title === 'string' ? { title: reply.title.slice(0, 200) } : {}),
+        };
+      } catch (error) {
+        outcome = { ...base, notFound: false, error: error instanceof Error ? error.message : String(error) };
+      }
+    }
+    if (token !== this.navigation) return { ...outcome, superseded: true };
+    this.emitter.emit('routed', outcome);
+    return outcome;
   }
 
   // ---- lifecycle --------------------------------------------------------
@@ -431,10 +534,16 @@ export class SduxHost {
         }
         case HostMethod.Navigate: {
           const to = requireString(body, 'to', method);
+          const target = this.resolveLink(id, to);
+          if (target.kind === 'invalid') throw new RpcError(ErrorCode.InvalidParams, `Cannot navigate to "${to}"`);
+          // State is private to an extension: it is never carried into another one.
+          const own = target.kind === 'internal' && target.extensionId === id;
           this.emitter.emit('navigate', {
             extensionId: id,
             to,
-            ...(body.state === undefined ? {} : { state: body.state }),
+            target,
+            replace: body.replace === true,
+            ...(own && body.state !== undefined ? { state: body.state } : {}),
           });
           return null;
         }

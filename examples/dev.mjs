@@ -38,7 +38,7 @@ const options = {
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 
-function serve(dir, port, host) {
+function serve(dir, port, host, spa = false) {
   const base = resolve(root, dir);
   const server = createServer(async (req, res) => {
     let path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
@@ -55,7 +55,10 @@ function serve(dir, port, host) {
       });
       res.end(body);
     } catch {
-      res.writeHead(404).end('Not found');
+      // The portal is a single page: any path that is not a file is a route.
+      if (!spa || extname(file)) return void res.writeHead(404).end('Not found');
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+      res.end(await readFile(join(base, 'index.html')));
     }
   });
   return new Promise((done) => server.listen(port, host, () => done(server)));
@@ -65,7 +68,7 @@ export async function start() {
   if (watch) await (await context(options)).watch();
   else await build(options);
   const servers = [
-    await serve('portal-vanilla', PORTAL_PORT, 'localhost'),
+    await serve('portal-vanilla', PORTAL_PORT, 'localhost', true),
     await serve('.', EXTENSION_PORT, '127.0.0.1'),
   ];
   return { url: `http://localhost:${PORTAL_PORT}/`, close: () => servers.forEach((s) => s.close()) };

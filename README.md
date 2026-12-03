@@ -32,6 +32,7 @@ code in its own page.
 | `examples/extension-hello` | A well-behaved extension: tabs, buttons, table, and a Zod-backed form |
 | `examples/extension-rogue` | A hostile extension that tries to break out, run in a worker |
 | `docs/protocol.md` | Wire protocol reference |
+| `docs/routing.md` | Routing: mounts, route patterns, navigation |
 | `docs/forms.md` | Forms: schemas across the boundary, validation tiers, conditional elements |
 | `docs/security.md` | Isolation model and what a portal must do |
 
@@ -75,7 +76,13 @@ const pay = (_event: null, _params: null, context: { invoiceId: number }) => cha
 ui.card({ context: { invoiceId: 7 } }, [ui.button({ label: 'Pay', onClick: ext.action(pay) })]);
 ```
 
-Register methods straight after `connect()` resolves. To keep heavy work off
+Each extension owns the URLs under its mount and routes within them:
+
+```ts
+ext.route('/invoices/:id', ({ params }) => showInvoice(params.id));
+```
+
+Register methods and routes straight after `connect()` resolves. To keep heavy work off
 the main thread, put the code above in a worker and make the entry page just
 `startWorker('extension.js')`; `connect()` works the same in both places.
 
@@ -107,8 +114,8 @@ The host validates everything an extension sends before you see it. See
 | Import | Contents |
 | --- | --- |
 | `@sdux/core` | Protocol types, `RpcPeer`, transports, tree schema and validation, component contracts, JSON Schema interpreter |
-| `@sdux/core/host` | `createHost`, manifests, iframe connector, component registry, `FormController` |
-| `@sdux/core/extension` | `connect`, `startWorker`, `h` / `ui` builders |
+| `@sdux/core/host` | `createHost`, manifests, iframe connector, component registry, `FormController`, `bindHistory` |
+| `@sdux/core/extension` | `connect`, `startWorker`, `h` / `ui` builders, route patterns |
 | `@sdux/core/testing` | In-process connector for unit tests |
 
 ## Development
