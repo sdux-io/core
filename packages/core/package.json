@@ -4,6 +4,7 @@
   "description": "Core protocol, host runtime and extension SDK for SDUX (Server Driven UX)",
   "type": "module",
   "sideEffects": false,
+  "engines": { "node": ">=20" },
   "files": [
     "dist"
   ],

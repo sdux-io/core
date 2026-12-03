@@ -77,5 +77,5 @@ export async function start() {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { url } = await start();
-  console.log(`\n  Portal:     ${url}\n  Extensions: http://127.0.0.1:${EXTENSION_PORT}/extension-hello/ (and /extension-rogue/)\n`);
+  console.log(`\n  Portal:     ${url}\n  Extensions: http://127.0.0.1:${EXTENSION_PORT}/extension-<name>/\n`);
 }

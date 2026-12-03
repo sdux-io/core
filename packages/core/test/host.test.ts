@@ -216,7 +216,7 @@ describe('rendering', () => {
   });
 
   it('reuses one action per handler function', async () => {
-    const { host, extensions, load } = track(setup({ billing: () => {} }));
+    const { extensions, load } = track(setup({ billing: () => {} }));
     await load('billing');
     const ext = extensions.billing!;
     const handler = () => {};
@@ -397,7 +397,7 @@ describe('isolation between extensions', () => {
   });
 
   it('rate-limits a flooding extension without affecting others', async () => {
-    const { host, extensions, load } = track(
+    const { extensions, load } = track(
       setup({ flood: () => {}, calm: () => {} }, { rateLimit: { perSecond: 1, burst: 5 } }),
     );
     await load('flood', 'calm');

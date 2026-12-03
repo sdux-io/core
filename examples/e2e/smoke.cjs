@@ -1,8 +1,7 @@
 // End-to-end smoke test: a real browser, the portal on one site and the
 // extensions on another, talking through sandboxed iframes.
 //
-// Needs Playwright with Chromium available (`npm i -g playwright` or
-// `npx playwright install chromium`); it is deliberately not a dependency.
+// Needs Chromium for Playwright: `pnpm --filter sdux-examples exec playwright install chromium`.
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 

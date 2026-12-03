@@ -91,7 +91,7 @@ the main thread, put the code above in a worker and make the entry page just
 ## Writing a portal
 
 ```ts
-import { createHost, createComponentRegistry } from '@sdux/core/host';
+import { bindHistory, createHost, createComponentRegistry } from '@sdux/core/host';
 
 const components = createComponentRegistry<MyComponent>({ 'sdux.tabs': Tabs, 'sdux.button': Button /* … */ });
 
@@ -105,7 +105,10 @@ host.on('render', ({ extensionId, surface, tree }) => {
 });
 host.on('dispose', ({ extensionId, surface }) => { /* clear it */ });
 
-await host.load('billing'); // lazily, e.g. when the user opens it
+// Either let the host follow the address bar (each extension owns the URLs under its mount)...
+bindHistory(host);
+// ...or load extensions yourself.
+await host.load('billing');
 ```
 
 The host validates everything an extension sends before you see it. See
@@ -128,5 +131,5 @@ pnpm test          # unit tests
 pnpm typecheck
 pnpm build
 pnpm examples      # portal on http://localhost:5173, extensions on http://127.0.0.1:5174
-pnpm e2e           # browser smoke test; needs Playwright with Chromium installed
+pnpm e2e           # browser smoke test; first run: pnpm --filter sdux-examples exec playwright install chromium
 ```
