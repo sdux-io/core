@@ -23,6 +23,7 @@ import { decideCall, decideEmbed, findUnmetRequirements, type UnmetRequirement }
 import { validateManifest, type ExtensionManifest } from './manifest';
 import { RateLimiter } from './rate-limit';
 import { classifyLink, parsePortalUrl, pathWithin, type LinkTarget } from './routing';
+import { TokenBroker, type TokenOptions } from './tokens';
 
 export type ExtensionStatus = 'registered' | 'loading' | 'active' | 'failed' | 'unloaded';
 
@@ -89,6 +90,8 @@ export interface HostOptions {
   treeLimits?: Partial<TreeLimits>;
   /** How deeply partials may embed further partials. Default 4. */
   maxPartialDepth?: number;
+  /** Lets extensions ask the portal for access tokens. Without it, none are issued. */
+  tokens?: TokenOptions;
 }
 
 /** How one navigation ended. */
@@ -190,8 +193,11 @@ export class SduxHost {
   private navigation = 0;
   private partialSeq = 0;
 
+  private readonly tokens: TokenBroker;
+
   constructor(private readonly options: HostOptions) {
     this.connector = options.connector ?? createIframeConnector();
+    this.tokens = new TokenBroker(options.tokens);
   }
 
   // ---- registry ---------------------------------------------------------
@@ -229,12 +235,13 @@ export class SduxHost {
   }
 
   /**
-   * `requires` entries that no registered extension satisfies: the provider
-   * is not registered, does not offer the item, or does not permit this
-   * consumer. Call it once everything is registered to catch misconfiguration.
+   * `requires` entries that nothing satisfies: the provider is not
+   * registered, does not offer the item, or does not permit this consumer; or
+   * the portal defines no token resource of that name. Call it once
+   * everything is registered to catch misconfiguration.
    */
   unmetRequirements(): UnmetRequirement[] {
-    return findUnmetRequirements([...this.extensions.values()].map((record) => record.manifest));
+    return findUnmetRequirements([...this.extensions.values()].map((record) => record.manifest), this.tokens.resourceNames);
   }
 
   status(extensionId: string): ExtensionStatus | undefined {
@@ -565,7 +572,8 @@ export class SduxHost {
     try {
       return await this.route(record, method, params);
     } catch (error) {
-      if (error instanceof RpcError) {
+      // A token the portal could not get is the portal's trouble, not the extension misbehaving.
+      if (error instanceof RpcError && error.code !== ErrorCode.TokenUnavailable) {
         this.emitter.emit('violation', { extensionId: record.manifest.id, method, error });
       }
       throw error;
@@ -655,6 +663,8 @@ export class SduxHost {
           });
           return null;
         }
+        case HostMethod.GetToken:
+          return this.tokens.get(record.manifest, body);
         default:
           throw new RpcError(ErrorCode.MethodNotFound, `Unknown method "${method}"`);
       }
@@ -696,6 +706,7 @@ export class SduxHost {
       formats: [...new Set([...Object.keys(BUILTIN_FORMATS), ...(this.options.formats ?? [])])],
       surfaces: this.surfacesFor(record.manifest),
       metadata: (typeof metadata === 'function' ? metadata(record.manifest) : metadata) ?? null,
+      tokens: this.tokens.describe(record.manifest),
     };
     record.handshook = true;
     record.onHandshake?.();

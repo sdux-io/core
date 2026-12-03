@@ -4,5 +4,6 @@ export * from './connector';
 export * from './registry';
 export * from './routing';
 export * from './grants';
+export * from './tokens';
 export * from './history';
 export * from '../forms/controller';

@@ -10,6 +10,8 @@ import {
   type NotifyLevel,
   type PartialRequest,
   type RouteRequest,
+  type TokenParams,
+  type TokenResult,
 } from '../protocol/messages';
 import { RpcPeer } from '../rpc/peer';
 import type { SduxAction, SduxNode } from '../schema/node';
@@ -40,6 +42,17 @@ export interface PartialContext<Params = Record<string, string>> {
 export type PartialHandler<Params = Record<string, string>> = (
   partial: PartialContext<Params>,
 ) => SduxNode | { notFound: true } | void | Promise<SduxNode | { notFound: true } | void>;
+
+export interface GetTokenOptions {
+  scopes?: string[];
+  /** Skip the cache, here and in the portal: use after the token was rejected. */
+  forceRefresh?: boolean;
+  /** The portal may need to involve the user, so this defaults to 65 000 ms rather than the usual timeout. */
+  timeoutMs?: number;
+}
+
+/** A cached token is reused until this long before it expires. */
+const TOKEN_EXPIRY_MARGIN_MS = 30_000;
 
 export type MethodHandler = (params: Json | undefined) => Json | undefined | void | Promise<Json | undefined | void>;
 /** `context` is the merged node context: see `SduxNode.context`. */
@@ -111,6 +124,23 @@ export interface SduxExtension {
 
   /** Call any host method: a portal API such as `portal.getUser`, or another extension's method. */
   call<T extends Json = Json>(method: string, params?: Json): Promise<T>;
+
+  /**
+   * Ask the portal for an access token. `resource` is `'self'` for this
+   * extension's own backend, a shared resource its manifest requires, or
+   * omitted for the portal's default; `ext.host.tokens` lists what is
+   * available. Tokens are kept until shortly before they expire, so call this
+   * before each request rather than holding on to the result.
+   */
+  getToken(resource?: string, options?: GetTokenOptions): Promise<TokenResult>;
+  /**
+   * `fetch` with a token from the portal attached. The URL must be absolute.
+   * If the portal said where the resource's token belongs, any other origin
+   * is refused. A 401 is retried once with a fresh token.
+   *
+   *     const response = await ext.fetch('https://api.example.com/invoices', { resource: 'self' });
+   */
+  fetch(url: string | URL, init?: RequestInit & { resource?: string; scopes?: string[] }): Promise<Response>;
 
   /** Run when the portal is about to tear this extension down. */
   onShutdown(listener: (reason?: string) => void): () => void;
@@ -203,6 +233,56 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
     await peer.request(method, params);
   };
 
+  const tokenCache = new Map<string, TokenResult>();
+  const tokenRequests = new Map<string, Promise<TokenResult>>();
+  const getToken = (resource?: string, extra: GetTokenOptions = {}): Promise<TokenResult> => {
+    const key = JSON.stringify([resource ?? null, [...(extra.scopes ?? [])].sort()]);
+    const cached = tokenCache.get(key);
+    if (!extra.forceRefresh && cached && cached.expiresAt - TOKEN_EXPIRY_MARGIN_MS > Date.now()) return Promise.resolve({ ...cached });
+    const requestKey = `${key}${extra.forceRefresh ? '!' : ''}`;
+    let pending = tokenRequests.get(requestKey);
+    if (!pending) {
+      const params: TokenParams = {
+        ...(resource === undefined ? {} : { resource }),
+        ...(extra.scopes === undefined ? {} : { scopes: extra.scopes }),
+        ...(extra.forceRefresh ? { forceRefresh: true } : {}),
+      };
+      pending = peer
+        .request<TokenResult>(HostMethod.GetToken, params, { timeoutMs: extra.timeoutMs ?? 65_000 })
+        .then((result) => {
+          tokenCache.set(key, result);
+          return result;
+        })
+        .finally(() => tokenRequests.delete(requestKey));
+      tokenRequests.set(requestKey, pending);
+    }
+    return pending.then((result) => ({ ...result }));
+  };
+
+  const authorizedFetch: SduxExtension['fetch'] = async (input, init = {}) => {
+    const { resource, scopes, ...rest } = init;
+    const url = new URL(String(input)); // throws on a relative URL: a sandboxed extension has no base to resolve against
+    const name = resource ?? host.tokens?.default;
+    const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+    if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) {
+      throw new RpcError(ErrorCode.Forbidden, 'A token is only sent over https');
+    }
+    const origins = name === undefined ? undefined : host.tokens?.resources[name]?.origins;
+    if (origins && !origins.includes(url.origin)) {
+      throw new RpcError(ErrorCode.Forbidden, `The token for "${name}" is not meant for ${url.origin}`);
+    }
+    const attempt = async (forceRefresh: boolean) => {
+      const { token, tokenType } = await getToken(resource, { ...(scopes ? { scopes } : {}), forceRefresh });
+      const headers = new Headers(rest.headers);
+      headers.set('authorization', `${tokenType} ${token}`);
+      return fetch(url, { ...rest, headers });
+    };
+    const response = await attempt(false);
+    // A body that is a stream has been consumed and cannot be sent again.
+    const replayable = typeof ReadableStream === 'undefined' || !(rest.body instanceof ReadableStream);
+    return response.status === 401 && replayable ? attempt(true) : response;
+  };
+
   return {
     id,
     host,
@@ -250,6 +330,9 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
       }
       return peer.request(method, params);
     },
+
+    getToken,
+    fetch: authorizedFetch,
 
     onShutdown(listener) {
       shutdownListeners.add(listener);

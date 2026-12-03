@@ -22,6 +22,8 @@ export const ErrorCode = {
   Unavailable: -32006,
   /** Protocol versions are incompatible. */
   IncompatibleVersion: -32007,
+  /** The portal could not get the requested token. No detail is given. */
+  TokenUnavailable: -32008,
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

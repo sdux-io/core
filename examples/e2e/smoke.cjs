@@ -53,6 +53,13 @@ async function main() {
       await page.locator('.toast', { hasText: 'Ada Lovelace' }).waitFor();
     });
 
+    await step('the portal issues tokens for the audiences an extension is entitled to', async () => {
+      await main.getByRole('button', { name: 'Token for my API' }).click();
+      await main.getByText('Token for api://hello, issued to “hello”, valid for 5 more minutes.').waitFor();
+      await main.getByRole('button', { name: 'Token for the directory' }).click();
+      await main.getByText('Token for https://directory.example.com, issued to “hello”').waitFor();
+    });
+
     await step('tabs are driven by the extension', async () => {
       await main.getByRole('tab', { name: 'Invoices' }).click();
       await main.getByRole('cell', { name: 'Contoso' }).waitFor();
@@ -166,6 +173,7 @@ async function main() {
         ['Spoof action', /Action in another namespace: refused \(-32002\)/],
         ['Call hello.secret', /Unpermitted cross-extension call: refused \(-32001\)/],
         ['Embed customers', /Embedding without a grant: refused \(-32001\)/],
+        ['Take a token', /Token it never declared: refused \(-32001\)/],
         ['Huge tree', /Oversized tree: refused \(-32002\)/],
       ]) {
         await main.getByRole('button', { name: button, exact: true }).click();

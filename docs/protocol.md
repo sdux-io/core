@@ -36,16 +36,20 @@ The first request must be `sdux.handshake`; everything else is refused until it 
 
 | Method | Params | Result |
 | --- | --- | --- |
-| `sdux.handshake` | `{ protocolVersion, sdk? }` | `{ protocolVersion, extensionId, components, formats, surfaces, metadata }` |
+| `sdux.handshake` | `{ protocolVersion, sdk? }` | `{ protocolVersion, extensionId, components, formats, surfaces, metadata, tokens }` |
 | `sdux.render` | `{ surface, tree }` | `null` |
 | `sdux.update` | `{ surface, id, props?, context? }` | `null` |
 | `sdux.dispose` | `{ surface }` | `null` |
 | `sdux.navigate` | `{ to, state?, replace? }` | `null` |
 | `sdux.notify` | `{ message, level?, title? }` | `null` |
+| `sdux.getToken` | `{ resource?, scopes?, forceRefresh? }` | `{ token, tokenType, expiresAt, scopes }` |
 | `<portal ns>.<name>` | portal-defined | portal-defined |
 | `<other extension>.<name>` | forwarded unchanged | the other extension's result |
 
 - Versions are `major.minor`; the majors must match.
+- `sdux.getToken` asks the portal for an access token. `resource` is `self`, a shared resource the
+  extension's manifest requires, or omitted for the portal's default. The handshake's `tokens` is
+  `{ resources: { <name>: { origins? } }, default? }`: what this extension may ask for. See [tokens.md](tokens.md).
 - `sdux.navigate` is a request, not a command. `to` is relative to the extension's mount, an absolute
   portal path or an external URL; see [routing.md](routing.md).
 - `sdux.render` replaces the whole tree on a surface. Besides the portal's surfaces, an extension may
@@ -134,3 +138,4 @@ Standard JSON-RPC codes, plus:
 | -32005 | Closed | Channel closed (raised locally) |
 | -32006 | Unavailable | Target extension is not running |
 | -32007 | IncompatibleVersion | Protocol majors differ |
+| -32008 | TokenUnavailable | The portal could not get the token; no detail is given |

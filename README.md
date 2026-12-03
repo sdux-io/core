@@ -51,6 +51,8 @@ touch the portal's DOM, styles, cookies or other extensions.
   own page.
 - **Explicit grants.** Embedding and cross-extension calls work only when the
   consumer `requires` them and the provider `permits` them.
+- **Token brokering.** Extensions get access tokens only from the portal,
+  each for an audience the portal has agreed to.
 - **No runtime dependencies.**
 
 ## How it works
@@ -216,6 +218,29 @@ host.register({ id: 'customers', entry: '…', permits: { embed: { '/customers/:
 
 More in [docs/partials.md](docs/partials.md).
 
+### Tokens
+
+A sandboxed extension has no session of its own, so it asks the portal for
+tokens by resource name: `self` for its own backend, or a shared resource its
+manifest requires. The portal performs the exchange with its identity provider.
+
+```ts
+// portal
+createHost({
+  surfaces: ['main'],
+  tokens: {
+    resources: { graph: { audience: 'https://graph.example.com' } },
+    acquire: async ({ extensionId, audience, scopes }) => exchangeFor(extensionId, audience, scopes),
+  },
+});
+host.register({ id: 'files', entry: '…', tokens: { self: { audience: 'api://files' } }, requires: { tokens: ['graph'] } });
+
+// extension
+const response = await ext.fetch('https://files-api.example.com/list', { resource: 'self' });
+```
+
+More in [docs/tokens.md](docs/tokens.md).
+
 ## Package entry points
 
 | Import | Contents |
@@ -255,6 +280,7 @@ origin (`http://127.0.0.1:5174`), as they would be in production.
 | [docs/forms.md](docs/forms.md) | Schemas across the boundary, validation tiers, conditional elements |
 | [docs/routing.md](docs/routing.md) | Mounts, route patterns, navigation |
 | [docs/partials.md](docs/partials.md) | Embedding one extension's UI in another's page, and grants |
+| [docs/tokens.md](docs/tokens.md) | Access tokens issued by the portal for extensions |
 
 ## Development
 

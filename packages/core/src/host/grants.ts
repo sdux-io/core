@@ -15,6 +15,12 @@ export interface Requires {
   embed?: string[];
   /** Methods to call, as `<extension>.<method>` or `<extension>.*`. */
   call?: string[];
+  /**
+   * Shared token resources to ask the portal for, by name. Unlike `embed` and
+   * `call` there is no other side to agree: the portal defines the resources
+   * and accepts this manifest. `self` and the portal's default need no entry.
+   */
+  tokens?: string[];
 }
 
 export interface Permits {
@@ -66,14 +72,14 @@ export function decideEmbed(consumer: ExtensionManifest, provider: ExtensionMani
 /** A `requires` entry that cannot currently be satisfied. */
 export interface UnmetRequirement {
   extensionId: string;
-  kind: 'embed' | 'call';
+  kind: 'embed' | 'call' | 'token';
   /** The entry as written in the manifest. */
   requirement: string;
   reason: 'unknown-extension' | 'not-offered' | 'not-permitted';
 }
 
-/** Check every `requires` entry against the registered manifests. */
-export function findUnmetRequirements(manifests: readonly ExtensionManifest[]): UnmetRequirement[] {
+/** Check every `requires` entry against the registered manifests and the token resources the portal defines. */
+export function findUnmetRequirements(manifests: readonly ExtensionManifest[], tokenResources: readonly string[] = []): UnmetRequirement[] {
   const byId = new Map(manifests.map((manifest) => [manifest.id, manifest]));
   const unmet: UnmetRequirement[] = [];
   for (const consumer of manifests) {
@@ -97,6 +103,9 @@ export function findUnmetRequirements(manifests: readonly ExtensionManifest[]): 
     for (const entry of consumer.requires?.call ?? []) {
       const dot = entry.indexOf('.');
       check('call', entry, entry.slice(0, dot), entry.slice(dot + 1));
+    }
+    for (const entry of consumer.requires?.tokens ?? []) {
+      if (!tokenResources.includes(entry)) unmet.push({ extensionId: consumer.id, kind: 'token', requirement: entry, reason: 'not-offered' });
     }
   }
   return unmet;

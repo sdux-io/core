@@ -37,6 +37,10 @@ take the portal down.
 - **Set a Content-Security-Policy** with a `frame-src` allow-list of extension origins.
 - **Decide what `navigate` and `notify` may do.** They are events, not
   commands; the portal chooses whether and how to honour them.
+- **Issue tokens carefully.** If the portal offers tokens, its `acquire`
+  function decides what an extension can do outside the portal. Issue each
+  token for the requested audience only, short-lived and narrowly scoped, and
+  never hand out the portal's own session token. See [tokens.md](tokens.md).
 
 ## Known limits
 
@@ -50,6 +54,10 @@ take the portal down.
   Patterns are capped at 1 000 characters and never run against input longer
   than 10 000, which bounds but does not eliminate pathological backtracking.
   A portal that cannot accept that can turn patterns off (`CompileOptions.patterns`).
+- **Tokens leave with the extension.** A token the portal issued is in the
+  extension's hands; the core cannot control where it is sent. The origin
+  check in `ext.fetch` prevents mistakes, not misuse. The token's audience is
+  the control.
 - **Resource use.** An extension can still consume memory, CPU on other
   cores, and network within its own frame.
 - **Misleading surroundings.** An extension permitted to embed can place another

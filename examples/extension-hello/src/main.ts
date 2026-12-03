@@ -52,6 +52,16 @@ async function main(ext: SduxExtension) {
     await ext.notify(`The portal says you are ${user.name}.`, { level: 'info' });
   };
 
+  // Tokens come from the portal, each for one audience. In real use: `ext.fetch(url, { resource: 'self' })`.
+  const showToken = async (_event: null, resource: string) => {
+    const { token, expiresAt } = await ext.getToken(resource);
+    const claims = JSON.parse(atob(token.split('.')[1]!.replace(/-/g, '+').replace(/_/g, '/'))) as { aud: string; azp: string };
+    const minutes = Math.round((expiresAt - Date.now()) / 60_000);
+    await ext.update(SURFACE, 'token-result', {
+      text: `Token for ${claims.aud}, issued to “${claims.azp}”, valid for ${minutes} more minutes.`,
+    });
+  };
+
   const checkName = async ({ values }: { values: { name?: string } }) => {
     const name = values.name?.trim();
     const text = !name ? 'Enter a name to check.' : name.toLowerCase() === 'admin' ? `“${name}” is taken.` : `“${name}” is available.`;
@@ -101,6 +111,14 @@ async function main(ext: SduxExtension) {
           ui.card({ title: 'Portal API' }, [
             ui.text({ text: 'Extensions can call methods the portal chooses to expose.' }),
             ui.button({ id: 'whoami', label: 'Who am I?', onClick: ext.action(whoAmI) }),
+          ]),
+          ui.card({ title: 'Tokens' }, [
+            ui.text({ text: 'The portal issues tokens for this extension’s own backend and for services its manifest requires.' }),
+            ui.stack({ direction: 'horizontal', gap: 'sm' }, [
+              ui.button({ id: 'token-self', label: 'Token for my API', onClick: ext.action(showToken, 'self') }),
+              ui.button({ id: 'token-directory', label: 'Token for the directory', onClick: ext.action(showToken, 'directory') }),
+            ]),
+            ui.text({ id: 'token-result', variant: 'muted', text: 'No token requested yet.' }),
           ]),
         ]),
         ui.tab({ id: 'invoices', label: 'Invoices' }, [
