@@ -9,10 +9,11 @@ npm install @sdux/core @sdux/react
 ```
 
 ```tsx
+import { standardDefinitions } from '@sdux/core';
 import { createHost } from '@sdux/core/host';
-import { SduxProvider, SduxSurface, standardComponents, useSduxHistory, useSduxRoute } from '@sdux/react';
+import { SduxProvider, SduxSurface, useSduxHistory, useSduxRoute } from '@sdux/react';
 
-const host = createHost({ surfaces: ['main'], components: Object.keys(standardComponents) });
+const host = createHost({ surfaces: ['main'], components: standardDefinitions });
 host.register({ id: 'billing', entry: 'https://billing.example.com/extension/' });
 
 function Portal() {

@@ -11,6 +11,7 @@ import {
   useSduxNavigate,
   useSduxOverlays,
   useSduxRoute,
+  type SduxComponent,
 } from '@sdux/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -21,12 +22,16 @@ import { createExampleHost } from '../../portal-shared/host';
  * protocol are exactly those of the plain-DOM portal; only the drawing differs.
  *
  * `standardComponents` is a plain-HTML set. A real portal would replace
- * entries with its own design system:
- *
- *     const components = { ...standardComponents, 'sdux.button': MyButton };
+ * entries with its own design system, and add an entry for each component
+ * of its own that it has defined.
  */
-const components = standardComponents;
-const host = createExampleHost(Object.keys(components));
+const Badge: SduxComponent = ({ node, root }) => (
+  <span className={`badge ${typeof node.props?.tone === 'string' ? node.props.tone : 'neutral'}`} {...root}>
+    {String(node.props?.text ?? '')}
+  </span>
+);
+const components = { ...standardComponents, 'acme.badge': Badge };
+const host = createExampleHost();
 
 function App() {
   // Owns the address bar: routes the URL the page opened on, follows back/forward

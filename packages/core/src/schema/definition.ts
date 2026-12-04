@@ -1,0 +1,179 @@
+import { ErrorCode, RpcError } from '../protocol/errors';
+import type { JsonObject } from '../protocol/jsonrpc';
+import { compileSchema, findSchemaProblem, type CompiledSchema, type JsonSchema, type SchemaIssue } from './json-schema';
+import { isAction, type SduxNode } from './node';
+
+/**
+ * The contract for one component type: what an extension may send and what
+ * the portal sends back. It says nothing about how the component looks or is
+ * built; that is each portal's own business.
+ *
+ * A definition is plain data, so it can be published in a package that both
+ * a portal and the authors of its extensions import.
+ */
+export interface ComponentDefinition<Props extends object = JsonObject> {
+  /** Namespaced type, e.g. `sdux.button` or a portal's own `acme.chart`. */
+  readonly type: string;
+  /**
+   * The version of this contract, a positive whole number. Default 1. Raise
+   * it when you add something extensions may want to test for; a portal that
+   * offers version N is taken to offer every earlier version too.
+   */
+  readonly version?: number;
+  readonly description?: string;
+  /**
+   * JSON Schema for the node's `props`, leaving out the action props listed
+   * in `events`. Props the schema does not mention are allowed and ignored,
+   * so a contract can grow without breaking older extensions.
+   */
+  readonly props?: JsonSchema;
+  /**
+   * The props that are actions, each with a JSON Schema for the `event`
+   * payload the portal passes to `host.invoke` when it fires.
+   */
+  readonly events?: Readonly<Record<string, JsonSchema>>;
+  /** Which children are allowed: `any` (the default), `none`, or a list of component types. */
+  readonly children?: 'any' | 'none' | readonly string[];
+  /** Carries the TypeScript type of the props. Never set. */
+  readonly __props?: Props;
+}
+
+/** A definition of any component, for lists that mix them. */
+export type AnyComponentDefinition = ComponentDefinition<any>;
+
+/** The props type a definition was declared with. */
+export type PropsOf<D> = D extends ComponentDefinition<infer Props> ? Props : never;
+
+const TYPE_PATTERN = /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$/;
+
+/**
+ * Declare a component contract. Give the props type explicitly; the schema
+ * is what is checked at run time, the type is what extension authors see:
+ *
+ *     export const chart = defineComponent<{ points: number[]; onSelect?: SduxAction }>({
+ *       type: 'acme.chart',
+ *       props: { type: 'object', required: ['points'], properties: { points: { type: 'array', items: { type: 'number' } } } },
+ *       events: { onSelect: { type: 'object', properties: { index: { type: 'number' } } } },
+ *       children: 'none',
+ *     });
+ *
+ * Throws if the definition itself is malformed.
+ */
+export function defineComponent<Props extends object = JsonObject>(
+  definition: Omit<ComponentDefinition<Props>, '__props'>,
+): ComponentDefinition<Props> {
+  const { type, version, props, events, children } = definition;
+  const bad = (message: string): never => {
+    throw new Error(`Component definition "${String(type)}": ${message}`);
+  };
+  if (typeof type !== 'string' || !TYPE_PATTERN.test(type)) bad('type must look like "namespace.component"');
+  if (version !== undefined && (!Number.isInteger(version) || version < 1)) bad('version must be a positive whole number');
+  if (props !== undefined) {
+    const problem = findSchemaProblem(props);
+    if (problem) bad(`props schema: ${problem}`);
+  }
+  for (const [name, schema] of Object.entries(events ?? {})) {
+    const problem = findSchemaProblem(schema);
+    if (problem) bad(`event "${name}" schema: ${problem}`);
+  }
+  if (children !== undefined && children !== 'any' && children !== 'none') {
+    if (!Array.isArray(children) || children.some((child) => typeof child !== 'string' || !TYPE_PATTERN.test(child))) {
+      bad('children must be "any", "none" or a list of component types');
+    }
+  }
+  return definition as ComponentDefinition<Props>;
+}
+
+interface Compiled {
+  definition: ComponentDefinition<object>;
+  props: CompiledSchema | undefined;
+  events: string[];
+  children: ReadonlySet<string> | 'none' | undefined;
+}
+
+function describe(issue: SchemaIssue): string {
+  const where = issue.path.length === 0 ? 'props' : `prop "${issue.path.join('.')}"`;
+  if (issue.keyword === 'required') return `${where} is required`;
+  return `${where} ${issue.message.charAt(0).toLowerCase()}${issue.message.slice(1)}`;
+}
+
+/**
+ * The component types a portal offers. Types given as definitions are checked
+ * whenever an extension sends them; types given only by name are advertised
+ * and passed through unchecked.
+ */
+export class ComponentCatalog {
+  private readonly names: string[] = [];
+  private readonly compiled = new Map<string, Compiled>();
+
+  constructor(components: readonly (string | AnyComponentDefinition)[] = []) {
+    for (const entry of components) {
+      const type = typeof entry === 'string' ? entry : entry.type;
+      if (this.names.includes(type)) throw new Error(`Component "${type}" is listed more than once`);
+      this.names.push(type);
+      if (typeof entry === 'string') continue;
+      // Run the checks again: the definition may not have come through `defineComponent`.
+      const definition = defineComponent(entry as ComponentDefinition<object>);
+      this.compiled.set(type, {
+        definition,
+        props: definition.props === undefined ? undefined : compileSchema(definition.props),
+        events: Object.keys(definition.events ?? {}),
+        children: definition.children === undefined || definition.children === 'any' ? undefined : definition.children === 'none' ? 'none' : new Set(definition.children),
+      });
+    }
+  }
+
+  /** Every type offered, in the order given. */
+  types(): string[] {
+    return [...this.names];
+  }
+
+  /** The contract version of each type that has a definition. */
+  versions(): Record<string, number> {
+    const versions: Record<string, number> = {};
+    for (const [type, { definition }] of this.compiled) versions[type] = definition.version ?? 1;
+    return versions;
+  }
+
+  definition(type: string): ComponentDefinition<object> | undefined {
+    return this.compiled.get(type)?.definition;
+  }
+
+  /**
+   * Check every node of a tree against the definition for its type. Throws
+   * RpcError(InvalidTree) naming the first problem. Nodes of a type with no
+   * definition are left alone.
+   */
+  check(tree: SduxNode): void {
+    if (this.compiled.size > 0) this.walk(tree, '$');
+  }
+
+  /** Check one node's own props, e.g. after `sdux.update` has merged new ones in. */
+  checkProps(node: SduxNode, path = '$'): void {
+    const entry = this.compiled.get(node.type);
+    if (!entry) return;
+    const fail = (message: string): never => {
+      throw new RpcError(ErrorCode.InvalidTree, `${node.type}: ${message} (at ${path})`, { path, type: node.type });
+    };
+    const props = node.props ?? {};
+    for (const name of entry.events) {
+      if (props[name] !== undefined && !isAction(props[name])) fail(`prop "${name}" must be an action`);
+    }
+    const issue = entry.props?.validate(props)[0];
+    if (issue) fail(describe(issue));
+  }
+
+  private walk(node: SduxNode, path: string): void {
+    this.checkProps(node, path);
+    const allowed = this.compiled.get(node.type)?.children;
+    const children = node.children ?? [];
+    if (allowed !== undefined && children.length > 0) {
+      const wrong = allowed === 'none' ? 0 : children.findIndex((child) => !allowed.has(child.type));
+      if (wrong >= 0) {
+        const message = allowed === 'none' ? 'takes no children' : `cannot contain "${children[wrong]!.type}"; its children must be ${[...allowed].join(' or ')}`;
+        throw new RpcError(ErrorCode.InvalidTree, `${node.type}: ${message} (at ${path}.children[${wrong}])`, { path, type: node.type });
+      }
+    }
+    children.forEach((child, index) => this.walk(child, `${path}.children[${index}]`));
+  }
+}

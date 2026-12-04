@@ -116,8 +116,11 @@ export interface SduxExtension {
   readonly id: string;
   /** What the portal told us at handshake. */
   readonly host: Readonly<HandshakeResult>;
-  /** Whether the portal advertised this component type. True when it advertised nothing. */
-  supports(type: string): boolean;
+  /**
+   * Whether the portal advertised this component type, and at least this
+   * version of its contract if one is given. True when it advertised nothing.
+   */
+  supports(type: string, version?: number): boolean;
 
   /** Replace everything this extension shows on a surface. */
   render(surface: string, tree: SduxNode): Promise<void>;
@@ -469,7 +472,8 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
   return {
     id,
     host,
-    supports: (type) => host.components.length === 0 || host.components.includes(type),
+    supports: (type, version = 1) =>
+      host.components.length === 0 || (host.components.includes(type) && version <= (host.componentVersions?.[type] ?? 1)),
 
     render(surface, tree) {
       live.drop(surface);

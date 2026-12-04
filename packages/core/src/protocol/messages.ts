@@ -53,6 +53,8 @@ export type HandshakeResult = {
   extensionId: string;
   /** Component types the portal can render. Empty means "not advertised". */
   components: string[];
+  /** The contract version of each advertised type the portal has a definition for. */
+  componentVersions: Record<string, number>;
   /** `format` names the portal can check in form schemas. Others are ignored, not rejected. */
   formats: string[];
   /** Surfaces this extension may render into. */

@@ -123,10 +123,13 @@ async function walk(browser, portal, url) {
       await page.keyboard.press('Escape');
       await dialog.waitFor({ state: 'detached' });
       await main.getByText('This invoice is open.').waitFor();
+      // A component the portal defined itself, drawn by whichever portal this is.
+      assert.equal(await main.locator('[data-sdux-id="invoice-badge"].badge.good').textContent(), 'Open');
 
       await main.getByRole('button', { name: 'Void invoice' }).click();
       await page.locator('dialog.overlay[open]').getByRole('button', { name: 'Void it' }).click();
       await main.getByText('This invoice is void.').waitFor();
+      assert.equal(await main.locator('[data-sdux-id="invoice-badge"].badge.bad').textContent(), 'Void');
       assert.equal(await page.locator('dialog.overlay').count(), 0);
     });
 
@@ -242,6 +245,7 @@ async function walk(browser, portal, url) {
         ['Embed customers', /Embedding without a grant: refused \(-32001\)/],
         ['Take a token', /Token it never declared: refused \(-32001\)/],
         ['Open their dialog', /Dialog showing another extension’s partial: refused \(-32001\)/],
+        ['Bad props', /Component that breaks its contract: refused \(-32002\) sdux.button: prop "label" must be a string/],
         ['Huge tree', /Oversized tree: refused \(-32002\)/],
       ]) {
         await main.getByRole('button', { name: button, exact: true }).click();

@@ -17,6 +17,7 @@ import {
 } from '../protocol/messages';
 import { RpcPeer } from '../rpc/peer';
 import type { PartialStatus } from '../schema/components';
+import { ComponentCatalog, type AnyComponentDefinition } from '../schema/definition';
 import { BUILTIN_FORMATS } from '../schema/json-schema';
 import { findNode, isAction, resolveContext, type SduxAction, type SduxNode } from '../schema/node';
 import { validateContext, validateProps, validateTree, type TreeLimits } from '../schema/validate';
@@ -98,8 +99,20 @@ export interface HeartbeatOptions {
 export interface HostOptions {
   /** Surfaces extensions may render into, e.g. `['main', 'panel']`. */
   surfaces: readonly string[];
-  /** Component types to advertise to extensions (e.g. `registry.types()`). */
-  components?: readonly string[];
+  /**
+   * The component types this portal can draw, advertised to extensions. Give
+   * definitions (`standardDefinitions`, plus your own from `defineComponent`)
+   * and the host checks every node of those types against its contract
+   * before the portal sees it. A type given only by name is advertised and
+   * passed through unchecked.
+   */
+  components?: readonly (string | AnyComponentDefinition)[];
+  /**
+   * What to do with a node that breaks its component's contract: `refuse`
+   * the render (the default; the extension gets an error saying what is
+   * wrong), or `warn` with a `violation` event and draw it anyway.
+   */
+  invalidComponents?: 'refuse' | 'warn';
   /** Names of custom schema `format`s the portal's forms support, advertised alongside the built-in ones. */
   formats?: readonly string[];
   /** Information about the portal handed to each extension at handshake (theme, locale...). */
@@ -239,9 +252,11 @@ export class SduxHost {
   private readonly openOverlays = new Map<string, PartialMount>();
 
   private readonly tokens: TokenBroker;
+  private readonly catalog: ComponentCatalog;
 
   constructor(private readonly options: HostOptions) {
     this.connector = options.connector ?? createIframeConnector();
+    this.catalog = new ComponentCatalog(options.components);
     this.tokens = new TokenBroker(options.tokens);
   }
 
@@ -660,6 +675,7 @@ export class SduxHost {
         case HostMethod.Render: {
           const surface = this.requireSurface(record, body, method);
           validateTree(body.tree, { extensionId: id, limits: this.options.treeLimits });
+          this.checkContract(id, method, () => this.catalog.check(body.tree as SduxNode));
           this.checkPartials(record, surface, body.tree);
           record.sources.set(surface, body.tree);
           this.reconcilePartials(record, surface);
@@ -683,7 +699,10 @@ export class SduxHost {
           // Copy-on-write so a portal holding the previous tree is never mutated under it.
           const source = structuredClone(current);
           const node = findNode(source, nodeId)!;
-          if (body.props !== undefined) node.props = { ...node.props, ...body.props };
+          if (body.props !== undefined) {
+            node.props = { ...node.props, ...body.props };
+            this.checkContract(id, method, () => this.catalog.checkProps(node));
+          }
           if (body.context !== undefined) node.context = body.context;
           this.checkPartials(record, surface, source);
           record.sources.set(surface, source);
@@ -775,7 +794,8 @@ export class SduxHost {
     const result: HandshakeResult = {
       protocolVersion: PROTOCOL_VERSION,
       extensionId: record.manifest.id,
-      components: [...(this.options.components ?? [])],
+      components: this.catalog.types(),
+      componentVersions: this.catalog.versions(),
       formats: [...new Set([...Object.keys(BUILTIN_FORMATS), ...(this.options.formats ?? [])])],
       surfaces: this.surfacesFor(record.manifest),
       metadata: (typeof metadata === 'function' ? metadata(record.manifest) : metadata) ?? null,
@@ -802,6 +822,16 @@ export class SduxHost {
   closeOverlay(id: string): void {
     const mount = this.openOverlays.get(id);
     if (mount) this.endOverlay(mount, { dismissed: true });
+  }
+
+  /** Run a component contract check, refusing or only reporting a failure as the portal chose. */
+  private checkContract(extensionId: string, method: string, check: () => void): void {
+    try {
+      check();
+    } catch (error) {
+      if (this.options.invalidComponents !== 'warn' || !(error instanceof RpcError)) throw error;
+      this.emitter.emit('violation', { extensionId, method, error });
+    }
   }
 
   private overlayLimit(kind: OverlayKind): number {

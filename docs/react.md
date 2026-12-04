@@ -14,10 +14,11 @@ React 18.2 or later.
 ## A minimal portal
 
 ```tsx
+import { standardDefinitions } from '@sdux/core';
 import { createHost } from '@sdux/core/host';
-import { SduxProvider, SduxSurface, standardComponents, useSduxHistory, useSduxRoute } from '@sdux/react';
+import { SduxProvider, SduxSurface, useSduxHistory, useSduxRoute } from '@sdux/react';
 
-const host = createHost({ surfaces: ['main'], components: Object.keys(standardComponents) });
+const host = createHost({ surfaces: ['main'], components: standardDefinitions });
 host.register({ id: 'billing', entry: 'https://billing.example.com/extension/' });
 
 function Portal() {
@@ -63,7 +64,8 @@ const Button: SduxComponent = ({ node, root }) => {
 };
 
 const components = { ...standardComponents, 'sdux.button': Button, 'acme.chart': Chart };
-const host = createHost({ surfaces: ['main'], components: Object.keys(components) });
+// The host is given the contracts; `chart` comes from `defineComponent` (see components.md).
+const host = createHost({ surfaces: ['main'], components: [...standardDefinitions, chart] });
 // <SduxProvider host={host} components={components}>
 ```
 
@@ -71,7 +73,7 @@ A component receives:
 
 | Prop | What it is |
 | --- | --- |
-| `node` | The node to draw. `node.props` is JSON the host has validated; read it defensively all the same |
+| `node` | The node to draw. For a type the host has a definition for, `node.props` has been checked against it |
 | `root` | Attributes to spread on the outermost element (`data-sdux-id`, `data-sdux-type`, and `inert` while a form disables the node) |
 | `children` | The node's children, already rendered |
 | `disabled` | True while a form's `enabledWhen` says the node is not usable |

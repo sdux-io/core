@@ -87,6 +87,8 @@ tr.selectable:hover td { background: var(--info); }
 .alert { padding: 10px 12px; border-radius: 6px; background: var(--info); }
 .alert.success { background: var(--success); } .alert.warning { background: var(--warning); } .alert.error { background: var(--error); }
 .alert-title { font-weight: 600; }
+.badge { display: inline-block; align-self: start; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--info); }
+.badge.good { background: var(--success); } .badge.bad { background: var(--error); }
 hr { border: 0; border-top: 1px solid var(--border); width: 100%; margin: 0; }
 a { color: var(--accent); }
 .partial { border-left: 3px solid var(--accent); padding-left: 12px; }

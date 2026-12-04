@@ -15,6 +15,7 @@ take the portal down.
 | Calling another extension | Denied unless the caller's manifest `requires` the method and the provider's `permits` that caller |
 | Embedding another extension's UI | Denied unless both manifests agree, per partial; the embedder cannot read the partial, update it, receive its actions or pass it context |
 | Eavesdropping or joining a channel | One private port per extension; the bootstrap is accepted only from the iframe's own window, once |
+| Props of the wrong shape reaching a component | Nodes are checked against the component definitions the portal gave the host; a tree that breaks one is refused |
 | Oversized or deeply nested payloads | Depth, node, value and string limits |
 | Schemas that fetch or execute | Form schemas are interpreted, never compiled to code; remote `$ref` is rejected |
 | Message floods | Per-extension token bucket |

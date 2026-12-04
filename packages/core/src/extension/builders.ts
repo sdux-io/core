@@ -1,5 +1,6 @@
 import type { JsonObject } from '../protocol/jsonrpc';
 import type { FormConditions, StandardComponents, StandardComponentType } from '../schema/components';
+import type { ComponentDefinition } from '../schema/definition';
 import type { SduxNode } from '../schema/node';
 
 /** `id` and `context` are node fields, accepted alongside the props for brevity. */
@@ -33,6 +34,22 @@ const container =
   <K extends StandardComponentType>(type: K) =>
   (props: Props<K>, children: Children = []): SduxNode =>
     h(type, props, children);
+
+/**
+ * A typed builder for a component a portal defined, from the definition it
+ * published:
+ *
+ *     const chart = builder(chartDefinition);
+ *     chart({ id: 'sales', points: [1, 4, 2] });
+ *
+ * Check `ext.supports(definition.type)` first if the extension may run in a
+ * portal that does not offer it.
+ */
+export function builder<Props extends object>(
+  definition: ComponentDefinition<Props>,
+): (props: Props & FormConditions & NodeFields, children?: Children) => SduxNode {
+  return (props, children) => h(definition.type, props as JsonObject & NodeFields, children);
+}
 
 /** Typed shorthands for the standard components. */
 export const ui = {

@@ -1,4 +1,6 @@
+import { standardDefinitions } from '@sdux/core';
 import { createHost, type ExtensionManifest, type SduxHost, type TokenGrant, type TokenRequest } from '@sdux/core/host';
+import { badge } from './components';
 
 /** Injected by the dev server: the (different) site the example extensions are served from. */
 declare const __EXTENSION_ORIGIN__: string;
@@ -39,12 +41,14 @@ function demoToken({ extensionId, audience, scopes }: TokenRequest): TokenGrant 
 
 /**
  * The host both example portals use: same extensions, same grants, same
- * tokens. `components` is the list of component types the portal can draw.
+ * tokens, same component contracts. Each portal draws those components its
+ * own way.
  */
-export function createExampleHost(components: string[]): SduxHost {
+export function createExampleHost(): SduxHost {
   const host = createHost({
     surfaces: ['main'],
-    components,
+    // The contracts this portal offers. The host checks every node an extension sends against them.
+    components: [...standardDefinitions, badge],
     metadata: { theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light', locale: navigator.language },
     // Short intervals so the "Hang" demo resolves quickly; the defaults are far more relaxed.
     heartbeat: { intervalMs: 1_500, timeoutMs: 1_000, maxMissed: 2 },

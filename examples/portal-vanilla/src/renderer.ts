@@ -363,6 +363,9 @@ export const components = createComponentRegistry<Component>({
     }
     return root;
   },
+
+  // This portal's own component, defined in portal-shared/components.ts.
+  'acme.badge': (node) => el('span', `badge ${str(node.props?.tone, 'neutral')}`, str(node.props?.text)),
 }).fallback((node) => el('div', 'unsupported', `Unsupported component: ${node.type}`));
 
 function renderNode(node: SduxNode, context: RenderContext): HTMLElement {
