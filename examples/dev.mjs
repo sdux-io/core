@@ -1,6 +1,7 @@
 // Builds the examples and serves them from two different sites, so the
 // portal and its extensions are genuinely cross-origin:
-//   portal      http://localhost:5173
+//   portal      http://localhost:5173   (plain DOM)
+//   portal      http://localhost:5175   (React, same extensions)
 //   extensions  http://127.0.0.1:5174/<name>/
 import { build, context } from 'esbuild';
 import { createServer } from 'node:http';
@@ -10,25 +11,33 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const coreSrc = resolve(root, '../packages/core/src');
+const reactSrc = resolve(root, '../packages/react/src');
 const watch = process.argv.includes('--watch');
 
 export const PORTAL_PORT = Number(process.env.PORTAL_PORT ?? 5173);
+export const REACT_PORTAL_PORT = Number(process.env.REACT_PORTAL_PORT ?? 5175);
 export const EXTENSION_PORT = Number(process.env.EXTENSION_PORT ?? 5174);
 
 const options = {
   bundle: true,
   format: 'iife', // classic scripts: a sandboxed (opaque-origin) page can load them without CORS
   target: 'es2022',
+  jsx: 'automatic',
   sourcemap: 'inline',
   logLevel: 'info',
   alias: {
     '@sdux/core/host': join(coreSrc, 'host/index.ts'),
     '@sdux/core/extension': join(coreSrc, 'extension/index.ts'),
     '@sdux/core': join(coreSrc, 'index.ts'),
+    '@sdux/react': join(reactSrc, 'index.ts'),
   },
-  define: { __EXTENSION_ORIGIN__: JSON.stringify(`http://127.0.0.1:${EXTENSION_PORT}`) },
+  define: {
+    __EXTENSION_ORIGIN__: JSON.stringify(`http://127.0.0.1:${EXTENSION_PORT}`),
+    'process.env.NODE_ENV': JSON.stringify(process.env.NODE_ENV ?? 'development'),
+  },
   entryPoints: {
     'portal-vanilla/dist/portal': join(root, 'portal-vanilla/src/main.ts'),
+    'portal-react/dist/portal': join(root, 'portal-react/src/main.tsx'),
     'extension-hello/dist/extension': join(root, 'extension-hello/src/main.ts'),
     'extension-customers/dist/extension': join(root, 'extension-customers/src/main.ts'),
     'extension-rogue/dist/extension': join(root, 'extension-rogue/src/main.ts'),
@@ -39,7 +48,8 @@ const options = {
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 
-function serve(dir, port, host, spa = false) {
+/** `shared`: a second directory to look in, so both portals can use one stylesheet. */
+function serve(dir, port, host, spa = false, shared) {
   const base = resolve(root, dir);
   const server = createServer(async (req, res) => {
     let path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
@@ -47,7 +57,10 @@ function serve(dir, port, host, spa = false) {
     const file = normalize(join(base, path));
     if (!file.startsWith(base)) return void res.writeHead(403).end();
     try {
-      const body = await readFile(file);
+      const body = await readFile(file).catch((error) => {
+        if (!shared) throw error;
+        return readFile(normalize(join(resolve(root, shared), path)));
+      });
       res.writeHead(200, {
         'content-type': `${TYPES[extname(file)] ?? 'application/octet-stream'}; charset=utf-8`,
         'cache-control': 'no-store',
@@ -70,12 +83,14 @@ export async function start() {
   else await build(options);
   const servers = [
     await serve('portal-vanilla', PORTAL_PORT, 'localhost', true),
+    await serve('portal-react', REACT_PORTAL_PORT, 'localhost', true, 'portal-vanilla'),
     await serve('.', EXTENSION_PORT, '127.0.0.1'),
   ];
-  return { url: `http://localhost:${PORTAL_PORT}/`, close: () => servers.forEach((s) => s.close()) };
+  const portals = { vanilla: `http://localhost:${PORTAL_PORT}/`, react: `http://localhost:${REACT_PORTAL_PORT}/` };
+  return { url: portals.vanilla, portals, close: () => servers.forEach((s) => s.close()) };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const { url } = await start();
-  console.log(`\n  Portal:     ${url}\n  Extensions: http://127.0.0.1:${EXTENSION_PORT}/extension-<name>/\n`);
+  const { portals } = await start();
+  console.log(`\n  Portal:     ${portals.vanilla}\n  In React:   ${portals.react}\n  Extensions: http://127.0.0.1:${EXTENSION_PORT}/extension-<name>/\n`);
 }

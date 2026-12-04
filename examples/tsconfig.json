@@ -1,10 +1,12 @@
 {
   "extends": "../tsconfig.base.json",
   "compilerOptions": {
+    "jsx": "react-jsx",
     "paths": {
       "@sdux/core": ["../packages/core/src/index.ts"],
-      "@sdux/core/*": ["../packages/core/src/*/index.ts"]
+      "@sdux/core/*": ["../packages/core/src/*/index.ts"],
+      "@sdux/react": ["../packages/react/src/index.ts"]
     }
   },
-  "include": ["portal-vanilla", "extension-hello", "extension-customers", "extension-rogue"]
+  "include": ["portal-vanilla", "portal-react", "portal-shared", "extension-hello", "extension-customers", "extension-rogue"]
 }
