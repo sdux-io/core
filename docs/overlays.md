@@ -71,9 +71,9 @@ further partials can be embedded inside it.
 
 - **The portal can always close an overlay** and extensions cannot refuse.
   Treat `dismissed` as "no answer", never as consent.
-- Overlays close when the portal navigates to a page another extension owns.
-  Navigating within the same extension leaves them open; close your own if a
-  route change makes them stale.
+- Every navigation closes all open overlays, whether the portal moves to
+  another extension's page or to another URL of the same one. An overlay
+  belongs to the page it was opened over.
 - If the opener stops, its overlays close. If the content's owner stops, the
   overlay shows an error and its content is requested again when the owner
   is back.

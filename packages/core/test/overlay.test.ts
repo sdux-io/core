@@ -163,7 +163,7 @@ describe('overlays', () => {
     await first.close();
   });
 
-  it('only lets an extension that is on screen open one, and closes overlays when the page changes', async () => {
+  it('only lets an extension that is on screen open one, and closes overlays on any navigation', async () => {
     await start({ billing: (ext) => ext.route('/', () => {}), crm: (ext) => ext.route('/', () => {}) });
     await host.navigate('/billing');
     const content = ui.text({ text: 'hi' });
@@ -171,11 +171,17 @@ describe('overlays', () => {
 
     const dialog = extensions.billing!.open({ kind: 'dialog', content });
     await ready();
-    await host.navigate('/billing'); // same owner: stays
-    expect(host.overlays()).toHaveLength(1);
     await host.navigate('/crm');
     expect(await dialog).toEqual({ dismissed: true });
     expect(host.overlays()).toEqual([]);
+
+    // Within the same extension too.
+    await host.navigate('/billing');
+    const aside = extensions.billing!.open({ kind: 'aside', content });
+    await ready();
+    await host.navigate('/billing/elsewhere');
+    expect(await aside).toEqual({ dismissed: true });
+    expect(closed.map((entry) => entry.dismissed)).toEqual([true, true]);
   });
 
   it('closes what an extension opened when it stops, and recovers content whose owner restarts', async () => {

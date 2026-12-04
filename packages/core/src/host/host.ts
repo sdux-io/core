@@ -354,7 +354,13 @@ export class SduxHost {
    * needed and hands it the route. This does not touch browser history; the
    * portal's router (or `bindHistory`) owns the address bar.
    */
-  async navigate(url: string, options: { state?: Json } = {}): Promise<RouteOutcome> {
+  navigate(url: string, options: { state?: Json } = {}): Promise<RouteOutcome> {
+    // Overlays belong to the page they were opened over, as on the web at large.
+    for (const mount of [...this.openOverlays.values()]) this.endOverlay(mount, { dismissed: true });
+    return this.deliverRoute(url, options);
+  }
+
+  private async deliverRoute(url: string, options: { state?: Json }): Promise<RouteOutcome> {
     const target = this.resolve(url);
     const token = ++this.navigation;
     const previous = this.current;
@@ -364,8 +370,6 @@ export class SduxHost {
     this.routing = target?.extensionId;
 
     if (previous?.extensionId !== undefined && previous.extensionId !== target?.extensionId) {
-      // Overlays belong to the page they were opened over.
-      for (const mount of [...this.openOverlays.values()]) this.endOverlay(mount, { dismissed: true });
       const left = this.extensions.get(previous.extensionId);
       if (left?.peer && left.status === 'active') left.peer.notify(ExtensionMethod.Leave);
     }
@@ -434,7 +438,8 @@ export class SduxHost {
     const id = record.manifest.id;
     // A navigation that is waiting on this load delivers the route itself.
     if (this.current?.extensionId === id && this.routing !== id) {
-      void this.navigate(this.current.url, { state: this.currentState });
+      // Not a navigation: the page is the same, so overlays over it stay.
+      void this.deliverRoute(this.current.url, { state: this.currentState });
     }
     // Its partials failed where they were embedded when it stopped; ask for them again.
     for (const mount of this.openOverlays.values()) {
