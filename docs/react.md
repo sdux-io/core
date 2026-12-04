@@ -83,6 +83,7 @@ Hooks for writing components:
 | Hook | Use it for |
 | --- | --- |
 | `useSduxAction()` | Firing an action prop: `invoke(node.props.onClick, event)`. It goes to the extension that owns the node |
+| `useSduxChannel(ref)` | The portal's end of a channel prop, for the extension that owns the node. See [channels.md](channels.md) |
 | `useSduxLink(href)` | Turning an extension's link into a safe `href` and a `navigate()` |
 | `useSduxField(node, initial)` | An input: its value, `setValue`, `commit` (fires `onChange`), the error to show, and attributes for the control |
 | `useSduxForm()` | The `FormController` of the enclosing form, re-rendering when it changes |

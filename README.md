@@ -56,6 +56,9 @@ touch the portal's DOM, styles, cookies or other extensions.
   consumer `requires` them and the provider `permits` them.
 - **Live views.** A tree declared as a function of the extension's state is
   redrawn wherever it is shown when that state changes.
+- **Channels.** State that several people edit at once, such as a shared
+  document, is relayed between an extension and the component showing it
+  without going through render.
 - **Dialogs and asides.** An extension can ask for an overlay; the portal
   draws the frame and can always close it.
 - **Token brokering.** Extensions get access tokens only from the portal,
@@ -295,6 +298,22 @@ keys that nothing on screen shows any more.
 
 More in [docs/state.md](docs/state.md).
 
+### Channels
+
+For state the portal's side writes too, such as a document open in an editor
+component, an extension opens a channel and puts its reference in a prop:
+
+```ts
+const notes = ext.channel({ protocol: 'yjs', name: `notes/${id}` });
+notes.onOpen(() => notes.send(everythingSoFar()));
+notes.onMessage((edit) => apply(edit));
+
+await ext.render('main', editor({ content: notes.ref }));
+```
+
+The host relays the messages and does not read them; the component decides
+what its content may contain. More in [docs/channels.md](docs/channels.md).
+
 ### Dialogs and asides
 
 An extension can open a modal dialog or a side panel. The content is a
@@ -383,6 +402,7 @@ portal. The extensions are served from a different origin
 | [docs/routing.md](docs/routing.md) | Mounts, route patterns, navigation |
 | [docs/partials.md](docs/partials.md) | Embedding one extension's UI in another's page, and grants |
 | [docs/state.md](docs/state.md) | State and live views: keeping several surfaces in step |
+| [docs/channels.md](docs/channels.md) | Channels: state several people edit at once, relayed to a component |
 | [docs/overlays.md](docs/overlays.md) | Dialogs and asides opened by extensions |
 | [docs/tokens.md](docs/tokens.md) | Access tokens issued by the portal for extensions |
 | [docs/react.md](docs/react.md) | Building a portal with `@sdux/react` |

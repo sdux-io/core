@@ -11,6 +11,7 @@ export {
   useSduxEvent,
   useSduxNavigate,
   useSduxAction,
+  useSduxChannel,
   useSduxLink,
   useSduxForm,
   useSduxFormBinding,

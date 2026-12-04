@@ -1,7 +1,7 @@
 import { ErrorCode, RpcError } from '../protocol/errors';
 import { splitMethod, type JsonObject } from '../protocol/jsonrpc';
 import { findSchemaProblem } from './json-schema';
-import type { SduxNode } from './node';
+import { CHANNEL_PROTOCOL_PATTERN, type SduxNode } from './node';
 
 export interface TreeLimits {
   /** Maximum nesting of component nodes. Default 32. */
@@ -103,6 +103,19 @@ function checkValue(value: unknown, key: string | undefined, path: string, depth
     }
     for (const extra of Object.keys(value)) {
       if (extra !== '$action' && extra !== 'params') fail(path, `Unexpected action field "${extra}"`);
+    }
+  }
+  if ('$channel' in value) {
+    const name = value.$channel;
+    const parts = typeof name === 'string' ? splitMethod(name) : undefined;
+    if (!parts) fail(path, 'Channel must name a "<namespace>.<channel>"');
+    if (parts.namespace !== budget.extensionId) {
+      fail(path, `Channel must be in the "${budget.extensionId}" namespace`);
+    }
+    if (typeof value.protocol !== 'string' || !CHANNEL_PROTOCOL_PATTERN.test(value.protocol)) fail(path, 'Channel must name its protocol');
+    if (value.mode !== 'read' && value.mode !== 'write') fail(path, 'Channel mode must be "read" or "write"');
+    for (const extra of Object.keys(value)) {
+      if (extra !== '$channel' && extra !== 'protocol' && extra !== 'mode') fail(path, `Unexpected channel field "${extra}"`);
     }
   }
   for (const [childKey, child] of Object.entries(value)) {

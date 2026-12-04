@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { standardDefinitions, ui } from '@sdux/components';
+import { defineComponent, type AnyComponentDefinition } from '@sdux/core';
 import { connect, type SduxExtension } from '@sdux/core/extension';
 import { createHost, type ExtensionManifest, type SduxHost } from '@sdux/core/host';
 import { createMemoryConnector } from '@sdux/core/testing';
-import { act, type ReactNode } from 'react';
+import { act, useEffect, useState, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -11,6 +12,7 @@ import {
   SduxProvider,
   SduxSurface,
   standardComponents,
+  useSduxChannel,
   useSduxExtensions,
   useSduxOverlays,
   useSduxRoute,
@@ -37,7 +39,7 @@ afterEach(() => {
   host.destroy();
 });
 
-async function start(boots: Record<string, Boot>, manifests: Record<string, Partial<ExtensionManifest>> = {}, extra: string[] = []) {
+async function start(boots: Record<string, Boot>, manifests: Record<string, Partial<ExtensionManifest>> = {}, extra: (string | AnyComponentDefinition)[] = []) {
   for (const id of Object.keys(extensions)) delete extensions[id];
   host = createHost({
     surfaces: ['main'],
@@ -216,6 +218,39 @@ describe('a React portal', () => {
     expect(find('[data-sdux-id="chart"]').textContent).toBe('3 points');
     expect(page.textContent).toContain('Failed to render: acme.broken');
     expect(find('[data-sdux-id="unknown"]').textContent).toBe('Unsupported component: acme.unknown');
+  });
+
+  it('gives a component its end of a channel, for the extension that owns the node', async () => {
+    const heard: string[] = [];
+    await start(
+      {
+        billing: (ext) => ext.render('main', ui.stack({}, [ui.partial({ id: 'slot', extension: 'crm', route: '/notes' })])),
+        crm: (ext) => {
+          const notes = ext.channel({ protocol: 'text', name: 'notes' });
+          notes.onOpen(() => notes.send('first line'));
+          notes.onMessage((data) => heard.push(data));
+          ext.partial('/notes', () => ({ type: 'acme.notes', id: 'notes', props: { content: notes.ref } }));
+        },
+      },
+      { billing: { requires: { embed: ['crm:*'] } }, crm: { permits: { embed: { '/notes': ['billing'] } } } },
+      [defineComponent({ type: 'acme.notes', channels: { content: { protocol: 'text' } } })],
+    );
+    const Notes: SduxComponent = ({ node, root }) => {
+      const channel = useSduxChannel(node.props?.content);
+      const [lines, setLines] = useState<string[]>([]);
+      useEffect(() => channel?.subscribe((line) => setLines((all) => [...all, line])), [channel]);
+      return (
+        <button {...root} onClick={() => channel?.send('typed in the portal')}>
+          {lines.join('|')}
+        </button>
+      );
+    };
+    show(<SduxSurface extension="billing" />, { ...standardComponents, 'acme.notes': Notes });
+    await settle();
+    expect(find('[data-sdux-id="notes"]').textContent).toBe('first line');
+    click('[data-sdux-id="notes"]');
+    await settle();
+    expect(heard).toEqual(['typed in the portal']);
   });
 
   it('keeps the portal’s own UI up to date: extensions, the route, and overlays', async () => {

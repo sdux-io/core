@@ -45,6 +45,30 @@ export function isAction(value: unknown): value is SduxAction {
   );
 }
 
+/** `read`: only the extension sends. `write`: the portal component may send too. */
+export type ChannelMode = 'read' | 'write';
+
+/**
+ * A serialisable reference to a channel: a stream of messages between the
+ * extension and whichever portal components are showing the node that carries
+ * it. What the messages mean is up to `protocol`; the host only relays them.
+ */
+export type SduxChannel = {
+  /** Fully qualified name in the owning extension's namespace, e.g. `billing.$channel/notes-7`. */
+  $channel: string;
+  /** What is spoken over the channel, e.g. `yjs`. The component's definition names the one it expects. */
+  protocol: string;
+  mode: ChannelMode;
+};
+
+export const CHANNEL_PROTOCOL_PATTERN = /^[a-z][a-z0-9.-]{0,31}$/;
+
+export function isChannel(value: unknown): value is SduxChannel {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const { $channel, protocol, mode } = value as Record<string, unknown>;
+  return typeof $channel === 'string' && typeof protocol === 'string' && (mode === 'read' || mode === 'write');
+}
+
 function withContext(value: Json | undefined, context: JsonObject): Json | undefined {
   if (typeof value !== 'object' || value === null) return value;
   if (Array.isArray(value)) return value.map((item) => withContext(item, context) as Json);

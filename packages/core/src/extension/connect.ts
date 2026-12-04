@@ -5,6 +5,7 @@ import {
   HostMethod,
   PROTOCOL_VERSION,
   type ActionInvocation,
+  type ChannelParams,
   type HandshakeParams,
   type HandshakeResult,
   type ClosedParams,
@@ -19,12 +20,56 @@ import {
   type TokenResult,
 } from '../protocol/messages';
 import { RpcPeer } from '../rpc/peer';
-import type { SduxAction, SduxNode } from '../schema/node';
+import { CHANNEL_PROTOCOL_PATTERN, type ChannelMode, type SduxAction, type SduxChannel, type SduxNode } from '../schema/node';
 import { messagePortTransport } from '../transport/message-port';
 import type { Transport } from '../transport/types';
 import { acquirePort, type BootstrapOptions } from './bootstrap';
 import { LiveViews, type LiveView, type State, type StateMap, type StateMapOptions } from './live';
 import { PatternTable, Router, type RouteHandler, type RouteParams } from './router';
+
+export interface ChannelOptions {
+  /** What is spoken over the channel, e.g. `yjs`. Must be the one the component expects. */
+  protocol: string;
+  /**
+   * A name for what the channel carries, e.g. `notes/7`. Asking again with
+   * the same name gives the same channel, so a view function can call
+   * `ext.channel` each time it runs. Without a name every call makes a new one.
+   */
+  name?: string;
+  /** `write` (the default) lets the portal component send too. `read` makes the channel one-way. */
+  mode?: ChannelMode;
+}
+
+/**
+ * The extension's end of a channel: a stream of messages between it and the
+ * portal components showing a node that carries `ref`.
+ */
+export interface Channel {
+  /** Put this in the prop the component's definition lists under `channels`. */
+  readonly ref: SduxChannel;
+  /** Whether a portal component is listening right now. */
+  readonly open: boolean;
+  /** Send to every component listening. Returns false, sending nothing, while nobody is. */
+  send(data: string): boolean;
+  /** Messages from portal components. Never called on a `read` channel. */
+  onMessage(listener: (data: string) => void): () => void;
+  /** Run each time a component starts listening after nobody was: the moment to send what a newcomer needs. */
+  onOpen(listener: () => void): () => void;
+  /** Run when nobody is listening any more. The channel can open again. */
+  onClose(listener: () => void): () => void;
+  /** Finish with the channel. Components showing it are told, and the name can be used afresh. */
+  close(): void;
+}
+
+const CHANNEL_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_\-/:.]{0,127}$/;
+
+interface ChannelState {
+  channel: Channel;
+  open: boolean;
+  messages: Set<(data: string) => void>;
+  opened: Set<() => void>;
+  closed: Set<() => void>;
+}
 
 export interface ConnectOptions extends BootstrapOptions {
   /** Use an existing channel instead of bootstrapping from the portal. Mainly for tests. */
@@ -199,6 +244,17 @@ export interface SduxExtension {
    */
   action<E = Json, P = Json, C = JsonObject>(handler: ActionHandler<E, P, C>, params?: P & Json): SduxAction;
   /**
+   * Open a channel to the portal components that will show a node: a stream
+   * of messages in both directions (or one, with `mode: 'read'`) that does
+   * not go through render. It is how state that many people edit at once,
+   * such as a shared document, reaches a component. The host relays the
+   * messages and does not look inside them.
+   *
+   *     const notes = ext.channel({ protocol: 'yjs', name: `notes/${id}` });
+   *     editor({ content: notes.ref });
+   */
+  channel(options: ChannelOptions): Channel;
+  /**
    * Expose `<id>.<name>` to the portal (and to extensions it permits).
    * Calls that arrive early are held until the task after `connect()`
    * resolves, so methods registered straight after it never miss one.
@@ -259,6 +315,8 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
   const inlinePartials = new Map<string, PartialHandler<never>>();
   const overlayWaiters = new Map<string, (result: OverlayResult) => void>();
   const closedEarly = new Map<string, OverlayResult>();
+  const channels = new Map<string, ChannelState>();
+  let nextChannel = 1;
   let nextInline = 1;
   let nextAction = 1;
   let openGate!: () => void;
@@ -336,6 +394,21 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
         overlayWaiters.delete(overlay);
         if (waiter) waiter(result);
         else closedEarly.set(overlay, result);
+        return null;
+      }
+      if (method === ExtensionMethod.ChannelOpen || method === ExtensionMethod.ChannelClosed || method === ExtensionMethod.ChannelMessage) {
+        const { channel, data } = params as ChannelParams;
+        const state = channels.get(channel);
+        if (!state) return null; // closed here a moment ago
+        if (method === ExtensionMethod.ChannelMessage) {
+          // The host never relays these on a read channel; refusing here too costs nothing.
+          if (state.channel.ref.mode === 'write' && typeof data === 'string') for (const listener of [...state.messages]) listener(data);
+          return null;
+        }
+        const open = method === ExtensionMethod.ChannelOpen;
+        if (state.open === open) return null;
+        state.open = open;
+        for (const listener of [...(open ? state.opened : state.closed)]) listener();
         return null;
       }
       if (method === ExtensionMethod.Leave) {
@@ -502,6 +575,52 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
     action(handler, params) {
       const method = registerAction(handler as ActionHandler<never, never, never>);
       return params === undefined ? { $action: method } : { $action: method, params };
+    },
+    channel({ protocol, name, mode = 'write' }) {
+      if (!CHANNEL_PROTOCOL_PATTERN.test(protocol)) throw new Error(`"${protocol}" is not a channel protocol name`);
+      if (name !== undefined && !CHANNEL_NAME_PATTERN.test(name)) throw new Error(`"${name}" is not a channel name`);
+      const channelId = qualify(name === undefined ? `$channel-${nextChannel++}` : `$channel/${name}`);
+      const existing = channels.get(channelId);
+      if (existing) {
+        const { ref } = existing.channel;
+        if (ref.protocol !== protocol || ref.mode !== mode) throw new Error(`Channel "${name}" is already open as a ${ref.mode} "${ref.protocol}" channel`);
+        return existing.channel;
+      }
+      const listen = <L>(listeners: Set<L>, listener: L) => {
+        listeners.add(listener);
+        return () => void listeners.delete(listener);
+      };
+      const state: ChannelState = {
+        open: false,
+        messages: new Set(),
+        opened: new Set(),
+        closed: new Set(),
+        channel: {
+          ref: { $channel: channelId, protocol, mode },
+          get open() {
+            return state.open;
+          },
+          send(data) {
+            if (typeof data !== 'string') throw new TypeError('Channel messages are strings');
+            if (!state.open || channels.get(channelId) !== state) return false;
+            peer.notify(HostMethod.ChannelSend, { channel: channelId, data } satisfies ChannelParams);
+            return true;
+          },
+          onMessage: (listener) => listen(state.messages, listener),
+          onOpen: (listener) => listen(state.opened, listener),
+          onClose: (listener) => listen(state.closed, listener),
+          close() {
+            if (channels.get(channelId) !== state) return;
+            channels.delete(channelId);
+            const wasOpen = state.open;
+            state.open = false;
+            peer.notify(HostMethod.ChannelClose, { channel: channelId } satisfies ChannelParams);
+            if (wasOpen) for (const listener of [...state.closed]) listener();
+          },
+        },
+      };
+      channels.set(channelId, state);
+      return state.channel;
     },
     expose(name, handler) {
       if (name.startsWith('$')) throw new Error('Method names starting with "$" are reserved');
