@@ -7,7 +7,10 @@ import {
   SDUX_NAMESPACE,
   isCompatibleVersion,
   type ActionInvocation,
+  type ClosedParams,
   type HandshakeResult,
+  type OverlayKind,
+  type OverlaySize,
   type NotifyLevel,
   type PartialRequest,
   type RouteRequest,
@@ -44,6 +47,14 @@ export type HostEvents = {
   routed: { url: string; extensionId?: string; title?: string; notFound: boolean; error?: string };
   notify: { extensionId: string; message: string; level: NotifyLevel; title?: string };
   status: { extensionId: string; status: ExtensionStatus; reason?: string };
+  /**
+   * An overlay was opened or its content changed. Draw it (again) from this
+   * state: the frame, title and attribution are the portal's to draw, the
+   * tree is the content. Everything in the tree belongs to `extensionId`.
+   */
+  overlay: OverlayState;
+  /** An overlay is gone. Remove it. */
+  overlayClosed: { id: string; kind: OverlayKind; extensionId: string; openedBy: string; dismissed: boolean };
   /** An extension sent something the host rejected. Useful for diagnostics. */
   violation: { extensionId: string; method: string; error: RpcError };
 };
@@ -52,6 +63,28 @@ export type HostMethodHandler = (
   params: Json | undefined,
   context: { extensionId: string },
 ) => Json | undefined | void | Promise<Json | undefined | void>;
+
+/** A dialog or aside as the portal should currently show it. */
+export interface OverlayState {
+  id: string;
+  kind: OverlayKind;
+  /** The extension whose partial is the content. Actions in `tree` go to it. */
+  extensionId: string;
+  /** The extension that asked for the overlay. Often the same one. */
+  openedBy: string;
+  /** Plain text supplied by the opener. Show it as text, alongside who it is from. */
+  title?: string;
+  size?: OverlaySize;
+  status: PartialStatus;
+  error?: string;
+  /** Present once `status` is `ready`. */
+  tree?: SduxNode;
+}
+
+export interface OverlayLimit {
+  /** How many may be open at once. Default 3 for dialogs, 1 for asides. */
+  max?: number;
+}
 
 export interface HeartbeatOptions {
   /** Time between pings. Default 15 000 ms. */
@@ -90,6 +123,11 @@ export interface HostOptions {
   treeLimits?: Partial<TreeLimits>;
   /** How deeply partials may embed further partials. Default 4. */
   maxPartialDepth?: number;
+  /**
+   * The kinds of overlay this portal draws. An extension can open only these;
+   * leave a kind out (or the option) and requests for it are refused.
+   */
+  overlays?: { dialog?: boolean | OverlayLimit; aside?: boolean | OverlayLimit };
   /** Lets extensions ask the portal for access tokens. Without it, none are issued. */
   tokens?: TokenOptions;
 }
@@ -113,13 +151,18 @@ interface PartialMount {
   embedder: string;
   embedderSurface: string;
   route: string;
-  /** The provider's partial pattern the grant was given for. */
-  pattern: string;
+  /** The provider's partial pattern the grant was given for. Absent for an extension's own partial. */
+  pattern?: string;
   depth: number;
   status: PartialStatus;
   error?: string;
   disposed: boolean;
+  /** Set when this partial is the content of an overlay; then there is no embedding surface. */
+  overlay?: { kind: OverlayKind; title?: string; size?: OverlaySize; release?: () => void };
 }
+
+const OVERLAY_KINDS: readonly OverlayKind[] = ['dialog', 'aside'];
+const OVERLAY_DEFAULT_MAX: Record<OverlayKind, number> = { dialog: 3, aside: 1 };
 
 const PARTIAL = 'sdux.partial';
 
@@ -192,6 +235,8 @@ export class SduxHost {
   private routing: string | undefined;
   private navigation = 0;
   private partialSeq = 0;
+  /** Open overlays, oldest first, by id. */
+  private readonly openOverlays = new Map<string, PartialMount>();
 
   private readonly tokens: TokenBroker;
 
@@ -309,7 +354,13 @@ export class SduxHost {
    * needed and hands it the route. This does not touch browser history; the
    * portal's router (or `bindHistory`) owns the address bar.
    */
-  async navigate(url: string, options: { state?: Json } = {}): Promise<RouteOutcome> {
+  navigate(url: string, options: { state?: Json } = {}): Promise<RouteOutcome> {
+    // Overlays belong to the page they were opened over, as on the web at large.
+    for (const mount of [...this.openOverlays.values()]) this.endOverlay(mount, { dismissed: true });
+    return this.deliverRoute(url, options);
+  }
+
+  private async deliverRoute(url: string, options: { state?: Json }): Promise<RouteOutcome> {
     const target = this.resolve(url);
     const token = ++this.navigation;
     const previous = this.current;
@@ -387,9 +438,18 @@ export class SduxHost {
     const id = record.manifest.id;
     // A navigation that is waiting on this load delivers the route itself.
     if (this.current?.extensionId === id && this.routing !== id) {
-      void this.navigate(this.current.url, { state: this.currentState });
+      // Not a navigation: the page is the same, so overlays over it stay.
+      void this.deliverRoute(this.current.url, { state: this.currentState });
     }
     // Its partials failed where they were embedded when it stopped; ask for them again.
+    for (const mount of this.openOverlays.values()) {
+      if (mount.owner !== id || mount.status !== 'error') continue;
+      mount.status = 'loading';
+      mount.error = undefined;
+      record.partials.set(mount.surface, mount);
+      this.emitOverlay(mount);
+      void this.fillPartial(mount);
+    }
     for (const embedder of this.extensions.values()) {
       for (const [surface, mounts] of [...embedder.embeds]) {
         if ([...mounts.values()].some((mount) => mount.owner === id && mount.status === 'error')) {
@@ -534,6 +594,10 @@ export class SduxHost {
     record.limiter = undefined;
     record.handshook = false;
 
+    // Overlays it opened close with it.
+    for (const mount of [...this.openOverlays.values()]) {
+      if (mount.embedder === record.manifest.id) this.endOverlay(mount, { dismissed: true });
+    }
     // Partials it embedded go away; partials it served show as failed where they were embedded.
     for (const embedded of [...record.embeds.values()]) for (const mount of [...embedded.values()]) this.disposePartial(mount);
     record.embeds.clear();
@@ -549,8 +613,7 @@ export class SduxHost {
     record.sources.clear();
     for (const surface of surfaces) this.emitter.emit('dispose', { extensionId: record.manifest.id, surface });
     for (const mount of orphaned) {
-      const embedder = this.extensions.get(mount.embedder);
-      if (embedder && embedder !== record && !mount.disposed) this.refresh(embedder, mount.embedderSurface);
+      if (mount.embedder !== record.manifest.id) this.changed(mount);
     }
     if (record.status !== status) this.setStatus(record, status, reason);
   }
@@ -663,6 +726,16 @@ export class SduxHost {
           });
           return null;
         }
+        case HostMethod.Open:
+          return this.openOverlay(record, body);
+        case HostMethod.Close: {
+          const mount = this.openOverlays.get(requireString(body, 'overlay', method));
+          if (!mount) return null; // already gone, perhaps dismissed a moment ago
+          if (mount.embedder !== id && mount.owner !== id) throw new RpcError(ErrorCode.Forbidden, 'Not your overlay');
+          if (body.value !== undefined) validateContext({ value: body.value }, { extensionId: id, limits: this.options.treeLimits });
+          this.endOverlay(mount, { dismissed: false, ...(body.value === undefined ? {} : { value: body.value }) });
+          return null;
+        }
         case HostMethod.GetToken:
           return this.tokens.get(record.manifest, body);
         default:
@@ -706,12 +779,138 @@ export class SduxHost {
       formats: [...new Set([...Object.keys(BUILTIN_FORMATS), ...(this.options.formats ?? [])])],
       surfaces: this.surfacesFor(record.manifest),
       metadata: (typeof metadata === 'function' ? metadata(record.manifest) : metadata) ?? null,
+      overlays: OVERLAY_KINDS.filter((kind) => this.overlayLimit(kind) > 0),
       tokens: this.tokens.describe(record.manifest),
     };
     record.handshook = true;
     record.onHandshake?.();
     record.onHandshake = undefined;
     return result;
+  }
+
+  // ---- overlays ---------------------------------------------------------
+
+  /** The overlays currently open, oldest first. */
+  overlays(): OverlayState[] {
+    return [...this.openOverlays.values()].map((mount) => this.describeOverlay(mount));
+  }
+
+  /**
+   * Close an overlay because the user dismissed it (Escape, the close button,
+   * a click outside). The portal can always do this; extensions cannot refuse.
+   */
+  closeOverlay(id: string): void {
+    const mount = this.openOverlays.get(id);
+    if (mount) this.endOverlay(mount, { dismissed: true });
+  }
+
+  private overlayLimit(kind: OverlayKind): number {
+    const setting = this.options.overlays?.[kind];
+    if (!setting) return 0;
+    return setting === true ? OVERLAY_DEFAULT_MAX[kind] : Math.max(0, setting.max ?? OVERLAY_DEFAULT_MAX[kind]);
+  }
+
+  /**
+   * Whether the user can currently see something of this extension: it owns
+   * the page, or is shown inside something that is visible. Without routing
+   * the host cannot tell, and says yes.
+   */
+  private isOnScreen(record: ExtensionRecord, depth = 0): boolean {
+    if (!this.current || this.current.extensionId === record.manifest.id) return true;
+    if (depth > 8) return false;
+    return [...record.partials.values()].some((mount) => {
+      const embedder = this.extensions.get(mount.embedder);
+      return !mount.disposed && embedder !== undefined && embedder !== record && this.isOnScreen(embedder, depth + 1);
+    });
+  }
+
+  private openOverlay(record: ExtensionRecord, body: JsonObject): Json {
+    const id = record.manifest.id;
+    const kind = body.kind as OverlayKind;
+    if (!OVERLAY_KINDS.includes(kind)) throw new RpcError(ErrorCode.InvalidParams, '"kind" must be "dialog" or "aside"');
+    const limit = this.overlayLimit(kind);
+    if (limit === 0) throw new RpcError(ErrorCode.Forbidden, `This portal does not show a ${kind}`);
+    if (!this.isOnScreen(record)) throw new RpcError(ErrorCode.Forbidden, `Only an extension on screen can open a ${kind}`);
+    const open = [...this.openOverlays.values()].filter((mount) => mount.overlay!.kind === kind).length;
+    if (open >= limit) throw new RpcError(ErrorCode.Forbidden, `Too many open: at most ${limit} ${kind}${limit === 1 ? '' : 's'}`);
+
+    const route = requireString(body, 'route', HostMethod.Open);
+    const parsed = route.startsWith('/') ? parsePortalUrl(route) : undefined;
+    if (!parsed) throw new RpcError(ErrorCode.InvalidParams, '"route" must start with "/"');
+    const ownerId = body.extension === undefined ? id : body.extension;
+    const owner = typeof ownerId === 'string' ? this.extensions.get(ownerId) : undefined;
+    if (!owner) throw new RpcError(ErrorCode.Forbidden, `Extension "${String(ownerId).slice(0, 64)}" is not available`);
+    // An extension's own partial needs no grant; another's needs the same one as embedding it in a page.
+    let pattern: string | undefined;
+    if (owner !== record) {
+      const decision = decideEmbed(record.manifest, owner.manifest, parsed.path);
+      if (!decision.allowed) throw new RpcError(ErrorCode.Forbidden, decision.reason);
+      pattern = decision.pattern;
+    }
+    const sizes: readonly unknown[] = ['sm', 'md', 'lg'];
+    const mount: PartialMount = {
+      surface: `overlay:${++this.partialSeq}`,
+      owner: owner.manifest.id,
+      embedder: id,
+      embedderSurface: '',
+      route,
+      ...(pattern === undefined ? {} : { pattern }),
+      depth: 1,
+      status: 'loading',
+      disposed: false,
+      overlay: {
+        kind,
+        ...(typeof body.title === 'string' ? { title: body.title.slice(0, 200) } : {}),
+        ...(sizes.includes(body.size) ? { size: body.size as OverlaySize } : {}),
+      },
+    };
+    // Whatever the opener was in the middle of may now be waiting on the user: an action handler
+    // awaiting the answer to a dialog, typically. Those requests, and only those, stop being timed
+    // until the overlay closes. The liveness check carries on.
+    mount.overlay!.release = record.peer?.hold((method) => method !== ExtensionMethod.Ping);
+    this.openOverlays.set(mount.surface, mount);
+    owner.partials.set(mount.surface, mount);
+    this.emitOverlay(mount);
+    void this.fillPartial(mount);
+    return { overlay: mount.surface };
+  }
+
+  private describeOverlay(mount: PartialMount): OverlayState {
+    const owner = this.extensions.get(mount.owner);
+    const source = mount.status === 'ready' ? owner?.sources.get(mount.surface) : undefined;
+    return {
+      id: mount.surface,
+      kind: mount.overlay!.kind,
+      extensionId: mount.owner,
+      openedBy: mount.embedder,
+      ...(mount.overlay!.title === undefined ? {} : { title: mount.overlay!.title }),
+      ...(mount.overlay!.size === undefined ? {} : { size: mount.overlay!.size }),
+      status: mount.status,
+      ...(mount.error === undefined ? {} : { error: mount.error }),
+      ...(source && owner ? { tree: this.compose(owner, mount.surface, source) } : {}),
+    };
+  }
+
+  private emitOverlay(mount: PartialMount): void {
+    this.emitter.emit('overlay', this.describeOverlay(mount));
+  }
+
+  private endOverlay(mount: PartialMount, outcome: { dismissed: boolean; value?: Json }): void {
+    if (!this.openOverlays.delete(mount.surface)) return;
+    mount.overlay!.release?.();
+    this.disposePartial(mount);
+    const opener = this.extensions.get(mount.embedder);
+    if (opener?.peer && opener.status === 'active') {
+      const closed: ClosedParams = { overlay: mount.surface, ...outcome };
+      opener.peer.notify(ExtensionMethod.Closed, closed);
+    }
+    this.emitter.emit('overlayClosed', {
+      id: mount.surface,
+      kind: mount.overlay!.kind,
+      extensionId: mount.owner,
+      openedBy: mount.embedder,
+      dismissed: outcome.dismissed,
+    });
   }
 
   // ---- partials ---------------------------------------------------------
@@ -781,7 +980,14 @@ export class SduxHost {
       await this.load(mount.owner);
       if (mount.disposed) return;
       const { path, query } = parsePortalUrl(mount.route)!;
-      const request: PartialRequest = { surface: mount.surface, pattern: mount.pattern, path, query, embedder: mount.embedder };
+      const request: PartialRequest = {
+        surface: mount.surface,
+        ...(mount.pattern === undefined ? {} : { pattern: mount.pattern }),
+        path,
+        query,
+        embedder: mount.embedder,
+        ...(mount.overlay ? { overlay: mount.overlay.kind } : {}),
+      };
       const result = await this.extensions.get(mount.owner)!.peer!.request(ExtensionMethod.Partial, request);
       const missing = typeof result === 'object' && result !== null && !Array.isArray(result) && result.notFound === true;
       mount.status = missing ? 'notFound' : 'ready';
@@ -789,8 +995,15 @@ export class SduxHost {
       mount.status = 'error';
       mount.error = error instanceof Error ? error.message : String(error);
     }
+    this.changed(mount);
+  }
+
+  /** A partial's status changed: redraw whatever shows it. */
+  private changed(mount: PartialMount): void {
+    if (mount.disposed) return;
+    if (mount.overlay) return this.emitOverlay(mount);
     const embedder = this.extensions.get(mount.embedder);
-    if (embedder && !mount.disposed) this.refresh(embedder, mount.embedderSurface);
+    if (embedder) this.refresh(embedder, mount.embedderSurface);
   }
 
   private disposePartial(mount: PartialMount): void {
@@ -837,11 +1050,7 @@ export class SduxHost {
   /** Recompose and emit the page a surface belongs to. For a partial's surface that is its embedder's. */
   private refresh(record: ExtensionRecord, surface: string, updatedId?: string): void {
     const mount = record.partials.get(surface);
-    if (mount) {
-      const embedder = this.extensions.get(mount.embedder);
-      if (embedder) this.refresh(embedder, mount.embedderSurface);
-      return;
-    }
+    if (mount) return this.changed(mount);
     const source = record.sources.get(surface);
     if (!source) return;
     const tree = this.compose(record, surface, source);

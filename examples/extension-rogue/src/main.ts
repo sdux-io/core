@@ -33,6 +33,9 @@ async function main(ext: SduxExtension) {
     ext.render('main', ui.partial({ extension: 'customers', route: '/customers/contoso/card' })),
   );
   const token = attempt('Token it never declared', () => ext.getToken('directory'));
+  const dialog = attempt('Dialog showing another extension’s partial', () =>
+    ext.open({ kind: 'dialog', title: 'Sign in again', extension: 'customers', route: '/customers/contoso/card' }),
+  );
   const hugeTree = attempt('Oversized tree', () =>
     ext.render('main', ui.stack({}, Array.from({ length: 20_000 }, () => ui.divider()))),
   );
@@ -65,6 +68,7 @@ async function main(ext: SduxExtension) {
         ui.button({ id: 'cross-call', label: 'Call hello.secret', variant: 'danger', onClick: ext.action(crossCall) }),
         ui.button({ id: 'embed', label: 'Embed customers', variant: 'danger', onClick: ext.action(embed) }),
         ui.button({ id: 'token', label: 'Take a token', variant: 'danger', onClick: ext.action(token) }),
+        ui.button({ id: 'dialog', label: 'Open their dialog', variant: 'danger', onClick: ext.action(dialog) }),
         ui.button({ id: 'huge', label: 'Huge tree', variant: 'danger', onClick: ext.action(hugeTree) }),
         ui.button({ id: 'flood', label: 'Flood', variant: 'danger', onClick: ext.action(flood) }),
         ui.button({ id: 'hang', label: 'Hang', variant: 'danger', onClick: ext.action(hang) }),

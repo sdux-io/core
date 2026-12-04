@@ -36,17 +36,24 @@ The first request must be `sdux.handshake`; everything else is refused until it 
 
 | Method | Params | Result |
 | --- | --- | --- |
-| `sdux.handshake` | `{ protocolVersion, sdk? }` | `{ protocolVersion, extensionId, components, formats, surfaces, metadata, tokens }` |
+| `sdux.handshake` | `{ protocolVersion, sdk? }` | `{ protocolVersion, extensionId, components, formats, surfaces, metadata, overlays, tokens }` |
 | `sdux.render` | `{ surface, tree }` | `null` |
 | `sdux.update` | `{ surface, id, props?, context? }` | `null` |
 | `sdux.dispose` | `{ surface }` | `null` |
 | `sdux.navigate` | `{ to, state?, replace? }` | `null` |
 | `sdux.notify` | `{ message, level?, title? }` | `null` |
+| `sdux.open` | `{ kind, route, extension?, title?, size? }` | `{ overlay }` |
+| `sdux.close` | `{ overlay, value? }` | `null` |
 | `sdux.getToken` | `{ resource?, scopes?, forceRefresh? }` | `{ token, tokenType, expiresAt, scopes }` |
 | `<portal ns>.<name>` | portal-defined | portal-defined |
 | `<other extension>.<name>` | forwarded unchanged | the other extension's result |
 
 - Versions are `major.minor`; the majors must match.
+- `sdux.open` asks for a dialog or aside (`kind`) showing the partial at `route`, the caller's own or
+  `extension`'s. The result's `overlay` identifies it and is the surface its content is rendered through.
+  `sdux.close` may be sent by the opener or by the content's owner. The handshake's `overlays` lists the
+  kinds the portal offers. While an overlay is open, the host does not time out the requests its opener
+  was already handling when it asked. See [overlays.md](overlays.md).
 - `sdux.getToken` asks the portal for an access token. `resource` is `self`, a shared resource the
   extension's manifest requires, or omitted for the portal's default. The handshake's `tokens` is
   `{ resources: { <name>: { origins? } }, default? }`: what this extension may ask for. See [tokens.md](tokens.md).
@@ -68,8 +75,9 @@ The first request must be `sdux.handshake`; everything else is refused until it 
 | `sdux.ping` | request | none; any result counts as alive |
 | `sdux.shutdown` | notification | `{ reason? }` |
 | `sdux.route` | request | `{ path, query, state }`; result `{ title?, notFound? }` |
-| `sdux.partial` | request | `{ surface, pattern, path, query, embedder }`; result `{ notFound? }`. See [partials.md](partials.md) |
+| `sdux.partial` | request | `{ surface, pattern?, path, query, embedder, overlay? }`; result `{ notFound? }`. `pattern` is absent when the extension asked for its own partial. See [partials.md](partials.md) |
 | `sdux.partialDisposed` | notification | `{ surface }` |
+| `sdux.closed` | notification | `{ overlay, dismissed, value? }`, to the extension that opened the overlay |
 | `sdux.leave` | notification | none; the portal moved to a URL this extension does not own |
 | `<extensionId>.<name>` | request | for actions: `{ params, event, context }` |
 

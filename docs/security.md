@@ -37,6 +37,9 @@ take the portal down.
 - **Set a Content-Security-Policy** with a `frame-src` allow-list of extension origins.
 - **Decide what `navigate` and `notify` may do.** They are events, not
   commands; the portal chooses whether and how to honour them.
+- **Frame overlays yourself.** Draw every dialog and aside with your own
+  frame, name the extension it is from using your manifest data, and keep a
+  way to close it that the content cannot remove. See [overlays.md](overlays.md).
 - **Issue tokens carefully.** If the portal offers tokens, its `acquire`
   function decides what an extension can do outside the portal. Issue each
   token for the requested audience only, short-lived and narrowly scoped, and
@@ -65,6 +68,7 @@ take the portal down.
   between extensions that trust each other's intent, and draw partial
   boundaries visibly.
 - **Look-alike UI.** An extension can render a tree that imitates portal
-  chrome inside its surface. Make surface boundaries visually clear.
+  chrome inside its surface, and a dialog makes that more convincing. Make
+  surface boundaries visually clear and attribute every overlay.
 - **Cross-extension callers are anonymous to the callee.** The host forwards
   permitted calls unchanged; authorisation is the manifest grant.
