@@ -228,13 +228,16 @@ When the same data is shown in several places, declare the tree as a function
 of state and the SDK keeps every copy up to date:
 
 ```ts
-const notes = ext.state<Record<string, number>>({});
+const notes = ext.stateMap<string, number>(() => 0); // one value per customer
 
 ext.partial('/customers/:key/card', ({ params }) => () =>
-  ui.text({ text: `Notes: ${notes.get()[params.key] ?? 0}` }));
+  ui.text({ text: `Notes: ${notes.get(params.key)}` }));
 
-notes.update((all) => ({ ...all, contoso: 3 })); // every card for contoso on screen is redrawn
+notes.set('contoso', 3); // every card for contoso on screen is redrawn
 ```
+
+`ext.state` holds a single value; `ext.stateMap` holds one per key and forgets
+keys that nothing on screen shows any more.
 
 More in [docs/state.md](docs/state.md).
 
@@ -247,8 +250,8 @@ partial, given by route or inline, and can hand a result back:
 const { dismissed, value } = await ext.open<{ confirmed: boolean }>({
   kind: 'dialog',
   title: 'Delete invoice',
-  content: ({ close }) =>
-    ui.button({ label: 'Delete', variant: 'danger', onClick: ext.action(() => close({ confirmed: true })) }),
+  content: ({ close, action }) =>
+    ui.button({ label: 'Delete', variant: 'danger', onClick: action(() => close({ confirmed: true })) }),
 });
 
 ext.open({ kind: 'aside', title: 'Customer', extension: 'customers', route: '/customers/northwind/card' });

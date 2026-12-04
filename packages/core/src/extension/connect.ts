@@ -23,7 +23,7 @@ import type { SduxAction, SduxNode } from '../schema/node';
 import { messagePortTransport } from '../transport/message-port';
 import type { Transport } from '../transport/types';
 import { acquirePort, type BootstrapOptions } from './bootstrap';
-import { LiveViews, type LiveView, type State } from './live';
+import { LiveViews, type LiveView, type State, type StateMap, type StateMapOptions } from './live';
 import { PatternTable, Router, type RouteHandler, type RouteParams } from './router';
 
 export interface ConnectOptions extends BootstrapOptions {
@@ -42,6 +42,15 @@ export interface PartialContext<Params = Record<string, string>> {
   embedder: string;
   /** Run when the partial is removed from the page, or the overlay it fills is closed. */
   onDispose(listener: () => void): void;
+  /**
+   * Like `ext.action`, for a handler created inside this partial: it is
+   * released when the partial goes away, so a closure per embedding does not
+   * pile up. Create it in the handler, not inside a view function.
+   *
+   *     const open = ext.state(false);
+   *     const toggle = partial.action(() => open.update((is) => !is));
+   */
+  action<E = Json, P = Json, C = JsonObject>(handler: ActionHandler<E, P, C>, params?: P & Json): SduxAction;
   /** Set when the partial is the content of a dialog or aside opened with `ext.open`. */
   overlay?: OverlayKind;
   /** Close the overlay this partial fills, handing `value` to whoever opened it. Fails for a partial in a page. */
@@ -127,6 +136,15 @@ export interface SduxExtension {
    */
   state<T>(initial: T): State<T>;
   /**
+   * State per key, for data that would otherwise grow with everything ever
+   * shown. Each key's value is made by `initial` when first read, a view is
+   * redrawn only for the keys it read, and a key no view reads is forgotten
+   * after `keepMs`. Keep the data itself somewhere it can be read again.
+   *
+   *     const notes = ext.stateMap<string, number>((id) => saved.get(id) ?? 0);
+   */
+  stateMap<K, V>(initial: (key: K) => V, options?: StateMapOptions): StateMap<K, V>;
+  /**
    * Keep a surface showing `build()`: it runs now and again whenever state it
    * read changes. Resolves once the first render is accepted. Rendering or
    * disposing the surface any other way ends the view. For a partial or
@@ -173,6 +191,8 @@ export interface SduxExtension {
    * it; `sdux.form` uses that for `FormSubmitResult`.
    * The same function always maps to the same action, so hoist handlers
    * rather than creating closures per render; put per-item data in `params`.
+   * An action made here lasts as long as the extension: inside a partial or
+   * overlay, use the `action` the handler is given for closures of its own.
    */
   action<E = Json, P = Json, C = JsonObject>(handler: ActionHandler<E, P, C>, params?: P & Json): SduxAction;
   /**
@@ -275,6 +295,18 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
           surface,
           embedder,
           onDispose: (listener: () => void) => void disposers.push(listener),
+          action: (handler: ActionHandler<never, never, never>, actionParams?: Json) => {
+            const fresh = !actionIds.has(handler);
+            const method = registerAction(handler);
+            // One that `ext.action` registered first belongs to the extension and stays.
+            if (fresh) {
+              disposers.push(() => {
+                actionIds.delete(handler);
+                methods.delete(method);
+              });
+            }
+            return actionParams === undefined ? { $action: method } : { $action: method, params: actionParams };
+          },
           ...(overlay ? { overlay } : {}),
           close: async (value?: Json) => {
             if (!overlay) throw new Error('Only a partial shown in a dialog or aside can close it');
@@ -324,6 +356,20 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
   setTimeout(openGate, 0);
   const id = host.extensionId;
   const qualify = (name: string) => `${id}.${name}`;
+  /** The method name an action handler answers to, registering it the first time. */
+  const registerAction = (handler: ActionHandler<never, never, never>): string => {
+    let method = actionIds.get(handler);
+    if (!method) {
+      method = qualify(`$action-${nextAction++}`);
+      actionIds.set(handler, method);
+      methods.set(method, async (raw) => {
+        const invocation = raw as ActionInvocation;
+        const result = await handler(invocation.event as never, invocation.params as never, (invocation.context ?? {}) as never);
+        return (result ?? null) as Json;
+      });
+    }
+    return method;
+  };
   const send = async (method: string, params: Json): Promise<void> => {
     await peer.request(method, params);
   };
@@ -430,6 +476,7 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
       return send(HostMethod.Render, { surface, tree });
     },
     state: (initial) => live.state(initial),
+    stateMap: (initial, mapOptions) => live.stateMap(initial, mapOptions),
     view: (surface, build) => live.view(surface, build),
     flush: () => live.flush(),
     update: (surface, nodeId, props) => send(HostMethod.Update, { surface, id: nodeId, props }),
@@ -449,17 +496,7 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
     notify: (message, extra = {}) => send(HostMethod.Notify, { message, ...extra }),
 
     action(handler, params) {
-      const key = handler as ActionHandler<never, never, never>;
-      let method = actionIds.get(key);
-      if (!method) {
-        method = qualify(`$action-${nextAction++}`);
-        actionIds.set(key, method);
-        methods.set(method, async (raw) => {
-          const invocation = raw as ActionInvocation;
-          const result = await handler(invocation.event as never, invocation.params as never, (invocation.context ?? {}) as never);
-          return (result ?? null) as Json;
-        });
-      }
+      const method = registerAction(handler as ActionHandler<never, never, never>);
       return params === undefined ? { $action: method } : { $action: method, params };
     },
     expose(name, handler) {

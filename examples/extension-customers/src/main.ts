@@ -7,27 +7,41 @@ const customers: Record<string, { name: string; contact: string; since: string }
 };
 
 async function main(ext: SduxExtension) {
-  // State: changing it redraws every view that reads it, wherever that view is on screen.
-  const notes = ext.state<Record<string, number>>({});
+  // What the backend holds: every customer's note count. In a real extension this is a service call.
+  const saved = new Map<string, number>();
+
+  // What is on screen. A state map holds a value per customer, filled from the backend when a card
+  // first reads it and forgotten 30 seconds after the last card showing it has gone. However many
+  // customers are browsed, it stays the size of what is visible.
+  const notes = ext.stateMap<string, number>((key) => saved.get(key) ?? 0, { keepMs: 30_000 });
 
   // One handler for every card. Which customer comes from the card's own context; where the card is
-  // shown does not matter.
-  const addNote = (_event: null, _params: null, context: { customer: string }) =>
-    notes.update((all) => ({ ...all, [context.customer]: (all[context.customer] ?? 0) + 1 }));
+  // shown does not matter. Every card for that customer is redrawn, and no other.
+  const addNote = (_event: null, _params: null, context: { customer: string }) => {
+    const count = (saved.get(context.customer) ?? 0) + 1;
+    saved.set(context.customer, count);
+    notes.set(context.customer, count);
+  };
 
   // A partial: other extensions can place this card in their own pages, if the portal lets them.
-  ext.partial('/customers/:key/card', ({ params, embedder }) => {
+  ext.partial('/customers/:key/card', ({ params, embedder, action }) => {
     const customer = customers[params.key];
     if (!customer) return { notFound: true };
+    // State made here belongs to this one copy of the card: opening the details in the aside leaves
+    // the copy in the page closed. It is let go, with its action, when this copy leaves the screen.
+    const details = ext.state(false);
+    const toggleDetails = action(() => details.update((open) => !open));
     // Returning a function makes this a live view. The same card can be in a page and in an aside at
     // once; both are redrawn when the notes change.
     return () =>
       ui.card({ title: customer.name, context: { customer: params.key } }, [
         ui.text({ text: `Contact: ${customer.contact}` }),
-        ui.text({ variant: 'muted', text: `Customer since ${customer.since}. Shown inside “${embedder}”.` }),
-        ui.text({ id: 'notes', text: `Notes: ${notes.get()[params.key] ?? 0}` }),
+        ui.text({ variant: 'muted', text: `Shown inside “${embedder}”.` }),
+        ...(details.get() ? [ui.text({ id: 'details', text: `Customer since ${customer.since}.` })] : []),
+        ui.text({ id: 'notes', text: `Notes: ${notes.get(params.key)}` }),
         ui.stack({ direction: 'horizontal', gap: 'sm' }, [
           ui.button({ id: 'add-note', label: 'Add note', onClick: ext.action(addNote) }),
+          ui.button({ id: 'toggle-details', label: details.get() ? 'Hide details' : 'Show details', onClick: toggleDetails }),
           ui.link({ id: 'open-customer', text: 'Open customer', href: `customers/${params.key}` }),
         ]),
       ]);

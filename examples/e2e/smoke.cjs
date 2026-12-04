@@ -124,6 +124,12 @@ async function main() {
       await slot.getByRole('button', { name: 'Add note' }).click();
       await slot.getByText('Notes: 4').waitFor();
       await aside.getByText('Notes: 4').waitFor();
+      // State made inside the partial handler belongs to one copy: the details open here only.
+      await aside.getByRole('button', { name: 'Show details' }).click();
+      await aside.getByText('Customer since 2021.').waitFor();
+      await aside.getByRole('button', { name: 'Hide details' }).waitFor();
+      assert.equal(await slot.getByText('Customer since 2021.').count(), 0);
+      assert.equal(await slot.getByRole('button', { name: 'Show details' }).count(), 1);
       await shot('aside');
       // Only one aside at a time in this portal.
       await main.getByRole('button', { name: 'Customer details' }).click();
