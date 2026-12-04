@@ -252,11 +252,12 @@ export class SduxHost {
   private readonly openOverlays = new Map<string, PartialMount>();
 
   private readonly tokens: TokenBroker;
-  private readonly catalog: ComponentCatalog;
+  /** The component definitions this host was given. Renderers pass it to `FormController`. */
+  readonly components: ComponentCatalog;
 
   constructor(private readonly options: HostOptions) {
     this.connector = options.connector ?? createIframeConnector();
-    this.catalog = new ComponentCatalog(options.components);
+    this.components = new ComponentCatalog(options.components);
     this.tokens = new TokenBroker(options.tokens);
   }
 
@@ -675,7 +676,7 @@ export class SduxHost {
         case HostMethod.Render: {
           const surface = this.requireSurface(record, body, method);
           validateTree(body.tree, { extensionId: id, limits: this.options.treeLimits });
-          this.checkContract(id, method, () => this.catalog.check(body.tree as SduxNode));
+          this.checkContract(id, method, () => this.components.check(body.tree as SduxNode));
           this.checkPartials(record, surface, body.tree);
           record.sources.set(surface, body.tree);
           this.reconcilePartials(record, surface);
@@ -701,7 +702,7 @@ export class SduxHost {
           const node = findNode(source, nodeId)!;
           if (body.props !== undefined) {
             node.props = { ...node.props, ...body.props };
-            this.checkContract(id, method, () => this.catalog.checkProps(node));
+            this.checkContract(id, method, () => this.components.checkProps(node));
           }
           if (body.context !== undefined) node.context = body.context;
           this.checkPartials(record, surface, source);
@@ -794,8 +795,8 @@ export class SduxHost {
     const result: HandshakeResult = {
       protocolVersion: PROTOCOL_VERSION,
       extensionId: record.manifest.id,
-      components: this.catalog.types(),
-      componentVersions: this.catalog.versions(),
+      components: this.components.types(),
+      componentVersions: this.components.versions(),
       formats: [...new Set([...Object.keys(BUILTIN_FORMATS), ...(this.options.formats ?? [])])],
       surfaces: this.surfacesFor(record.manifest),
       metadata: (typeof metadata === 'function' ? metadata(record.manifest) : metadata) ?? null,

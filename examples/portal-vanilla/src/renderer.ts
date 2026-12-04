@@ -1,5 +1,5 @@
 import { isAction, isSafeUrl, type Json, type SduxAction, type SduxNode } from '@sdux/core';
-import { FormController, createComponentRegistry } from '@sdux/core/host';
+import { FormController, createComponentRegistry, type ComponentCatalog } from '@sdux/core/host';
 
 /**
  * A minimal DOM implementation of the standard component contracts.
@@ -36,6 +36,8 @@ export interface RenderContext extends RenderHandlers {
   /** Distinguishes ids of different extensions sharing a page. */
   scope: string;
   forms: FormStore;
+  /** The host's component definitions, which say where each kind of field keeps its value. */
+  definitions: ComponentCatalog;
   /** Set while rendering inside an `sdux.form`. */
   form?: FormBinding;
 }
@@ -185,7 +187,7 @@ export const components = createComponentRegistry<Component>({
     let binding = context.forms.active.get(key);
     if (binding) binding.controller.sync(node);
     else {
-      const controller = new FormController(node);
+      const controller = new FormController(node, { components: context.definitions });
       const created: FormBinding = { controller, refreshers: [] };
       controller.subscribe(() => created.refreshers.forEach((refresh) => refresh()));
       context.forms.active.set(key, (binding = created));
@@ -403,13 +405,14 @@ export interface SurfaceRenderer {
 export function createSurfaceRenderer(
   extensionId: string,
   handlersFor: (extensionId: string) => RenderHandlers,
+  definitions: ComponentCatalog,
 ): SurfaceRenderer {
   const forms: FormStore = { active: new Map(), seen: new Set(), anonymous: 0 };
   return {
     render(tree) {
       forms.seen = new Set();
       forms.anonymous = 0;
-      const element = renderNode(tree, { ...handlersFor(extensionId), handlersFor, scope: '', forms });
+      const element = renderNode(tree, { ...handlersFor(extensionId), handlersFor, scope: '', forms, definitions });
       for (const key of [...forms.active.keys()]) if (!forms.seen.has(key)) forms.active.delete(key);
       return element;
     },

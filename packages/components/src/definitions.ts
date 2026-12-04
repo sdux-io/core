@@ -1,11 +1,20 @@
-import type { StandardComponents, StandardComponentType } from './components';
-import { defineComponent, type AnyComponentDefinition, type ComponentDefinition } from './definition';
-import type { JsonSchema } from './json-schema';
+import {
+  defineComponent,
+  formDefinition,
+  partialDefinition,
+  type AnyComponentDefinition,
+  type ComponentDefinition,
+  type JsonSchema,
+} from '@sdux/core';
+import type { StandardComponents, StandardComponentType } from './types';
 
 /**
  * The standard vocabulary as definitions: the same contracts as the
  * `StandardComponents` types, in a form the host can check. Pass them to
  * `createHost({ components: [...standardDefinitions, ...yourOwn] })`.
+ *
+ * Everything here is built with `defineComponent`, the same call a portal
+ * uses for components of its own. Nothing in this package is privileged.
  */
 
 const string: JsonSchema = { type: 'string' };
@@ -49,11 +58,8 @@ export const standard = {
   }),
   tab: define('sdux.tab', { description: 'A tab; its children are its content. Needs an id.', props: object({ label: string, disabled: boolean }, ['label']) }),
   card: define('sdux.card', { props: object({ title: string }) }),
-  form: define('sdux.form', {
-    description: 'Groups fields. The portal owns the values while the user edits and checks them against `schema` before submitting.',
-    props: object({ submitLabel: string }),
-    events: { onSubmit: object({ values: { type: 'object' } }, ['values']) },
-  }),
+  // Defined by the core, which runs forms.
+  form: formDefinition,
   textInput: define('sdux.text-input', {
     props: object({ name, label: string, value: string, placeholder: string, kind: { enum: ['text', 'email', 'password', 'multiline'] } }, ['name']),
     events: { onChange: object({ value: string }, ['value']) },
@@ -73,6 +79,8 @@ export const standard = {
     props: object({ name, label: string, checked: boolean }, ['name', 'label']),
     events: { onChange: object({ checked: boolean }, ['checked']) },
     children: 'none',
+    // Its value is the `checked` prop, and an unticked box is `false`, not unset.
+    field: { value: 'checked', default: false },
   }),
   table: define('sdux.table', {
     props: object(
@@ -88,12 +96,12 @@ export const standard = {
     children: 'none',
   }),
   divider: define('sdux.divider', { children: 'none' }),
-  partial: define('sdux.partial', {
-    description: 'A slot filled by another extension. The host fills in the content; the embedder sends only these two props.',
-    props: object({ extension: name, route: name }, ['extension', 'route']),
-    children: 'none',
-  }),
+  // Defined by the core, which fills partials.
+  partial: partialDefinition,
 };
 
-/** Every standard component definition. */
+/** Every standard component definition, the core's two included. */
 export const standardDefinitions: AnyComponentDefinition[] = Object.values(standard);
+
+/** The type names, for code that only needs to list them. */
+export const STANDARD_COMPONENT_TYPES = standardDefinitions.map((definition) => definition.type) as StandardComponentType[];

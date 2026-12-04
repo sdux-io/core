@@ -6,7 +6,17 @@ import {
   type CompiledSchema,
   type JsonSchema,
 } from '../schema/json-schema';
+import type { ComponentCatalog } from '../schema/definition';
 import type { SduxNode } from '../schema/node';
+
+export interface FormOptions extends CompileOptions {
+  /**
+   * The portal's component definitions (`host.components`). A definition can
+   * say which prop holds a field's value; without it every field's value is
+   * its `value` prop.
+   */
+  components?: ComponentCatalog;
+}
 
 interface FieldEntry {
   node: SduxNode;
@@ -23,12 +33,6 @@ function isObject(value: unknown): value is JsonObject {
 
 function isSchema(value: unknown): value is JsonSchema {
   return typeof value === 'boolean' || isObject(value);
-}
-
-function initialValue(node: SduxNode): Json | undefined {
-  if (node.props?.value !== undefined) return node.props.value;
-  if (node.type === 'sdux.checkbox') return node.props?.checked === true;
-  return undefined;
 }
 
 function setPath(target: JsonObject, name: string, value: Json): void {
@@ -74,7 +78,7 @@ export class FormController {
 
   constructor(
     node: SduxNode,
-    private readonly options: CompileOptions = {},
+    private readonly options: FormOptions = {},
   ) {
     this.sync(node);
   }
@@ -109,7 +113,7 @@ export class FormController {
     if (enable) enabled = [...enabled, enable];
     const name = node.props?.name;
     if (typeof name === 'string' && name.length > 0 && !this.fields.has(name)) {
-      this.fields.set(name, { node, initial: initialValue(node), visible, enabled });
+      this.fields.set(name, { node, initial: this.options.components ? this.options.components.initialValue(node) : node.props?.value, visible, enabled });
     }
     for (const child of node.children ?? []) this.collect(child, visible, enabled);
   }

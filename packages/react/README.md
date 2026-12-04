@@ -5,11 +5,11 @@ portal: a page that draws UI described by independently hosted, sandboxed
 extensions.
 
 ```sh
-npm install @sdux/core @sdux/react
+npm install @sdux/core @sdux/components @sdux/react
 ```
 
 ```tsx
-import { standardDefinitions } from '@sdux/core';
+import { standardDefinitions } from '@sdux/components';
 import { createHost } from '@sdux/core/host';
 import { SduxProvider, SduxSurface, useSduxHistory, useSduxRoute } from '@sdux/react';
 

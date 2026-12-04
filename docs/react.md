@@ -6,7 +6,7 @@ host, the protocol and the extensions are unchanged, and an extension cannot
 tell which kind of portal it is running in.
 
 ```sh
-npm install @sdux/core @sdux/react
+npm install @sdux/core @sdux/components @sdux/react
 ```
 
 React 18.2 or later.
@@ -14,7 +14,7 @@ React 18.2 or later.
 ## A minimal portal
 
 ```tsx
-import { standardDefinitions } from '@sdux/core';
+import { standardDefinitions } from '@sdux/components';
 import { createHost } from '@sdux/core/host';
 import { SduxProvider, SduxSurface, useSduxHistory, useSduxRoute } from '@sdux/react';
 

@@ -8,6 +8,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@sdux/components": "workspace:*",
     "@sdux/core": "workspace:*",
     "@sdux/react": "workspace:*",
     "react": "^19.3.1",

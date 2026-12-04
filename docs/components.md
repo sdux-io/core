@@ -45,21 +45,35 @@ export const chart = defineComponent<{ points: number[]; kind?: 'line' | 'bar'; 
 | `props` | JSON Schema for the props, leaving out the actions |
 | `events` | The props that are actions, each with a schema for the payload the portal sends when it fires |
 | `children` | `any` (the default), `none`, or a list of allowed child types |
+| `field` | For a form input: which prop holds its value. See [Form fields](#form-fields) |
 
 The schemas are read by the same interpreter as form schemas: no code is
 generated and nothing is fetched.
 
-The standard vocabulary is nothing special. It is a set of definitions that
-ships in the box, as `standardDefinitions` (or one by one, as
-`standard.button`), and you can read them in
-[`schema/standard.ts`](../packages/core/src/schema/standard.ts).
+## Where the standard vocabulary lives
+
+The standard vocabulary is not part of the core. It is a separate package,
+`@sdux/components`, made with the same `defineComponent` and `builder` a
+portal uses for its own types, and with no access to anything else. If it can
+be written that way, so can yours. Read it in
+[`packages/components/src/definitions.ts`](../packages/components/src/definitions.ts).
+
+It gives you `standardDefinitions` (or one by one, `standard.button`) for a
+portal, and the `ui` builders for extensions.
+
+Two types are defined in `@sdux/core` instead, because the host itself gives
+them meaning: `sdux.form` (the portal owns the values and validates them) and
+`sdux.partial` (the host fills it with another extension's tree).
+`@sdux/components` re-exports both, so one list and one `ui` cover everything.
+A portal that builds its whole vocabulary itself can start from
+`coreDefinitions`.
 
 ## In a portal
 
 Give the host the definitions of everything you can draw:
 
 ```ts
-import { standardDefinitions } from '@sdux/core';
+import { standardDefinitions } from '@sdux/components';
 import { createHost } from '@sdux/core/host';
 import { chart } from '@acme/sdux-components';
 
@@ -108,12 +122,35 @@ if (ext.supports(chart.type)) {
 }
 ```
 
-The standard components already have builders in `ui`. `h(type, props)`
-builds a node of any type without checking.
+The standard components have builders ready-made: `ui` in
+`@sdux/components`. `h(type, props)` builds a node of any type without
+checking.
 
 An extension that may run in more than one portal should ask
 `ext.supports(type)` before using a type outside the standard set, and have
 something else to show when the answer is no.
+
+## Form fields
+
+Inside an `sdux.form`, any node with a `name` prop is a field, whatever its
+type, so an input of your own takes part in forms with no extra work: its
+value is collected, validated against the form's schema and submitted.
+
+By default a field's starting value is its `value` prop, and it is unset when
+there is none. A component that holds its value differently says so:
+
+```ts
+export const toggle = defineComponent<{ name: string; on?: boolean }>({
+  type: 'acme.toggle',
+  props: { type: 'object', required: ['name'], properties: { name: { type: 'string' }, on: { type: 'boolean' } } },
+  field: { value: 'on', default: false }, // read `on`; off is `false`, not unset
+});
+```
+
+The standard checkbox is declared exactly this way. A renderer hands the
+host's definitions to the form controller so it can apply them:
+`new FormController(node, { components: host.components })`. `@sdux/react`
+does this for you.
 
 ## Versions
 
@@ -135,7 +172,8 @@ version of each type that has a definition).
 Because a definition is data with a type attached, the natural home for a
 portal's own components is a small package that the portal and its extension
 authors both depend on. It holds no rendering code and no dependency on any
-UI framework. The examples do this in miniature:
+UI framework. `@sdux/components` is one such package, and the examples have
+another in miniature:
 [`examples/portal-shared/components.ts`](../examples/portal-shared/components.ts)
 defines `acme.badge`, both example portals draw it their own way, and the
 hello extension imports the definition to build it.

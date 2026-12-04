@@ -10,4 +10,4 @@ export * from './schema/validate';
 export * from './schema/json-schema';
 export * from './schema/components';
 export * from './schema/definition';
-export * from './schema/standard';
+export * from './schema/builtin';

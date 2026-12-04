@@ -1,5 +1,5 @@
 import { ErrorCode, RpcError } from '../protocol/errors';
-import type { JsonObject } from '../protocol/jsonrpc';
+import type { Json, JsonObject } from '../protocol/jsonrpc';
 import { compileSchema, findSchemaProblem, type CompiledSchema, type JsonSchema, type SchemaIssue } from './json-schema';
 import { isAction, type SduxNode } from './node';
 
@@ -34,8 +34,22 @@ export interface ComponentDefinition<Props extends object = JsonObject> {
   readonly events?: Readonly<Record<string, JsonSchema>>;
   /** Which children are allowed: `any` (the default), `none`, or a list of component types. */
   readonly children?: 'any' | 'none' | readonly string[];
+  /**
+   * For a component that is a form field (inside an `sdux.form`, any node
+   * with a `name` prop is one). Says which prop holds the value the extension
+   * supplies, and what the value is when that prop is absent. Without this, a
+   * field's value comes from its `value` prop and is unset when there is none.
+   */
+  readonly field?: FieldContract;
   /** Carries the TypeScript type of the props. Never set. */
   readonly __props?: Props;
+}
+
+export interface FieldContract {
+  /** The prop holding the field's value. Default `value`. */
+  readonly value?: string;
+  /** The value when that prop is absent, e.g. `false` for a checkbox. Default: unset. */
+  readonly default?: Json;
 }
 
 /** A definition of any component, for lists that mix them. */
@@ -62,7 +76,7 @@ const TYPE_PATTERN = /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$/;
 export function defineComponent<Props extends object = JsonObject>(
   definition: Omit<ComponentDefinition<Props>, '__props'>,
 ): ComponentDefinition<Props> {
-  const { type, version, props, events, children } = definition;
+  const { type, version, props, events, children, field } = definition;
   const bad = (message: string): never => {
     throw new Error(`Component definition "${String(type)}": ${message}`);
   };
@@ -80,6 +94,9 @@ export function defineComponent<Props extends object = JsonObject>(
     if (!Array.isArray(children) || children.some((child) => typeof child !== 'string' || !TYPE_PATTERN.test(child))) {
       bad('children must be "any", "none" or a list of component types');
     }
+  }
+  if (field !== undefined && (typeof field !== 'object' || field === null || (field.value !== undefined && (typeof field.value !== 'string' || field.value.length === 0)))) {
+    bad('field must be an object, and field.value the name of a prop');
   }
   return definition as ComponentDefinition<Props>;
 }
@@ -137,6 +154,12 @@ export class ComponentCatalog {
 
   definition(type: string): ComponentDefinition<object> | undefined {
     return this.compiled.get(type)?.definition;
+  }
+
+  /** The value a form field starts with: what the extension supplied, read as the node's definition says. */
+  initialValue(node: SduxNode): Json | undefined {
+    const field = this.compiled.get(node.type)?.definition.field;
+    return node.props?.[field?.value ?? 'value'] ?? field?.default;
   }
 
   /**

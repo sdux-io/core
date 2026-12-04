@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { connect, ui, type SduxExtension } from '@sdux/core/extension';
+import { standardDefinitions, ui } from '@sdux/components';
+import { connect, type SduxExtension } from '@sdux/core/extension';
 import { createHost, type ExtensionManifest, type SduxHost } from '@sdux/core/host';
 import { createMemoryConnector } from '@sdux/core/testing';
 import { act, type ReactNode } from 'react';
@@ -36,12 +37,12 @@ afterEach(() => {
   host.destroy();
 });
 
-async function start(boots: Record<string, Boot>, manifests: Record<string, Partial<ExtensionManifest>> = {}, components: string[] = Object.keys(standardComponents)) {
+async function start(boots: Record<string, Boot>, manifests: Record<string, Partial<ExtensionManifest>> = {}, extra: string[] = []) {
   for (const id of Object.keys(extensions)) delete extensions[id];
   host = createHost({
     surfaces: ['main'],
     heartbeat: false,
-    components,
+    components: [...standardDefinitions, ...extra],
     overlays: { dialog: true },
     connector: createMemoryConnector(async (transport, manifest) => {
       const ext = await connect({ transport });
@@ -196,7 +197,7 @@ describe('a React portal', () => {
           ),
       },
       {},
-      [...Object.keys(standardComponents), 'acme.chart', 'acme.broken'],
+      ['acme.chart', 'acme.broken'],
     );
     const Fancy: SduxComponent = ({ node, root }) => (
       <button className="fancy" {...root}>

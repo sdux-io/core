@@ -7,3 +7,5 @@ export * from './grants';
 export * from './tokens';
 export * from './history';
 export * from '../forms/controller';
+export { ComponentCatalog } from '../schema/definition';
+export type { AnyComponentDefinition, ComponentDefinition } from '../schema/definition';
