@@ -114,12 +114,16 @@ async function main() {
       const aside = page.locator('aside.overlay');
       await aside.getByText('Contact: li@contoso.example').waitFor();
       assert.equal(await aside.locator('.overlay-from').textContent(), 'from Customers');
-      // Its button goes to the customers extension and updates only the aside.
+      // Its button goes to the customers extension. The card is a live view, so the copy in the
+      // page behind follows the one in the aside.
+      const slot = main.locator('[data-sdux-id="customer"]');
       await aside.getByRole('button', { name: 'Add note' }).click();
       await aside.getByText('Notes: 3').waitFor();
-      // The page behind is still live.
-      await main.locator('[data-sdux-id="customer"]').getByRole('button', { name: 'Add note' }).click();
-      await main.locator('[data-sdux-id="customer"]').getByText('Notes: 4').waitFor();
+      await slot.getByText('Notes: 3').waitFor();
+      // The page behind is still usable, and the aside follows it in turn.
+      await slot.getByRole('button', { name: 'Add note' }).click();
+      await slot.getByText('Notes: 4').waitFor();
+      await aside.getByText('Notes: 4').waitFor();
       await shot('aside');
       // Only one aside at a time in this portal.
       await main.getByRole('button', { name: 'Customer details' }).click();

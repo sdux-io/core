@@ -7,28 +7,30 @@ const customers: Record<string, { name: string; contact: string; since: string }
 };
 
 async function main(ext: SduxExtension) {
-  const notes = new Map<string, number>();
+  // State: changing it redraws every view that reads it, wherever that view is on screen.
+  const notes = ext.state<Record<string, number>>({});
 
-  // One handler for every card. Which customer and which slot come from the card's own context.
-  const addNote = async (_event: null, _params: null, context: { customer: string; surface: string }) => {
-    const count = (notes.get(context.customer) ?? 0) + 1;
-    notes.set(context.customer, count);
-    await ext.update(context.surface, 'notes', { text: `Notes: ${count}` });
-  };
+  // One handler for every card. Which customer comes from the card's own context; where the card is
+  // shown does not matter.
+  const addNote = (_event: null, _params: null, context: { customer: string }) =>
+    notes.update((all) => ({ ...all, [context.customer]: (all[context.customer] ?? 0) + 1 }));
 
   // A partial: other extensions can place this card in their own pages, if the portal lets them.
-  ext.partial('/customers/:key/card', ({ params, surface, embedder }) => {
+  ext.partial('/customers/:key/card', ({ params, embedder }) => {
     const customer = customers[params.key];
     if (!customer) return { notFound: true };
-    return ui.card({ title: customer.name, context: { customer: params.key, surface } }, [
-      ui.text({ text: `Contact: ${customer.contact}` }),
-      ui.text({ variant: 'muted', text: `Customer since ${customer.since}. Shown inside “${embedder}”.` }),
-      ui.text({ id: 'notes', text: `Notes: ${notes.get(params.key) ?? 0}` }),
-      ui.stack({ direction: 'horizontal', gap: 'sm' }, [
-        ui.button({ id: 'add-note', label: 'Add note', onClick: ext.action(addNote) }),
-        ui.link({ id: 'open-customer', text: 'Open customer', href: `customers/${params.key}` }),
-      ]),
-    ]);
+    // Returning a function makes this a live view. The same card can be in a page and in an aside at
+    // once; both are redrawn when the notes change.
+    return () =>
+      ui.card({ title: customer.name, context: { customer: params.key } }, [
+        ui.text({ text: `Contact: ${customer.contact}` }),
+        ui.text({ variant: 'muted', text: `Customer since ${customer.since}. Shown inside “${embedder}”.` }),
+        ui.text({ id: 'notes', text: `Notes: ${notes.get()[params.key] ?? 0}` }),
+        ui.stack({ direction: 'horizontal', gap: 'sm' }, [
+          ui.button({ id: 'add-note', label: 'Add note', onClick: ext.action(addNote) }),
+          ui.link({ id: 'open-customer', text: 'Open customer', href: `customers/${params.key}` }),
+        ]),
+      ]);
   });
 
   // Its own pages are ordinary routes; they are not embeddable.

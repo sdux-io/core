@@ -23,6 +23,7 @@ import type { SduxAction, SduxNode } from '../schema/node';
 import { messagePortTransport } from '../transport/message-port';
 import type { Transport } from '../transport/types';
 import { acquirePort, type BootstrapOptions } from './bootstrap';
+import { LiveViews, type LiveView, type State } from './live';
 import { PatternTable, Router, type RouteHandler, type RouteParams } from './router';
 
 export interface ConnectOptions extends BootstrapOptions {
@@ -75,10 +76,15 @@ export interface OpenedOverlay<T = Json> extends Promise<OverlayResult<T>> {
   close(): Promise<void>;
 }
 
-/** Return the partial's tree, `{ notFound: true }`, or nothing after rendering to `surface` yourself. */
+/**
+ * Return the partial's tree, a function that builds it (a live view: it is
+ * rendered again whenever state it reads changes), `{ notFound: true }`, or
+ * nothing after rendering to `surface` yourself.
+ */
 export type PartialHandler<Params = Record<string, string>> = (
   partial: PartialContext<Params>,
-) => SduxNode | { notFound: true } | void | Promise<SduxNode | { notFound: true } | void>;
+) => PartialContent | Promise<PartialContent>;
+export type PartialContent = SduxNode | (() => SduxNode) | { notFound: true } | void;
 
 export interface GetTokenOptions {
   scopes?: string[];
@@ -112,6 +118,25 @@ export interface SduxExtension {
   setContext(surface: string, id: string, context: JsonObject): Promise<void>;
   /** Clear a surface. */
   dispose(surface: string): Promise<void>;
+  /**
+   * Hold a value whose changes redraw whatever shows it. Read it with `get()`
+   * inside a view function; every view that did is rendered again after `set`
+   * or `update`, wherever it is on screen.
+   *
+   *     const notes = ext.state<Record<string, number>>({});
+   */
+  state<T>(initial: T): State<T>;
+  /**
+   * Keep a surface showing `build()`: it runs now and again whenever state it
+   * read changes. Resolves once the first render is accepted. Rendering or
+   * disposing the surface any other way ends the view. For a partial or
+   * overlay, return the function from the handler instead.
+   *
+   *     await ext.view('main', () => page(notes.get()));
+   */
+  view(surface: string, build: () => SduxNode): Promise<LiveView>;
+  /** Render pending live-view changes now; resolves when the portal has them. Rarely needed outside tests. */
+  flush(): Promise<void>;
   /**
    * Ask the portal to go to a URL: relative to this extension's mount
    * (`invoices/7`), an absolute portal path, or an external URL. The portal
@@ -256,8 +281,11 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
             await peer.request(HostMethod.Close, { overlay: surface, ...(value === undefined ? {} : { value }) });
           },
         } as never);
-        if (result && 'notFound' in result) return { notFound: true };
-        if (result) await peer.request(HostMethod.Render, { surface, tree: result });
+        if (typeof result === 'function') {
+          disposers.push(() => live.drop(surface));
+          await live.view(surface, result);
+        } else if (result && 'notFound' in result) return { notFound: true };
+        else if (result) await peer.request(HostMethod.Render, { surface, tree: result });
         return {};
       }
       if (method === ExtensionMethod.PartialDisposed) {
@@ -299,6 +327,11 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
   const send = async (method: string, params: Json): Promise<void> => {
     await peer.request(method, params);
   };
+
+  const live = new LiveViews({
+    render: (target, tree) => send(HostMethod.Render, { surface: target, tree }),
+    onError: (error) => console.error('[sdux] live view', error),
+  });
 
   const open = <T extends Json>(options: OpenOptions): OpenedOverlay<T> => {
     let route: string;
@@ -392,10 +425,19 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
     host,
     supports: (type) => host.components.length === 0 || host.components.includes(type),
 
-    render: (surface, tree) => send(HostMethod.Render, { surface, tree }),
+    render(surface, tree) {
+      live.drop(surface);
+      return send(HostMethod.Render, { surface, tree });
+    },
+    state: (initial) => live.state(initial),
+    view: (surface, build) => live.view(surface, build),
+    flush: () => live.flush(),
     update: (surface, nodeId, props) => send(HostMethod.Update, { surface, id: nodeId, props }),
     setContext: (surface, nodeId, context) => send(HostMethod.Update, { surface, id: nodeId, context }),
-    dispose: (surface) => send(HostMethod.Dispose, { surface }),
+    dispose(surface) {
+      live.drop(surface);
+      return send(HostMethod.Dispose, { surface });
+    },
     navigate: (to, extra = {}) => send(HostMethod.Navigate, { to, ...extra }),
     route: (pattern, handler) => router.add(pattern, handler as RouteHandler<never>),
     onRoute: (handler) => router.setFallback(handler),
