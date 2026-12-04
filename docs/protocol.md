@@ -36,7 +36,7 @@ The first request must be `sdux.handshake`; everything else is refused until it 
 
 | Method | Params | Result |
 | --- | --- | --- |
-| `sdux.handshake` | `{ protocolVersion, sdk? }` | `{ protocolVersion, extensionId, components, formats, surfaces, metadata, overlays, tokens }` |
+| `sdux.handshake` | `{ protocolVersion, sdk? }` | `{ protocolVersion, extensionId, components, componentVersions, formats, surfaces, metadata, overlays, tokens }` |
 | `sdux.render` | `{ surface, tree }` | `null` |
 | `sdux.update` | `{ surface, id, props?, context? }` | `null` |
 | `sdux.dispose` | `{ surface }` | `null` |
@@ -108,9 +108,12 @@ descriptor already carries its resolved `context`, so portal components pass
 descriptors to `host.invoke` unchanged. An extension cannot put `context` on
 a descriptor itself; the tree is rejected.
 
-The standard vocabulary and its event payloads are defined in
-[`schema/components.ts`](../packages/core/src/schema/components.ts). Portals
-may add types under their own namespace and should render unknown types as a placeholder.
+Each component type has a contract: its props, its events and their
+payloads, and the children it allows. The standard vocabulary is defined in
+[`schema/standard.ts`](../packages/core/src/schema/standard.ts). Portals may
+define types under their own namespace, and the host checks nodes against the
+definitions it was given; see [components.md](components.md). Portals should
+render unknown types as a placeholder.
 
 ### Limits (defaults, configurable per host)
 

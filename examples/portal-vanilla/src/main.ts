@@ -1,6 +1,6 @@
 import { bindHistory, type OverlayState } from '@sdux/core/host';
 import { createExampleHost } from '../../portal-shared/host';
-import { components, createSurfaceRenderer, type RenderHandlers, type SurfaceRenderer } from './renderer';
+import { createSurfaceRenderer, type RenderHandlers, type SurfaceRenderer } from './renderer';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const main = $('main');
@@ -10,7 +10,7 @@ const toasts = $('toasts');
 const overlayRoot = $('overlays');
 const locationLabel = $('location');
 
-const host = createExampleHost(components.types());
+const host = createExampleHost();
 
 // ---- one extension is shown at a time ------------------------------------
 

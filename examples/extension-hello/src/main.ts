@@ -1,6 +1,10 @@
 import { asJsonSchema, issuesToFieldErrors, type FormSubmitResult, type JsonSchema } from '@sdux/core';
-import { connect, ui, type SduxExtension } from '@sdux/core/extension';
+import { builder, connect, ui, type SduxExtension } from '@sdux/core/extension';
 import { z } from 'zod';
+// The portal's published contract for its own component; `builder` turns it into a typed helper.
+import { badge } from '../../portal-shared/components';
+
+const statusBadge = builder(badge);
 
 const SURFACE = 'main';
 
@@ -182,6 +186,7 @@ async function main(ext: SduxExtension) {
     if (dismissed || !value?.confirmed) return;
     voided.add(context.invoiceId);
     await ext.update(SURFACE, 'invoice-status', { text: 'This invoice is void.' });
+    if (ext.supports(badge.type)) await ext.update(SURFACE, 'invoice-badge', { text: 'Void', tone: 'bad' });
   };
 
   // An aside sits beside the page, which stays usable. This one shows a partial that belongs to
@@ -215,6 +220,10 @@ async function main(ext: SduxExtension) {
       ui.stack({ gap: 'md' }, [
         ui.link({ id: 'back', text: '← All invoices', href: 'invoices' }),
         ui.heading({ text: `Invoice ${invoice.id}`, level: 1 }),
+        // A component this portal defines beyond the standard set. Another portal may not have it.
+        ...(ext.supports(badge.type)
+          ? [statusBadge({ id: 'invoice-badge', text: voided.has(invoice.id) ? 'Void' : 'Open', tone: voided.has(invoice.id) ? 'bad' : 'good' })]
+          : []),
         ui.card({ title: 'Amount due' }, [ui.text({ text: invoice.amount })]),
         ui.stack({ direction: 'horizontal', gap: 'sm', context: { invoiceId: invoice.id, customer: invoice.customer } }, [
           ui.button({ id: 'void', label: 'Void invoice', variant: 'danger', onClick: ext.action(voidInvoice) }),

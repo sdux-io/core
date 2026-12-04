@@ -40,6 +40,9 @@ touch the portal's DOM, styles, cookies or other extensions.
 - **Framework-agnostic rendering.** Extensions describe UI with a standard
   component vocabulary; the portal maps each node type to a component in
   React, Vue, plain DOM or anything else.
+- **Component contracts.** Each type's props, events and children are
+  declared as data and checked by the host. Portals add their own types the
+  same way.
 - **Validated input.** The host checks every tree, action and call an
   extension sends (size limits, unsafe URLs, namespace ownership, rate limits,
   timeouts) before the portal sees it.
@@ -134,11 +137,11 @@ in both places.
 ### Write a portal
 
 ```ts
-import { bindHistory, createHost, createComponentRegistry } from '@sdux/core/host';
+import { standardDefinitions } from '@sdux/core';
+import { bindHistory, createHost } from '@sdux/core/host';
 
-const components = createComponentRegistry<MyComponent>({ 'sdux.tabs': Tabs, 'sdux.button': Button /* … */ });
-
-const host = createHost({ surfaces: ['main'], components: components.types() });
+// The component contracts this portal can draw. The host checks every node against them.
+const host = createHost({ surfaces: ['main'], components: standardDefinitions });
 host.register({ id: 'billing', entry: 'https://billing.example.com/extension/' });
 host.expose('portal.getUser', (_params, { extensionId }) => currentUserFor(extensionId));
 
@@ -160,9 +163,9 @@ The host validates everything an extension sends before you see it.
 In React, `@sdux/react` does the drawing:
 
 ```tsx
-import { SduxProvider, SduxSurface, standardComponents, useSduxHistory, useSduxRoute } from '@sdux/react';
+import { SduxProvider, SduxSurface, useSduxHistory, useSduxRoute } from '@sdux/react';
 
-const host = createHost({ surfaces: ['main'], components: Object.keys(standardComponents) });
+const host = createHost({ surfaces: ['main'], components: standardDefinitions });
 
 function Portal() {
   const router = useSduxHistory(host);
@@ -181,6 +184,27 @@ function Page() {
 
 Replace entries of `standardComponents` with your own design system. More in
 [docs/react.md](docs/react.md).
+
+### Components of your own
+
+A component type is a contract: props, events and allowed children, declared
+as data. The standard set ships as `standardDefinitions`; a portal adds its
+own with `defineComponent` and extensions get typed builders from the same
+definition:
+
+```ts
+export const badge = defineComponent<{ text: string; tone?: 'good' | 'bad' }>({
+  type: 'acme.badge',
+  props: { type: 'object', required: ['text'], properties: { text: { type: 'string' }, tone: { enum: ['good', 'bad'] } } },
+  children: 'none',
+});
+
+createHost({ surfaces: ['main'], components: [...standardDefinitions, badge] }); // portal
+if (ext.supports(badge.type)) builder(badge)({ text: 'Paid', tone: 'good' });    // extension
+```
+
+How each type is drawn stays the portal's business. More in
+[docs/components.md](docs/components.md).
 
 ## Core concepts
 
@@ -314,9 +338,9 @@ More in [docs/tokens.md](docs/tokens.md).
 
 | Import | Contents |
 | --- | --- |
-| `@sdux/core` | Protocol types, `RpcPeer`, transports, tree schema and validation, component contracts, JSON Schema interpreter |
+| `@sdux/core` | Protocol types, `RpcPeer`, transports, tree schema and validation, `defineComponent` and `standardDefinitions`, JSON Schema interpreter |
 | `@sdux/core/host` | `createHost`, manifests, iframe connector, component registry, `FormController`, `bindHistory` |
-| `@sdux/core/extension` | `connect`, `startWorker`, `h` / `ui` builders, route patterns |
+| `@sdux/core/extension` | `connect`, `startWorker`, `h` / `ui` / `builder`, route patterns |
 | `@sdux/core/testing` | In-process connector for unit tests |
 | `@sdux/react` | `SduxProvider`, `SduxSurface`, `standardComponents`, hooks for components and for the portal's own UI |
 
@@ -349,6 +373,7 @@ portal. The extensions are served from a different origin
 | --- | --- |
 | [docs/protocol.md](docs/protocol.md) | Wire protocol reference |
 | [docs/security.md](docs/security.md) | Isolation model and what a portal must do |
+| [docs/components.md](docs/components.md) | Component contracts: defining, checking, versioning and sharing them |
 | [docs/forms.md](docs/forms.md) | Schemas across the boundary, validation tiers, conditional elements |
 | [docs/routing.md](docs/routing.md) | Mounts, route patterns, navigation |
 | [docs/partials.md](docs/partials.md) | Embedding one extension's UI in another's page, and grants |
