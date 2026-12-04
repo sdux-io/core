@@ -89,7 +89,7 @@ touch the portal's DOM, styles, cookies or other extensions.
 ## Installation
 
 ```sh
-npm install @sdux/core
+npm install @sdux/core @sdux/components
 npm install @sdux/react   # optional: for a portal written in React
 ```
 
@@ -102,7 +102,8 @@ later for tooling. Until the first npm release, build it from this repository
 ### Write an extension
 
 ```ts
-import { connect, ui } from '@sdux/core/extension';
+import { ui } from '@sdux/components';
+import { connect } from '@sdux/core/extension';
 
 const ext = await connect();
 
@@ -137,7 +138,7 @@ in both places.
 ### Write a portal
 
 ```ts
-import { standardDefinitions } from '@sdux/core';
+import { standardDefinitions } from '@sdux/components';
 import { bindHistory, createHost } from '@sdux/core/host';
 
 // The component contracts this portal can draw. The host checks every node against them.
@@ -188,7 +189,8 @@ Replace entries of `standardComponents` with your own design system. More in
 ### Components of your own
 
 A component type is a contract: props, events and allowed children, declared
-as data. The standard set ships as `standardDefinitions`; a portal adds its
+as data. The standard set is `standardDefinitions` in `@sdux/components`,
+itself built only on the core's public API; a portal adds its
 own with `defineComponent` and extensions get typed builders from the same
 definition:
 
@@ -338,10 +340,11 @@ More in [docs/tokens.md](docs/tokens.md).
 
 | Import | Contents |
 | --- | --- |
-| `@sdux/core` | Protocol types, `RpcPeer`, transports, tree schema and validation, `defineComponent` and `standardDefinitions`, JSON Schema interpreter |
+| `@sdux/core` | Protocol types, `RpcPeer`, transports, tree schema and validation, `defineComponent`, JSON Schema interpreter |
 | `@sdux/core/host` | `createHost`, manifests, iframe connector, component registry, `FormController`, `bindHistory` |
-| `@sdux/core/extension` | `connect`, `startWorker`, `h` / `ui` / `builder`, route patterns |
+| `@sdux/core/extension` | `connect`, `startWorker`, `h` / `builder`, route patterns |
 | `@sdux/core/testing` | In-process connector for unit tests |
+| `@sdux/components` | The standard vocabulary: `standardDefinitions`, `ui` builders, prop types |
 | `@sdux/react` | `SduxProvider`, `SduxSurface`, `standardComponents`, hooks for components and for the portal's own UI |
 
 ## Examples
@@ -395,7 +398,8 @@ pnpm examples      # portals on http://localhost:5173 (DOM) and :5175 (React), e
 pnpm e2e           # browser smoke test of both portals; first run: pnpm --filter sdux-examples exec playwright install chromium
 ```
 
-The libraries live in [`packages/core`](packages/core) and
+The libraries live in [`packages/core`](packages/core),
+[`packages/components`](packages/components) and
 [`packages/react`](packages/react); everything under
 [`examples`](examples) is for development and demonstration only and is not
 published.

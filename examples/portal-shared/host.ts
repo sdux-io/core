@@ -1,4 +1,4 @@
-import { standardDefinitions } from '@sdux/core';
+import { standardDefinitions } from '@sdux/components';
 import { createHost, type ExtensionManifest, type SduxHost, type TokenGrant, type TokenRequest } from '@sdux/core/host';
 import { badge } from './components';
 

@@ -30,6 +30,7 @@ const options = {
     '@sdux/core/extension': join(coreSrc, 'extension/index.ts'),
     '@sdux/core': join(coreSrc, 'index.ts'),
     '@sdux/react': join(reactSrc, 'index.ts'),
+    '@sdux/components': resolve(root, '../packages/components/src/index.ts'),
   },
   define: {
     __EXTENSION_ORIGIN__: JSON.stringify(`http://127.0.0.1:${EXTENSION_PORT}`),

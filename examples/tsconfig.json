@@ -5,6 +5,7 @@
     "paths": {
       "@sdux/core": ["../packages/core/src/index.ts"],
       "@sdux/core/*": ["../packages/core/src/*/index.ts"],
+      "@sdux/components": ["../packages/components/src/index.ts"],
       "@sdux/react": ["../packages/react/src/index.ts"]
     }
   },

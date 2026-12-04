@@ -146,7 +146,10 @@ ui.card({ title: 'Team options', visibleWhen: isTeam }, [
 `FormController` (from `@sdux/core/host`) implements all of the rules above
 without any UI. A form component needs to:
 
-1. Keep one controller per form id; call `sync(node)` on every re-render.
+1. Keep one controller per form id, made with
+   `new FormController(node, { components: host.components })` so each kind
+   of field's value is read as its definition says; call `sync(node)` on
+   every re-render.
 2. Bind inputs with `getValue` / `setValue` / `touch`.
 3. On each change (`subscribe`), apply `isVisible(node)`, `isEnabled(node)`,
    `errorFor(name)`, `isRequired(name)`, `formError` and `pending`.

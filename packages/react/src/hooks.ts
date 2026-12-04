@@ -125,9 +125,11 @@ export function useSduxForm(): FormController | undefined {
 
 /** Create the state for an `sdux.form` node and keep it across re-renders of the tree. */
 export function useSduxFormBinding(node: SduxNode): FormBinding {
+  const { host } = useRuntime();
   const ref = useRef<FormBinding | undefined>(undefined);
   if (!ref.current) {
-    const controller = new FormController(node);
+    // The host's definitions say where each kind of field keeps its value.
+    const controller = new FormController(node, { components: host.components });
     const listeners = new Set<() => void>();
     let version = 0;
     let quiet = false;

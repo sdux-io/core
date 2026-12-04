@@ -38,7 +38,7 @@ function handlersFor(extensionId: string): RenderHandlers {
 
 function rendererFor(extensionId: string): SurfaceRenderer {
   let renderer = renderers.get(extensionId);
-  if (!renderer) renderers.set(extensionId, (renderer = createSurfaceRenderer(extensionId, handlersFor)));
+  if (!renderer) renderers.set(extensionId, (renderer = createSurfaceRenderer(extensionId, handlersFor, host.components)));
   return renderer;
 }
 
@@ -149,7 +149,7 @@ function showOverlay(state: OverlayState): void {
       });
       frame.showModal();
     }
-    view = { frame, body, renderer: createSurfaceRenderer(state.extensionId, handlersFor) };
+    view = { frame, body, renderer: createSurfaceRenderer(state.extensionId, handlersFor, host.components) };
     overlayViews.set(state.id, view);
   }
   const placeholder =

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { JsonSchema } from '../src';
-import { ui } from '../src/extension';
+import { ui } from './ui';
 import { FormController } from '../src/host';
 
 const isTeam: JsonSchema = { properties: { plan: { const: 'team' } }, required: ['plan'] };

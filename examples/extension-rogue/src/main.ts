@@ -1,4 +1,5 @@
-import { connect, ui, type SduxExtension } from '@sdux/core/extension';
+import { ui } from '@sdux/components';
+import { connect, type SduxExtension } from '@sdux/core/extension';
 
 /**
  * A deliberately badly behaved extension. It runs in a worker (see boot.ts),

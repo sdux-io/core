@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ErrorCode, findNode } from '../src';
-import { connect, ui, type SduxExtension } from '../src/extension';
+import { connect, type SduxExtension } from '../src/extension';
+import { ui } from './ui';
 import { createHost, type ExtensionManifest, type HostOptions, type OverlayState, type SduxHost } from '../src/host';
 import { createMemoryConnector } from '../src/testing';
 

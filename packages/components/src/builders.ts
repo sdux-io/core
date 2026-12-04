@@ -1,0 +1,34 @@
+import type { SduxNode } from '@sdux/core';
+import { builder, type BuilderProps, type Children } from '@sdux/core/extension';
+import { standard } from './definitions';
+import type { StandardComponents } from './types';
+
+const tab = builder(standard.tab);
+
+/**
+ * Typed builders for the standard components, each made from its definition
+ * with the core's `builder`:
+ *
+ *     ui.stack({ gap: 'md' }, [ui.heading({ text: 'Invoices' }), ui.button({ label: 'New', onClick })]);
+ */
+export const ui = {
+  stack: builder(standard.stack),
+  card: builder(standard.card),
+  tabs: builder(standard.tabs),
+  /** A tab needs an `id`: it is what `sdux.tabs` reports and what `active` refers to. */
+  tab: (props: BuilderProps<StandardComponents['sdux.tab']> & { id: string }, children?: Children): SduxNode => tab(props, children),
+  form: builder(standard.form),
+  heading: builder(standard.heading),
+  text: builder(standard.text),
+  button: builder(standard.button),
+  textInput: builder(standard.textInput),
+  numberInput: builder(standard.numberInput),
+  select: builder(standard.select),
+  checkbox: builder(standard.checkbox),
+  table: builder(standard.table),
+  link: builder(standard.link),
+  alert: builder(standard.alert),
+  /** Embed another extension's partial. Give it an `id` so it survives re-renders. */
+  partial: builder(standard.partial),
+  divider: (): SduxNode => ({ type: standard.divider.type }),
+};
