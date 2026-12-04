@@ -51,6 +51,8 @@ touch the portal's DOM, styles, cookies or other extensions.
   own page.
 - **Explicit grants.** Embedding and cross-extension calls work only when the
   consumer `requires` them and the provider `permits` them.
+- **Live views.** A tree declared as a function of the extension's state is
+  redrawn wherever it is shown when that state changes.
 - **Dialogs and asides.** An extension can ask for an overlay; the portal
   draws the frame and can always close it.
 - **Token brokering.** Extensions get access tokens only from the portal,
@@ -220,6 +222,22 @@ host.register({ id: 'customers', entry: '…', permits: { embed: { '/customers/:
 
 More in [docs/partials.md](docs/partials.md).
 
+### State and live views
+
+When the same data is shown in several places, declare the tree as a function
+of state and the SDK keeps every copy up to date:
+
+```ts
+const notes = ext.state<Record<string, number>>({});
+
+ext.partial('/customers/:key/card', ({ params }) => () =>
+  ui.text({ text: `Notes: ${notes.get()[params.key] ?? 0}` }));
+
+notes.update((all) => ({ ...all, contoso: 3 })); // every card for contoso on screen is redrawn
+```
+
+More in [docs/state.md](docs/state.md).
+
 ### Dialogs and asides
 
 An extension can open a modal dialog or a side panel. The content is a
@@ -278,7 +296,7 @@ The repository includes a reference portal and three extensions:
 | --- | --- |
 | [`examples/portal-vanilla`](examples/portal-vanilla) | Reference portal: a plain-DOM implementation of the standard components |
 | [`examples/extension-hello`](examples/extension-hello) | A well-behaved extension: tabs, buttons, table, routes and a Zod-backed form |
-| [`examples/extension-customers`](examples/extension-customers) | Offers a partial that `hello` embeds in its invoice page |
+| [`examples/extension-customers`](examples/extension-customers) | Offers a live partial that `hello` embeds in its invoice page and opens in an aside |
 | [`examples/extension-rogue`](examples/extension-rogue) | A hostile extension that tries to break out, run in a worker |
 
 Run them with:
@@ -300,6 +318,7 @@ origin (`http://127.0.0.1:5174`), as they would be in production.
 | [docs/forms.md](docs/forms.md) | Schemas across the boundary, validation tiers, conditional elements |
 | [docs/routing.md](docs/routing.md) | Mounts, route patterns, navigation |
 | [docs/partials.md](docs/partials.md) | Embedding one extension's UI in another's page, and grants |
+| [docs/state.md](docs/state.md) | State and live views: keeping several surfaces in step |
 | [docs/overlays.md](docs/overlays.md) | Dialogs and asides opened by extensions |
 | [docs/tokens.md](docs/tokens.md) | Access tokens issued by the portal for extensions |
 

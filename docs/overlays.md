@@ -63,6 +63,9 @@ any partial receives, it gets:
   while it is open;
 - `onDispose(fn)`: runs however the overlay ends.
 
+Return a function instead of a tree to make the content a
+[live view](state.md) that follows the extension's state.
+
 Everything that holds for partials holds here: the content is an ordinary
 tree, forms work, context does not cross between opener and content, and
 further partials can be embedded inside it.

@@ -100,7 +100,9 @@ focus) by the partial it sits in. The reference renderer shows all of this,
 and draws a visible edge around the slot.
 
 A partial can also be shown in a dialog or an aside instead of a page slot;
-see [overlays.md](overlays.md).
+see [overlays.md](overlays.md). When the same partial may be on screen in
+several places at once, return a function from the handler to make it a live
+view, so every copy follows the data; see [state.md](state.md).
 
 ## Failure and limits
 
