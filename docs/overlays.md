@@ -18,11 +18,11 @@ const { dismissed, value } = await ext.open<{ confirmed: boolean }>({
   kind: 'dialog',
   title: 'Delete invoice',
   size: 'sm',
-  content: ({ close }) =>
+  content: ({ close, action }) =>
     ui.stack({ gap: 'md' }, [
       ui.text({ text: 'Delete invoice 7?' }),
-      ui.button({ label: 'Delete', variant: 'danger', onClick: ext.action(() => close({ confirmed: true })) }),
-      ui.button({ label: 'Cancel', onClick: ext.action(() => close({ confirmed: false })) }),
+      ui.button({ label: 'Delete', variant: 'danger', onClick: action(() => close({ confirmed: true })) }),
+      ui.button({ label: 'Cancel', onClick: action(() => close({ confirmed: false })) }),
     ]),
 });
 if (dismissed || !value?.confirmed) return;

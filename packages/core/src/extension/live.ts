@@ -16,6 +16,41 @@ export interface State<T> {
   update(change: (current: T) => T): void;
 }
 
+/**
+ * State kept per key, such as one value per customer. A view is tied only to
+ * the keys it reads, and a key that no view reads is forgotten after a while,
+ * so the map holds what is on screen rather than everything ever shown.
+ */
+export interface StateMap<K, V> {
+  /**
+   * The value for `key`, made with the `initial` function the first time (or
+   * the first time since it was forgotten). Reading it inside a view function
+   * ties that view to this key.
+   */
+  get(key: K): V;
+  /** Replace the value for `key`. Views that read that key are rendered again. */
+  set(key: K, value: V): void;
+  /** Replace the value for `key` with one computed from the current one. */
+  update(key: K, change: (current: V) => V): void;
+  /** Whether a value is being kept for `key`. Does not tie a view to it. */
+  has(key: K): boolean;
+  /** Forget `key` now. Views that read it are rendered again and get a fresh `initial` value. */
+  delete(key: K): void;
+  /** Forget every key. */
+  clear(): void;
+  /** How many keys are being kept. */
+  readonly size: number;
+}
+
+export interface StateMapOptions {
+  /**
+   * How long a key is kept after the last view reading it has gone, in
+   * milliseconds. Long enough to survive navigating away and back; the
+   * default is 30 000. `Infinity` keeps keys until `delete`.
+   */
+  keepMs?: number;
+}
+
 /** A tree kept up to date on one surface. */
 export interface LiveView {
   readonly surface: string;
@@ -35,6 +70,8 @@ interface View extends LiveView {
 
 interface Source {
   readers: Set<View>;
+  /** Called when a view starts or stops reading this source. */
+  changed?(): void;
 }
 
 export interface LiveOptions {
@@ -63,15 +100,88 @@ export class LiveViews {
     };
     return {
       get: () => {
-        if (this.running) {
-          source.readers.add(this.running);
-          this.running.reads.add(source);
-        }
+        this.read(source);
         return value;
       },
       set,
       update: (change) => set(change(value)),
     };
+  }
+
+  stateMap<K, V>(initial: (key: K) => V, options: StateMapOptions = {}): StateMap<K, V> {
+    const keepMs = options.keepMs ?? 30_000;
+    if (!(keepMs >= 0)) throw new Error('keepMs must be zero or more');
+    interface Entry {
+      value: V;
+      source: Source;
+      timer?: ReturnType<typeof setTimeout>;
+    }
+    const entries = new Map<K, Entry>();
+    /** Start, restart or cancel the countdown to forgetting `key`, by whether a view reads it. */
+    const settle = (key: K, entry: Entry) => {
+      if (entry.timer !== undefined) clearTimeout(entry.timer);
+      entry.timer = undefined;
+      if (entry.source.readers.size > 0 || keepMs === Infinity || entries.get(key) !== entry) return;
+      entry.timer = setTimeout(() => {
+        if (entries.get(key) === entry && entry.source.readers.size === 0) entries.delete(key);
+      }, keepMs);
+      // Under Node (tests, server-side tools) a pending countdown should not keep the process alive.
+      (entry.timer as { unref?: () => void }).unref?.();
+    };
+    const entryFor = (key: K): Entry => {
+      let entry = entries.get(key);
+      if (!entry) {
+        const created: Entry = { value: initial(key), source: { readers: new Set(), changed: () => settle(key, created) } };
+        entries.set(key, (entry = created));
+        settle(key, created);
+      }
+      return entry;
+    };
+    const set = (key: K, next: V) => {
+      const entry = entryFor(key);
+      // Writing counts as use: a key nobody shows is kept for `keepMs` from its last write.
+      settle(key, entry);
+      if (Object.is(next, entry.value)) return;
+      entry.value = next;
+      for (const view of entry.source.readers) this.invalidate(view);
+    };
+    const remove = (key: K, entry: Entry) => {
+      entries.delete(key);
+      if (entry.timer !== undefined) clearTimeout(entry.timer);
+      entry.timer = undefined;
+      // They read a key that is gone: on the redraw they read it afresh.
+      for (const view of entry.source.readers) this.invalidate(view);
+    };
+    return {
+      get: (key) => {
+        const entry = entryFor(key);
+        this.read(entry.source);
+        return entry.value;
+      },
+      set,
+      update: (key, change) => set(key, change(entryFor(key).value)),
+      has: (key) => entries.has(key),
+      delete: (key) => {
+        const entry = entries.get(key);
+        if (entry) remove(key, entry);
+      },
+      clear: () => {
+        for (const [key, entry] of [...entries]) remove(key, entry);
+      },
+      get size() {
+        return entries.size;
+      },
+    };
+  }
+
+  /** Note that the view being built, if any, depends on `source`. */
+  private read(source: Source): void {
+    const view = this.running;
+    if (!view) return;
+    view.reads.add(source);
+    if (source.readers.has(view)) return;
+    source.readers.add(view);
+    source.changed?.();
   }
 
   /** Start keeping `surface` up to date with `build`. Resolves once the first render has been accepted. */
@@ -127,8 +237,8 @@ export class LiveViews {
 
   private async draw(view: View, first: boolean): Promise<void> {
     if (view.stopped) return;
-    for (const source of view.reads) source.readers.delete(view);
-    view.reads.clear();
+    const before = view.reads;
+    view.reads = new Set();
     const outer = this.running;
     this.running = view;
     let tree: SduxNode;
@@ -136,6 +246,8 @@ export class LiveViews {
       tree = view.build();
     } finally {
       this.running = outer;
+      // Only what this run did not read again is let go, so a source read every time never sees its reader leave.
+      for (const source of before) if (!view.reads.has(source)) this.release(source, view);
     }
     const serialised = JSON.stringify(tree);
     if (!first && serialised === view.sent) return;
@@ -146,8 +258,12 @@ export class LiveViews {
   private stop(view: View): void {
     view.stopped = true;
     this.dirty.delete(view);
-    for (const source of view.reads) source.readers.delete(view);
+    for (const source of view.reads) this.release(source, view);
     view.reads.clear();
     if (this.bySurface.get(view.surface) === view) this.bySurface.delete(view.surface);
+  }
+
+  private release(source: Source, view: View): void {
+    if (source.readers.delete(view)) source.changed?.();
   }
 }

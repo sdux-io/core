@@ -170,12 +170,12 @@ async function main(ext: SduxExtension) {
       kind: 'dialog',
       title: 'Void invoice',
       size: 'sm',
-      content: ({ close }) =>
+      content: ({ close, action }) =>
         ui.stack({ gap: 'md' }, [
           ui.text({ text: `Void invoice ${context.invoiceId}? This cannot be undone.` }),
           ui.stack({ direction: 'horizontal', gap: 'sm' }, [
-            ui.button({ id: 'confirm-void', label: 'Void it', variant: 'danger', onClick: ext.action(() => close({ confirmed: true })) }),
-            ui.button({ id: 'keep', label: 'Keep it', onClick: ext.action(() => close({ confirmed: false })) }),
+            ui.button({ id: 'confirm-void', label: 'Void it', variant: 'danger', onClick: action(() => close({ confirmed: true })) }),
+            ui.button({ id: 'keep', label: 'Keep it', onClick: action(() => close({ confirmed: false })) }),
           ]),
         ]),
     });

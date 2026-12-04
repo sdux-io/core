@@ -13,15 +13,15 @@ This is entirely inside the extension. The portal and the host see ordinary
 renders, and nothing about the protocol changes.
 
 ```ts
-const notes = ext.state<Record<string, number>>({});
+const notes = ext.stateMap<string, number>(() => 0); // one count per customer
 
 const addNote = (_event: null, _params: null, context: { customer: string }) =>
-  notes.update((all) => ({ ...all, [context.customer]: (all[context.customer] ?? 0) + 1 }));
+  notes.update(context.customer, (count) => count + 1);
 
 // Returning a function, rather than a tree, makes the partial live.
 ext.partial('/customers/:key/card', ({ params }) => () =>
   ui.card({ title: params.key, context: { customer: params.key } }, [
-    ui.text({ text: `Notes: ${notes.get()[params.key] ?? 0}` }),
+    ui.text({ text: `Notes: ${notes.get(params.key)}` }),
     ui.button({ label: 'Add note', onClick: ext.action(addNote) }),
   ]));
 ```
@@ -39,10 +39,87 @@ card that is on screen, in a page or an overlay, shows the new count.
 - `update(fn)`: replace it with one computed from the current one.
 
 State is compared by identity, so **replace objects rather than mutating
-them**: `notes.update((all) => ({ ...all, [key]: n }))`, not `all[key] = n`.
+them**: `filters.update((all) => ({ ...all, status }))`, not
+`all.status = status`.
 
 It is ordinary memory in the extension. It is not shared with other
 extensions, and it is gone if the extension restarts.
+
+## How much state to keep
+
+State is a cache of what is on screen, not the system of record. A value
+made with `ext.state` at the top of the extension lives as long as the
+extension does, so one object holding every record ever loaded only grows.
+Three ways to keep it bounded, by what the data is:
+
+| The data is | Use | It is let go when |
+| --- | --- | --- |
+| One value for the whole extension (the signed-in user, a filter, a selection) | `ext.state` at the top level | Never, and that is fine: it does not grow |
+| Per record, shown in more than one place (a customer's note count) | `ext.stateMap` | Nothing on screen has read that key for `keepMs` |
+| Per copy of a partial or overlay (expanded or not, a draft, a page number) | `ext.state` inside the handler | That copy leaves the screen |
+
+### State per key: `ext.stateMap`
+
+```ts
+const notes = ext.stateMap<string, number>((id) => saved.get(id) ?? 0, { keepMs: 30_000 });
+```
+
+- `get(key)` returns the value for one key, calling the `initial` function
+  the first time. Inside a view function it ties the view to **that key
+  only**: a change to another customer does not rebuild this card.
+- `set(key, value)` and `update(key, fn)` change one key and redraw the views
+  that read it.
+- A key that no view reads is forgotten after `keepMs` (30 seconds unless
+  you say otherwise). The delay means going to another page and back, or
+  closing an aside and opening it again, finds the value still there.
+  `keepMs: Infinity` keeps keys until you remove them.
+- `has(key)`, `delete(key)`, `clear()` and `size` do what they say. A view
+  showing a deleted key is redrawn with a fresh `initial` value.
+
+Because a key can be forgotten, **keep the data itself somewhere it can be
+read again** (your backend, or a store of your own) and let `initial` read
+it. A value that exists only in the map is lost when its last card closes:
+
+```ts
+const addNote = async (_event: null, _params: null, context: { customer: string }) => {
+  const count = await api.addNote(context.customer); // the backend is the record
+  notes.set(context.customer, count);                // the map is what is on screen
+};
+```
+
+`initial` is synchronous. For data that has to be fetched, start with a
+placeholder and set the key when the answer arrives:
+
+```ts
+const customers = ext.stateMap<string, Customer | undefined>((id) => {
+  void api.customer(id).then((customer) => customers.set(id, customer));
+  return undefined; // the view shows a spinner until the set above
+});
+```
+
+### State per copy
+
+State made inside a partial or overlay handler belongs to that one copy. Two
+copies of the same card each get their own, and it is unreachable, and so
+freed, once the copy is gone:
+
+```ts
+ext.partial('/customers/:key/card', ({ params, action }) => {
+  const details = ext.state(false);
+  const toggle = action(() => details.update((open) => !open));
+  return () =>
+    ui.card({ title: params.key }, [
+      ...(details.get() ? [ui.text({ text: `Since ${customers[params.key].since}` })] : []),
+      ui.button({ label: details.get() ? 'Hide details' : 'Show details', onClick: toggle }),
+    ]);
+});
+```
+
+The handler's `action` is `ext.action` for closures like `toggle`: it is
+released with the copy. `ext.action` itself keeps every function it is given
+for the life of the extension, which suits handlers declared once at the top
+and not one made per copy. Create actions in the handler, not inside the
+view function, which runs on every redraw.
 
 ## Views
 
