@@ -109,6 +109,10 @@ definitions in a portal that already has extensions.
 Then implement each type once, in your renderer. With `@sdux/react` that is
 an entry in the `components` map; see [react.md](react.md).
 
+The host checks what extensions send. Whether your renderer keeps its side
+of each contract is checked in your tests, with the conformance cases
+published alongside the definitions; see [conformance.md](conformance.md).
+
 ## In an extension
 
 ```ts
