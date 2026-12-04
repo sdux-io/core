@@ -85,7 +85,7 @@ describe('channels', () => {
     expect(violations).toEqual([]);
   });
 
-  it('tell the extension when the last listener has gone, but not while a page is only redrawing', async () => {
+  it('tell the extension when a listener arrives and when the last has gone, but not that while a page is only redrawing', async () => {
     const notes = recording({ protocol: 'yjs' });
     await start({ billing: notes.boot });
     const channel = host.channel('billing', notes.channel().ref);
@@ -95,10 +95,11 @@ describe('channels', () => {
     stop();
     const again = channel.subscribe(() => {}); // a component replaced by its next render
     await settle(40);
-    expect(notes.log).toEqual(['open']);
+    // No "close", but a second "open": the newcomer missed anything sent in between.
+    expect(notes.log).toEqual(['open', 'open']);
 
     again();
-    await vi.waitFor(() => expect(notes.log).toEqual(['open', 'close']));
+    await vi.waitFor(() => expect(notes.log).toEqual(['open', 'open', 'close']));
     expect(notes.channel().open).toBe(false);
 
     // Opening again is a fresh start: the extension hears about it and can bring the newcomer up to date.

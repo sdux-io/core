@@ -21,6 +21,25 @@ channel names a `protocol`, and a package for that protocol (Yjs is the
 intended first one) turns the messages into a synchronised document on each
 side.
 
+## Yjs documents
+
+[`@sdux/yjs`](../packages/yjs) is the `yjs` protocol, ready to use. The
+extension shares a document it keeps in step with its own server, and the
+portal component gets a copy that follows it:
+
+```ts
+// extension
+const notes = shareDoc(ext, doc, { name: `notes/${id}`, awareness });
+await ext.render('main', editor({ content: notes.ref }));
+
+// portal component
+const binding = bindDoc(host.channel(extensionId, node.props.content));
+// or, with @sdux/react: const shared = useSduxDoc(node.props?.content);
+```
+
+The rest of this page describes channels themselves, which is what you need
+to carry some other protocol.
+
 ## In an extension
 
 ```ts
@@ -39,7 +58,7 @@ await ext.render('main', editor({ content: notes.ref }));
 | `open` | Whether a component is listening right now |
 | `send(data)` | Send to every component listening. Returns `false`, sending nothing, while nobody is |
 | `onMessage` | Messages from components |
-| `onOpen` | A component started listening after nobody was. Send whatever a newcomer needs |
+| `onOpen` | A component started listening where none was. Send whatever a newcomer needs |
 | `onClose` | Nobody is listening any more. The channel can open again |
 | `close()` | Finish with the channel |
 
@@ -90,10 +109,11 @@ partial's owner, exactly as for `host.invoke`. Every caller asking for the
 same channel gets the same object, so several components showing one
 document share it.
 
-The extension hears that the channel is open when the first listener
-arrives, and that it has closed a moment after the last one leaves
-(`channels.lingerMs`, 250 ms by default), so a page that is only redrawing
-does not look like everyone leaving.
+The extension hears that the channel is open each time a listener arrives
+where there was none, and that it has closed a moment after the last one
+leaves (`channels.lingerMs`, 250 ms by default), so a page that is only
+redrawing does not look like everyone leaving. It can therefore hear "open"
+twice running; a protocol treats each as a newcomer to catch up.
 
 A channel ends for good when its extension closes it or stops running:
 `channel.closed` becomes true and `onClose` listeners run. Ask the host
@@ -133,3 +153,10 @@ that the portal's side also writes, to a component built for it.
 
 For data that only changes on the server, an extension usually needs no
 channel at all: it subscribes to its own backend and lets a live view redraw.
+If that data is already a Yjs document, `watch` from `@sdux/yjs/extension`
+ties a live view to part of it:
+
+```ts
+const invoice = watch<Invoice>(ext, doc.getMap('invoice'));
+await ext.view('main', () => summary(invoice.get()));
+```

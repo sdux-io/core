@@ -53,7 +53,11 @@ export interface Channel {
   send(data: string): boolean;
   /** Messages from portal components. Never called on a `read` channel. */
   onMessage(listener: (data: string) => void): () => void;
-  /** Run each time a component starts listening after nobody was: the moment to send what a newcomer needs. */
+  /**
+   * Run each time a component starts listening where none was: the moment to
+   * send what a newcomer needs. It can run again without `onClose` in between,
+   * when listeners left and came back quickly; anything sent meanwhile reached nobody.
+   */
   onOpen(listener: () => void): () => void;
   /** Run when nobody is listening any more. The channel can open again. */
   onClose(listener: () => void): () => void;
@@ -406,7 +410,8 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
           return null;
         }
         const open = method === ExtensionMethod.ChannelOpen;
-        if (state.open === open) return null;
+        // Open can arrive twice running: listeners left and came back before the portal called it closed.
+        if (!open && !state.open) return null;
         state.open = open;
         for (const listener of [...(open ? state.opened : state.closed)]) listener();
         return null;

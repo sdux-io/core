@@ -311,6 +311,9 @@ notes.onMessage((edit) => apply(edit));
 await ext.render('main', editor({ content: notes.ref }));
 ```
 
+`@sdux/yjs` builds shared Yjs documents on this: `shareDoc(ext, doc)` in the
+extension, `bindDoc(channel)` or `useSduxDoc(ref)` in the portal.
+
 The host relays the messages and does not read them; the component decides
 what its content may contain. More in [docs/channels.md](docs/channels.md).
 
@@ -365,6 +368,7 @@ More in [docs/tokens.md](docs/tokens.md).
 | `@sdux/core/testing` | In-process connector for unit tests; `conformance`, the harness that checks a renderer against component contracts |
 | `@sdux/components` | The standard vocabulary: `standardDefinitions`, `ui` builders, prop types |
 | `@sdux/components/conformance` | `standardConformance`: the cases a renderer of the standard vocabulary must pass |
+| `@sdux/yjs` | Yjs documents over channels: `shareDoc` and `watch` for extensions, `bindDoc` for portals, `useSduxDoc` for React |
 | `@sdux/react` | `SduxProvider`, `SduxSurface`, `standardComponents`, hooks for components and for the portal's own UI |
 
 ## Examples
@@ -421,8 +425,8 @@ pnpm e2e           # browser smoke test of both portals; first run: pnpm --filte
 ```
 
 The libraries live in [`packages/core`](packages/core),
-[`packages/components`](packages/components) and
-[`packages/react`](packages/react); everything under
+[`packages/components`](packages/components),
+[`packages/react`](packages/react) and [`packages/yjs`](packages/yjs); everything under
 [`examples`](examples) is for development and demonstration only and is not
 published.
 

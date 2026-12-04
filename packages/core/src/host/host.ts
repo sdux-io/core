@@ -96,8 +96,8 @@ export interface HostChannel {
   readonly closed: boolean;
   /**
    * Listen for the extension's messages. The extension is told the channel is
-   * open when the first listener arrives and closed a moment after the last
-   * one leaves. Returns a function that stops listening.
+   * open each time a listener arrives where there was none, and closed a
+   * moment after the last one leaves. Returns a function that stops listening.
    */
   subscribe(listener: (data: string) => void): () => void;
   /** Send to the extension. Throws on a `read` channel; dropped once the channel is closed. */
@@ -609,7 +609,9 @@ export class SduxHost {
           entry.listeners.add(wrapped);
           clearTimeout(entry.linger);
           entry.linger = undefined;
-          if (!entry.open) {
+          // Told every time a listener arrives where there was none, even if the extension was never told
+          // the last one left: whatever was sent in between reached nobody, and the newcomer needs it.
+          if (entry.listeners.size === 1) {
             entry.open = true;
             active()?.notify(ExtensionMethod.ChannelOpen, { channel: id } satisfies ChannelParams);
           }
