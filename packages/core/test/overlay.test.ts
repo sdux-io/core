@@ -83,8 +83,12 @@ describe('overlays', () => {
     await start({
       billing: (ext) => {
         ext.partial('/notes/:id', ({ params, surface, onDispose }) => {
-          onDispose(() => disposed.push(surface));
-          setTimeout(() => void ext.update(surface, 'body', { text: `Note ${params.id}, loaded` }), 20);
+          const loading = setTimeout(() => void ext.update(surface, 'body', { text: `Note ${params.id}, loaded` }), 20);
+          // Closed before the data arrived: there is no longer a surface to update.
+          onDispose(() => {
+            clearTimeout(loading);
+            disposed.push(surface);
+          });
           return ui.text({ id: 'body', text: 'Loading…' });
         });
       },
