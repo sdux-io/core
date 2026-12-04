@@ -16,7 +16,15 @@ export const HostMethod = {
   Navigate: 'sdux.navigate',
   Notify: 'sdux.notify',
   GetToken: 'sdux.getToken',
+  /** Open a dialog or aside showing a partial. */
+  Open: 'sdux.open',
+  /** Close an overlay this extension opened, or one it is the content of. */
+  Close: 'sdux.close',
 } as const;
+
+/** `dialog` is modal: the page waits. `aside` sits beside the page, which stays usable. */
+export type OverlayKind = 'dialog' | 'aside';
+export type OverlaySize = 'sm' | 'md' | 'lg';
 
 /** The token resource that stands for the asking extension's own backend. */
 export const SELF_TOKEN = 'self';
@@ -34,6 +42,8 @@ export const ExtensionMethod = {
   Partial: 'sdux.partial',
   /** Notification: an embedded partial was removed; its surface is gone. */
   PartialDisposed: 'sdux.partialDisposed',
+  /** Notification to the opener: an overlay it opened is gone. */
+  Closed: 'sdux.closed',
 } as const;
 
 export type HandshakeParams = { protocolVersion: string; sdk?: string };
@@ -49,6 +59,8 @@ export type HandshakeResult = {
   surfaces: string[];
   /** Portal-defined information about the environment, such as theme or locale. */
   metadata: Json;
+  /** The kinds of overlay the portal can show. Empty means none. */
+  overlays: OverlayKind[];
   /** The token resources this extension may ask for with `sdux.getToken`. */
   tokens: {
     /** By resource name. `origins`, if given, is where that token is meant to be sent. */
@@ -87,12 +99,29 @@ export type RouteRequest = { path: string; query: Record<string, string>; state:
  */
 export type PartialRequest = {
   surface: string;
-  /** The partial the host authorised, exactly as the extension registered it. Only that handler may answer. */
-  pattern: string;
+  /**
+   * The partial the host authorised, exactly as the extension registered it.
+   * Only that handler may answer. Absent when the extension asked for one of
+   * its own partials, which needs no grant.
+   */
+  pattern?: string;
   path: string;
   query: Record<string, string>;
+  /** The extension that embedded the partial or opened the overlay. */
   embedder: string;
+  /** Set when the partial is the content of an overlay rather than a slot in a page. */
+  overlay?: OverlayKind;
 };
+/**
+ * `route` names a partial of `extension`, or of the caller when omitted. The
+ * result's `overlay` identifies it from then on, and is also the surface the
+ * content is rendered through.
+ */
+export type OpenParams = { kind: OverlayKind; route: string; extension?: string; title?: string; size?: OverlaySize };
+export type OpenResult = { overlay: string };
+export type CloseParams = { overlay: string; value?: Json };
+/** Sent with `sdux.closed`. `dismissed` means the user or the portal closed it, not the extensions involved. */
+export type ClosedParams = { overlay: string; dismissed: boolean; value?: Json };
 export type PartialResult = { notFound?: boolean };
 /** What a route handler may tell the portal. */
 export type RouteResult = { title?: string; notFound?: boolean };

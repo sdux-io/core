@@ -99,6 +99,9 @@ extensions now share a page, scope anything keyed by node id (form state,
 focus) by the partial it sits in. The reference renderer shows all of this,
 and draws a visible edge around the slot.
 
+A partial can also be shown in a dialog or an aside instead of a page slot;
+see [overlays.md](overlays.md).
+
 ## Failure and limits
 
 - The owner is loaded on demand. If it fails, hangs or is unloaded, only its

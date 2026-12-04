@@ -92,6 +92,42 @@ async function main() {
       await shot('partial');
     });
 
+    await step('a dialog asks a question in the portal’s frame and returns the answer', async () => {
+      await main.getByRole('button', { name: 'Void invoice' }).click();
+      const dialog = page.locator('dialog.overlay[open]');
+      await dialog.getByText('Void invoice INV-1002? This cannot be undone.').waitFor();
+      assert.equal(await dialog.locator('.overlay-title').textContent(), 'Void invoice');
+      assert.equal(await dialog.locator('.overlay-from').textContent(), 'from Hello'); // drawn by the portal
+      // Escape is the portal's to handle: the extension is told it was dismissed and does nothing.
+      await page.keyboard.press('Escape');
+      await dialog.waitFor({ state: 'detached' });
+      await main.getByText('This invoice is open.').waitFor();
+
+      await main.getByRole('button', { name: 'Void invoice' }).click();
+      await page.locator('dialog.overlay[open]').getByRole('button', { name: 'Void it' }).click();
+      await main.getByText('This invoice is void.').waitFor();
+      assert.equal(await page.locator('dialog.overlay').count(), 0);
+    });
+
+    await step('an aside shows another extension’s partial beside a page that stays usable', async () => {
+      await main.getByRole('button', { name: 'Customer details' }).click();
+      const aside = page.locator('aside.overlay');
+      await aside.getByText('Contact: li@contoso.example').waitFor();
+      assert.equal(await aside.locator('.overlay-from').textContent(), 'from Customers');
+      // Its button goes to the customers extension and updates only the aside.
+      await aside.getByRole('button', { name: 'Add note' }).click();
+      await aside.getByText('Notes: 3').waitFor();
+      // The page behind is still live.
+      await main.locator('[data-sdux-id="customer"]').getByRole('button', { name: 'Add note' }).click();
+      await main.locator('[data-sdux-id="customer"]').getByText('Notes: 4').waitFor();
+      await shot('aside');
+      // Only one aside at a time in this portal.
+      await main.getByRole('button', { name: 'Customer details' }).click();
+      await page.locator('#log li', { hasText: 'sdux.open refused: Too many open' }).first().waitFor();
+      await aside.getByRole('button', { name: 'Close' }).click();
+      await aside.waitFor({ state: 'detached' });
+    });
+
     await step('back and forward are routed to the extension', async () => {
       await page.goBack();
       await main.getByRole('cell', { name: 'Contoso' }).waitFor();
@@ -174,6 +210,7 @@ async function main() {
         ['Call hello.secret', /Unpermitted cross-extension call: refused \(-32001\)/],
         ['Embed customers', /Embedding without a grant: refused \(-32001\)/],
         ['Take a token', /Token it never declared: refused \(-32001\)/],
+        ['Open their dialog', /Dialog showing another extension’s partial: refused \(-32001\)/],
         ['Huge tree', /Oversized tree: refused \(-32002\)/],
       ]) {
         await main.getByRole('button', { name: button, exact: true }).click();

@@ -163,6 +163,37 @@ async function main(ext: SduxExtension) {
       ...(ext.supports('acme.sparkline') ? [] : [{ type: 'acme.sparkline', props: { points: [1, 4, 2, 8] } }]),
     ]);
 
+  // A dialog is modal and answers a question. Its content is given inline here, and `close` hands back the answer.
+  const voided = new Set<string>();
+  const voidInvoice = async (_event: null, _params: null, context: { invoiceId: string }) => {
+    const { dismissed, value } = await ext.open<{ confirmed: boolean }>({
+      kind: 'dialog',
+      title: 'Void invoice',
+      size: 'sm',
+      content: ({ close }) =>
+        ui.stack({ gap: 'md' }, [
+          ui.text({ text: `Void invoice ${context.invoiceId}? This cannot be undone.` }),
+          ui.stack({ direction: 'horizontal', gap: 'sm' }, [
+            ui.button({ id: 'confirm-void', label: 'Void it', variant: 'danger', onClick: ext.action(() => close({ confirmed: true })) }),
+            ui.button({ id: 'keep', label: 'Keep it', onClick: ext.action(() => close({ confirmed: false })) }),
+          ]),
+        ]),
+    });
+    if (dismissed || !value?.confirmed) return;
+    voided.add(context.invoiceId);
+    await ext.update(SURFACE, 'invoice-status', { text: 'This invoice is void.' });
+  };
+
+  // An aside sits beside the page, which stays usable. This one shows a partial that belongs to
+  // another extension, by route; the same grant that lets hello embed it lets hello open it.
+  const showCustomer = (_event: null, _params: null, context: { customer: string }) => {
+    // Not awaited: the action should finish now, not when the user closes the aside.
+    // The portal may refuse (it shows one aside at a time), so the rejection is handled.
+    ext
+      .open({ kind: 'aside', title: 'Customer', extension: 'customers', route: `/customers/${context.customer.toLowerCase()}/card` })
+      .catch((error: Error) => ext.notify(error.message, { level: 'warning' }));
+  };
+
   // Routes are relative to wherever the portal mounted this extension.
   let showing: 'tabs' | 'invoice' | undefined;
   const showTab = async (tab: string, title: string) => {
@@ -185,6 +216,11 @@ async function main(ext: SduxExtension) {
         ui.link({ id: 'back', text: '← All invoices', href: 'invoices' }),
         ui.heading({ text: `Invoice ${invoice.id}`, level: 1 }),
         ui.card({ title: 'Amount due' }, [ui.text({ text: invoice.amount })]),
+        ui.stack({ direction: 'horizontal', gap: 'sm', context: { invoiceId: invoice.id, customer: invoice.customer } }, [
+          ui.button({ id: 'void', label: 'Void invoice', variant: 'danger', onClick: ext.action(voidInvoice) }),
+          ui.button({ id: 'customer-aside', label: 'Customer details', onClick: ext.action(showCustomer) }),
+        ]),
+        ui.text({ id: 'invoice-status', variant: 'muted', text: voided.has(invoice.id) ? 'This invoice is void.' : 'This invoice is open.' }),
         ui.heading({ text: 'Customer', level: 2 }),
         // Rendered and handled by the customers extension, in its own sandbox.
         ui.partial({ id: 'customer', extension: 'customers', route: `/customers/${invoice.customer.toLowerCase()}/card` }),

@@ -51,6 +51,8 @@ touch the portal's DOM, styles, cookies or other extensions.
   own page.
 - **Explicit grants.** Embedding and cross-extension calls work only when the
   consumer `requires` them and the provider `permits` them.
+- **Dialogs and asides.** An extension can ask for an overlay; the portal
+  draws the frame and can always close it.
 - **Token brokering.** Extensions get access tokens only from the portal,
   each for an audience the portal has agreed to.
 - **No runtime dependencies.**
@@ -218,6 +220,24 @@ host.register({ id: 'customers', entry: '…', permits: { embed: { '/customers/:
 
 More in [docs/partials.md](docs/partials.md).
 
+### Dialogs and asides
+
+An extension can open a modal dialog or a side panel. The content is a
+partial, given by route or inline, and can hand a result back:
+
+```ts
+const { dismissed, value } = await ext.open<{ confirmed: boolean }>({
+  kind: 'dialog',
+  title: 'Delete invoice',
+  content: ({ close }) =>
+    ui.button({ label: 'Delete', variant: 'danger', onClick: ext.action(() => close({ confirmed: true })) }),
+});
+
+ext.open({ kind: 'aside', title: 'Customer', extension: 'customers', route: '/customers/northwind/card' });
+```
+
+More in [docs/overlays.md](docs/overlays.md).
+
 ### Tokens
 
 A sandboxed extension has no session of its own, so it asks the portal for
@@ -280,6 +300,7 @@ origin (`http://127.0.0.1:5174`), as they would be in production.
 | [docs/forms.md](docs/forms.md) | Schemas across the boundary, validation tiers, conditional elements |
 | [docs/routing.md](docs/routing.md) | Mounts, route patterns, navigation |
 | [docs/partials.md](docs/partials.md) | Embedding one extension's UI in another's page, and grants |
+| [docs/overlays.md](docs/overlays.md) | Dialogs and asides opened by extensions |
 | [docs/tokens.md](docs/tokens.md) | Access tokens issued by the portal for extensions |
 
 ## Development

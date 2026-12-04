@@ -7,7 +7,12 @@ import {
   type ActionInvocation,
   type HandshakeParams,
   type HandshakeResult,
+  type ClosedParams,
   type NotifyLevel,
+  type OpenParams,
+  type OpenResult,
+  type OverlayKind,
+  type OverlaySize,
   type PartialRequest,
   type RouteRequest,
   type TokenParams,
@@ -34,8 +39,40 @@ export interface PartialContext<Params = Record<string, string>> {
   surface: string;
   /** Id of the extension that embedded the partial. */
   embedder: string;
-  /** Run when the partial is removed from the page. */
+  /** Run when the partial is removed from the page, or the overlay it fills is closed. */
   onDispose(listener: () => void): void;
+  /** Set when the partial is the content of a dialog or aside opened with `ext.open`. */
+  overlay?: OverlayKind;
+  /** Close the overlay this partial fills, handing `value` to whoever opened it. Fails for a partial in a page. */
+  close(value?: Json): Promise<void>;
+}
+
+/** How an overlay ended. `dismissed`: the user or the portal closed it, so there is no `value`. */
+export interface OverlayResult<T = Json> {
+  dismissed: boolean;
+  value?: T;
+}
+
+export type OpenOptions = {
+  kind: OverlayKind;
+  /** Plain text for the portal's frame. */
+  title?: string;
+  size?: OverlaySize;
+} & (
+  | {
+      /** A partial to show: one of this extension's own, or `extension`'s if the manifests grant embedding it. */
+      route: string;
+      extension?: string;
+    }
+  | {
+      /** The content itself: a tree, or a function like a partial handler that returns one. */
+      content: SduxNode | PartialHandler;
+    }
+);
+
+/** Resolves when the overlay has closed. `close()` closes it from the opener's side. */
+export interface OpenedOverlay<T = Json> extends Promise<OverlayResult<T>> {
+  close(): Promise<void>;
 }
 
 /** Return the partial's tree, `{ notFound: true }`, or nothing after rendering to `surface` yourself. */
@@ -126,6 +163,15 @@ export interface SduxExtension {
   call<T extends Json = Json>(method: string, params?: Json): Promise<T>;
 
   /**
+   * Open a dialog (modal) or an aside (beside the page) and wait for it to
+   * close. The content is a partial, given by `route` or inline as `content`;
+   * it ends the overlay with its `close(value)`. `ext.host.overlays` lists
+   * the kinds the portal offers.
+   *
+   *     const { dismissed, value } = await ext.open({ kind: 'dialog', title: 'Delete?', content: confirmTree });
+   */
+  open<T extends Json = Json>(options: OpenOptions): OpenedOverlay<T>;
+  /**
    * Ask the portal for an access token. `resource` is `'self'` for this
    * extension's own backend, a shared resource its manifest requires, or
    * omitted for the portal's default; `ext.host.tokens` lists what is
@@ -161,6 +207,11 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
   const router = new Router();
   const partials = new PatternTable<PartialHandler<never>>();
   const partialDisposers = new Map<string, (() => void)[]>();
+  /** Content passed straight to `open`, served like a partial that only this extension can ask for. */
+  const inlinePartials = new Map<string, PartialHandler<never>>();
+  const overlayWaiters = new Map<string, (result: OverlayResult) => void>();
+  const closedEarly = new Map<string, OverlayResult>();
+  let nextInline = 1;
   let nextAction = 1;
   let openGate!: () => void;
   const gate = new Promise<void>((resolve) => (openGate = resolve));
@@ -184,9 +235,11 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
         return router.dispatch(path, query, state);
       }
       if (method === ExtensionMethod.Partial) {
-        const { surface, pattern, path, query, embedder } = params as PartialRequest;
-        // The host has checked the grant for this one pattern; a more specific sibling must not answer instead.
-        const found = partials.exact(pattern, path);
+        const { surface, pattern, path, query, embedder, overlay } = params as PartialRequest;
+        // With a pattern, the host has checked the grant for that one partial; a more specific sibling must
+        // not answer instead. Without one, this extension is asking for its own, inline content included.
+        const inline = pattern === undefined ? inlinePartials.get(path) : undefined;
+        const found = inline ? { handler: inline, params: {} } : pattern === undefined ? partials.find(path) : partials.exact(pattern, path);
         if (!found) return { notFound: true };
         const disposers: (() => void)[] = [];
         partialDisposers.set(surface, disposers);
@@ -197,6 +250,11 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
           surface,
           embedder,
           onDispose: (listener: () => void) => void disposers.push(listener),
+          ...(overlay ? { overlay } : {}),
+          close: async (value?: Json) => {
+            if (!overlay) throw new Error('Only a partial shown in a dialog or aside can close it');
+            await peer.request(HostMethod.Close, { overlay: surface, ...(value === undefined ? {} : { value }) });
+          },
         } as never);
         if (result && 'notFound' in result) return { notFound: true };
         if (result) await peer.request(HostMethod.Render, { surface, tree: result });
@@ -206,6 +264,15 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
         const surface = (params as { surface: string }).surface;
         for (const listener of partialDisposers.get(surface) ?? []) listener();
         partialDisposers.delete(surface);
+        return null;
+      }
+      if (method === ExtensionMethod.Closed) {
+        const { overlay, dismissed, value } = params as ClosedParams;
+        const result: OverlayResult = { dismissed, ...(value === undefined ? {} : { value }) };
+        const waiter = overlayWaiters.get(overlay);
+        overlayWaiters.delete(overlay);
+        if (waiter) waiter(result);
+        else closedEarly.set(overlay, result);
         return null;
       }
       if (method === ExtensionMethod.Leave) {
@@ -231,6 +298,43 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
   const qualify = (name: string) => `${id}.${name}`;
   const send = async (method: string, params: Json): Promise<void> => {
     await peer.request(method, params);
+  };
+
+  const open = <T extends Json>(options: OpenOptions): OpenedOverlay<T> => {
+    let route: string;
+    let inlinePath: string | undefined;
+    if ('content' in options) {
+      const { content } = options;
+      route = inlinePath = `/$inline/${nextInline++}`;
+      inlinePartials.set(inlinePath, (typeof content === 'function' ? content : () => content) as PartialHandler<never>);
+    } else {
+      route = options.route;
+    }
+    const request: OpenParams = {
+      kind: options.kind,
+      route,
+      ...('extension' in options && options.extension !== undefined ? { extension: options.extension } : {}),
+      ...(options.title === undefined ? {} : { title: options.title }),
+      ...(options.size === undefined ? {} : { size: options.size }),
+    };
+    const opened = peer.request<OpenResult>(HostMethod.Open, request);
+    const closed = opened
+      .then(
+        ({ overlay }) =>
+          new Promise<OverlayResult<T>>((resolve) => {
+            const early = closedEarly.get(overlay);
+            closedEarly.delete(overlay);
+            if (early) resolve(early as OverlayResult<T>);
+            else overlayWaiters.set(overlay, resolve as (result: OverlayResult) => void);
+          }),
+      )
+      .finally(() => inlinePath !== undefined && inlinePartials.delete(inlinePath));
+    return Object.assign(closed, {
+      close: async () => {
+        const { overlay } = await opened;
+        await peer.request(HostMethod.Close, { overlay });
+      },
+    });
   };
 
   const tokenCache = new Map<string, TokenResult>();
@@ -331,6 +435,7 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
       return peer.request(method, params);
     },
 
+    open,
     getToken,
     fetch: authorizedFetch,
 

@@ -1,4 +1,11 @@
-import { bindHistory, createHost, type ExtensionManifest, type TokenGrant, type TokenRequest } from '@sdux/core/host';
+import {
+  bindHistory,
+  createHost,
+  type ExtensionManifest,
+  type OverlayState,
+  type TokenGrant,
+  type TokenRequest,
+} from '@sdux/core/host';
 import { components, createSurfaceRenderer, type RenderHandlers, type SurfaceRenderer } from './renderer';
 
 /** Injected by the dev server: the (different) site the example extensions are served from. */
@@ -43,6 +50,7 @@ const main = $('main');
 const nav = $('nav');
 const log = $('log');
 const toasts = $('toasts');
+const overlayRoot = $('overlays');
 const locationLabel = $('location');
 
 const host = createHost({
@@ -51,6 +59,8 @@ const host = createHost({
   metadata: { theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light', locale: navigator.language },
   // Short intervals so the "Hang" demo resolves quickly; the defaults are far more relaxed.
   heartbeat: { intervalMs: 1_500, timeoutMs: 1_000, maxMissed: 2 },
+  // The kinds of overlay this portal knows how to draw.
+  overlays: { dialog: true, aside: true },
   // Extensions get tokens only from the portal, and only for audiences it has agreed to.
   tokens: {
     resources: { directory: { audience: 'https://directory.example.com', scopes: ['user.read'] } },
@@ -164,6 +174,67 @@ function renderNav(): void {
     }),
   );
 }
+
+// ---- overlays -------------------------------------------------------------
+
+interface OverlayView {
+  frame: HTMLElement;
+  body: HTMLElement;
+  renderer: SurfaceRenderer;
+}
+const overlayViews = new Map<string, OverlayView>();
+const nameOf = (extensionId: string) => host.list().find(({ manifest }) => manifest.id === extensionId)?.manifest.name ?? extensionId;
+
+/**
+ * Draw a dialog or aside. The frame, the title bar and the line saying which
+ * extension this is from are the portal's; only the body is the extension's.
+ */
+function showOverlay(state: OverlayState): void {
+  let view = overlayViews.get(state.id);
+  if (!view) {
+    const frame = document.createElement(state.kind === 'dialog' ? 'dialog' : 'aside');
+    frame.className = `overlay size-${state.size ?? 'md'}`;
+    frame.dataset.overlay = state.kind;
+    const head = Object.assign(document.createElement('div'), { className: 'overlay-head' });
+    const title = Object.assign(document.createElement('div'), { className: 'overlay-title', textContent: state.title ?? '' });
+    const from = Object.assign(document.createElement('div'), { className: 'overlay-from', textContent: `from ${nameOf(state.extensionId)}` });
+    const close = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Close' });
+    close.setAttribute('aria-label', 'Close');
+    // Closing is the portal's call. The extensions are told afterwards.
+    close.addEventListener('click', () => host.closeOverlay(state.id));
+    head.append(title, from, close);
+    const body = Object.assign(document.createElement('div'), { className: 'overlay-body' });
+    frame.append(head, body);
+    frame.setAttribute('aria-label', state.title ?? `${state.kind} from ${nameOf(state.extensionId)}`);
+    overlayRoot.append(frame);
+    if (frame instanceof HTMLDialogElement) {
+      // Escape: let the host close it, so everyone hears about it the same way.
+      frame.addEventListener('cancel', (event) => {
+        event.preventDefault();
+        host.closeOverlay(state.id);
+      });
+      frame.showModal();
+    }
+    view = { frame, body, renderer: createSurfaceRenderer(state.extensionId, handlersFor) };
+    overlayViews.set(state.id, view);
+  }
+  const placeholder =
+    state.status === 'loading' ? 'Loading…' : state.status === 'notFound' ? 'Nothing to show.' : state.status === 'error' ? 'This could not be loaded.' : undefined;
+  if (state.tree) view.body.replaceChildren(view.renderer.render(state.tree));
+  else view.body.replaceChildren(Object.assign(document.createElement('p'), { className: 'empty', textContent: placeholder ?? '' }));
+}
+
+host.on('overlay', (state) => {
+  write(`${state.openedBy}: ${state.kind} ${state.id} from ${state.extensionId} is ${state.status}`);
+  showOverlay(state);
+});
+host.on('overlayClosed', ({ id, kind, dismissed }) => {
+  write(`${kind} ${id} ${dismissed ? 'dismissed' : 'closed'}`);
+  const view = overlayViews.get(id);
+  overlayViews.delete(id);
+  if (view?.frame instanceof HTMLDialogElement) view.frame.close();
+  view?.frame.remove();
+});
 
 // ---- host events ----------------------------------------------------------
 
