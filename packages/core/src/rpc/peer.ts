@@ -22,9 +22,14 @@ export interface RequestOptions {
 }
 
 interface Pending {
-  resolve(value: Json): void;
-  reject(error: RpcError): void;
-  timer: ReturnType<typeof setTimeout>;
+  resolve: (value: Json) => void;
+  reject: (error: Error) => void;
+  method: string;
+  timer: ReturnType<typeof setTimeout> | undefined;
+  /** Start the timeout from zero. */
+  arm: () => void;
+  /** How many holds are keeping the timeout suspended. */
+  holds: number;
 }
 
 /**
@@ -53,11 +58,22 @@ export class RpcPeer {
     const id = this.nextId++;
     const timeoutMs = options.timeoutMs ?? this.options.timeoutMs ?? 10_000;
     return new Promise<T>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.pending.delete(id);
-        reject(new RpcError(ErrorCode.Timeout, `"${method}" timed out after ${timeoutMs}ms`));
-      }, timeoutMs);
-      this.pending.set(id, { resolve: resolve as (value: Json) => void, reject, timer });
+      const entry: Pending = {
+        resolve: resolve as (value: Json) => void,
+        reject,
+        method,
+        timer: undefined,
+        holds: 0,
+        arm: () => {
+          entry.timer = setTimeout(() => {
+            this.pending.delete(id);
+            reject(new RpcError(ErrorCode.Timeout, `"${method}" timed out after ${timeoutMs}ms`));
+          }, timeoutMs);
+        },
+      };
+      entry.arm();
+      const timer = entry.timer;
+      this.pending.set(id, entry);
       try {
         this.post(params === undefined ? { jsonrpc: '2.0', id, method } : { jsonrpc: '2.0', id, method, params });
       } catch (error) {
@@ -66,6 +82,31 @@ export class RpcPeer {
         reject(new RpcError(ErrorCode.InvalidParams, `"${method}" could not be sent: ${describe(error)}`));
       }
     });
+  }
+
+  /**
+   * Suspend the timeouts of the requests that are waiting for an answer right
+   * now, for as long as the other side is known to be waiting on something
+   * itself (a person answering a dialog, say). Requests sent later are not
+   * affected. The returned function ends the hold: each request still waiting
+   * then gets its full timeout again.
+   */
+  hold(include: (method: string) => boolean = () => true): () => void {
+    const held = [...this.pending.values()].filter((entry) => include(entry.method));
+    for (const entry of held) {
+      entry.holds++;
+      clearTimeout(entry.timer);
+      entry.timer = undefined;
+    }
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      for (const entry of held) {
+        // Answered or failed in the meantime: nothing to restart.
+        if (--entry.holds === 0 && !this.closed && [...this.pending.values()].includes(entry)) entry.arm();
+      }
+    };
   }
 
   notify(method: string, params?: Json): void {

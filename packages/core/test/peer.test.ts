@@ -55,6 +55,34 @@ describe('RpcPeer', () => {
     await expect(client.request('after.close')).rejects.toMatchObject({ code: ErrorCode.Closed });
   });
 
+  it('suspends the timeout of requests held while they wait, and restarts it on release', async () => {
+    const answers = new Map<string, () => void>();
+    const { client } = pair({
+      handler: (method) => new Promise((resolve) => answers.set(method, () => resolve(method))),
+    });
+    const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    const held = client.request('a.held');
+    const skipped = client.request('a.ping').catch((error: unknown) => error);
+    const abandoned = client.request('a.abandoned').catch((error: unknown) => error);
+    const release = client.hold((method) => method !== 'a.ping');
+    const later = client.request('a.later').catch((error: unknown) => error); // sent after the hold: not covered
+
+    await wait(120);
+    expect(await skipped).toMatchObject({ code: ErrorCode.Timeout });
+    expect(await later).toMatchObject({ code: ErrorCode.Timeout });
+    answers.get('a.held')!();
+    expect(await held).toBe('a.held');
+
+    // Released: what is still waiting gets its full timeout again, then fails as usual.
+    let failed = false;
+    void abandoned.then(() => (failed = true));
+    release();
+    release();
+    await wait(25);
+    expect(failed).toBe(false);
+    expect(await abandoned).toMatchObject({ code: ErrorCode.Timeout });
+  });
+
   it('rejects malformed messages and non-cloneable params', async () => {
     const [a, b] = createMemoryTransportPair();
     const replies: unknown[] = [];

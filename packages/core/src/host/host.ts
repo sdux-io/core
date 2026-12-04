@@ -158,7 +158,7 @@ interface PartialMount {
   error?: string;
   disposed: boolean;
   /** Set when this partial is the content of an overlay; then there is no embedding surface. */
-  overlay?: { kind: OverlayKind; title?: string; size?: OverlaySize };
+  overlay?: { kind: OverlayKind; title?: string; size?: OverlaySize; release?: () => void };
 }
 
 const OVERLAY_KINDS: readonly OverlayKind[] = ['dialog', 'aside'];
@@ -864,6 +864,10 @@ export class SduxHost {
         ...(sizes.includes(body.size) ? { size: body.size as OverlaySize } : {}),
       },
     };
+    // Whatever the opener was in the middle of may now be waiting on the user: an action handler
+    // awaiting the answer to a dialog, typically. Those requests, and only those, stop being timed
+    // until the overlay closes. The liveness check carries on.
+    mount.overlay!.release = record.peer?.hold((method) => method !== ExtensionMethod.Ping);
     this.openOverlays.set(mount.surface, mount);
     owner.partials.set(mount.surface, mount);
     this.emitOverlay(mount);
@@ -893,6 +897,7 @@ export class SduxHost {
 
   private endOverlay(mount: PartialMount, outcome: { dismissed: boolean; value?: Json }): void {
     if (!this.openOverlays.delete(mount.surface)) return;
+    mount.overlay!.release?.();
     this.disposePartial(mount);
     const opener = this.extensions.get(mount.embedder);
     if (opener?.peer && opener.status === 'active') {

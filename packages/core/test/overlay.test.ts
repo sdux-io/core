@@ -184,6 +184,38 @@ describe('overlays', () => {
     expect(closed.map((entry) => entry.dismissed)).toEqual([true, true]);
   });
 
+  it('does not time out an action that is waiting on its dialog, but still times out later ones', async () => {
+    let stuck = 0;
+    await start(
+      {
+        billing: (ext) => {
+          ext.expose('confirm', async () => {
+            const { value } = await ext.open<string>({ kind: 'dialog', content: ui.text({ text: 'Sure?' }) });
+            return value ?? 'dismissed';
+          });
+          ext.expose('stuck', () => new Promise<never>(() => void stuck++));
+        },
+      },
+      {},
+      { requestTimeoutMs: 40 },
+    );
+    const confirming = host.call('billing', 'confirm');
+    const { id } = await ready();
+    // Invoked while the dialog is open: an ordinary request with the ordinary timeout.
+    await expect(host.call('billing', 'stuck')).rejects.toMatchObject({ code: ErrorCode.Timeout });
+    await new Promise((resolve) => setTimeout(resolve, 80)); // well past the timeout
+    await extensions.billing!.call('sdux.close', { overlay: id, value: 'yes' });
+    expect(await confirming).toBe('yes');
+
+    // Once the dialog has closed, the clock runs again for whatever was held.
+    const slow = host.call('billing', 'confirm');
+    await vi.waitFor(() => expect(host.overlays()).toHaveLength(1));
+    const hung = host.call('billing', 'stuck').catch((error: unknown) => error);
+    void slow.catch(() => {});
+    expect(await hung).toMatchObject({ code: ErrorCode.Timeout });
+    expect(stuck).toBe(2);
+  });
+
   it('closes what an extension opened when it stops, and recovers content whose owner restarts', async () => {
     await start(
       { billing: () => {}, crm: (ext) => ext.partial('/customers/:id/card', ({ params }) => ui.text({ id: 'name', text: `Customer ${params.id}` })) },

@@ -52,7 +52,8 @@ The first request must be `sdux.handshake`; everything else is refused until it 
 - `sdux.open` asks for a dialog or aside (`kind`) showing the partial at `route`, the caller's own or
   `extension`'s. The result's `overlay` identifies it and is the surface its content is rendered through.
   `sdux.close` may be sent by the opener or by the content's owner. The handshake's `overlays` lists the
-  kinds the portal offers. See [overlays.md](overlays.md).
+  kinds the portal offers. While an overlay is open, the host does not time out the requests its opener
+  was already handling when it asked. See [overlays.md](overlays.md).
 - `sdux.getToken` asks the portal for an access token. `resource` is `self`, a shared resource the
   extension's manifest requires, or omitted for the portal's default. The handshake's `tokens` is
   `{ resources: { <name>: { origins? } }, default? }`: what this extension may ask for. See [tokens.md](tokens.md).

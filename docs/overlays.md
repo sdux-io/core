@@ -39,8 +39,14 @@ const picked = await ext.open({ kind: 'dialog', title: 'Choose a customer', exte
 
 - `ext.open` returns a promise for how the overlay ended, with a `close()`
   method to close it from the opener's side. It rejects if the portal refuses.
-- An action handler that awaits a dialog stays pending until the dialog
-  closes. That is fine for a question; for an aside, do not await it.
+- Awaiting a dialog inside an action handler is fine, however long the user
+  takes. When an extension opens an overlay, the host stops timing the
+  requests that extension was already handling, since one of them is now
+  waiting on the user, and times them afresh once the overlay closes.
+  Anything invoked after the overlay opened is timed as usual. So a form's
+  submit handler can ask "are you sure?" and return its result afterwards.
+- Do not await an aside in a handler: the page stays usable while it is
+  open, and the action would stay unfinished for as long as it is.
 - `ext.host.overlays` lists the kinds this portal offers. A portal that draws
   neither refuses every request.
 - `title` is plain text for the portal's frame. `size` (`sm`, `md`, `lg`) is a hint.
