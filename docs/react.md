@@ -144,6 +144,12 @@ useSduxEvent('navigate', ({ target }) => target.kind === 'internal' && router.na
 in-process, so a portal's components can be tested with a real host and a
 real extension SDK in jsdom. This package's own tests are written that way.
 
+When you replace `standardComponents` with components from your own design
+system, run the conformance cases against them: they check that each
+component still shows what it was sent and sends back the events its
+contract promises. The adapter is a few lines; see
+[conformance.md](conformance.md).
+
 ## Example
 
 [`examples/portal-react`](../examples/portal-react) is the reference portal

@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "node dev.mjs",
     "e2e": "node e2e/smoke.cjs",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
   },
   "dependencies": {
     "@sdux/components": "workspace:*",
@@ -19,7 +20,9 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "esbuild": "^0.25.0",
+    "jsdom": "^26.1.0",
     "playwright": "1.63.0",
-    "typescript": "^5.9.0"
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.7"
   }
 }

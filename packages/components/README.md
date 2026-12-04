@@ -33,6 +33,26 @@ const host = createHost({ surfaces: ['main'], components: standardDefinitions })
 | `standard` | The same, one by one: `standard.button`, `standard.table`... |
 | `ui` | A typed builder for each |
 | `StandardComponents` | The props of each type |
+| `standardConformance` | From `@sdux/components/conformance`: test cases a renderer of this vocabulary must pass |
+
+## Checking a renderer
+
+A definition says what a portal sends back as well as what it accepts. To
+check that your renderer does, run the published cases with the harness in
+`@sdux/core/testing`, in any test runner with a DOM:
+
+```ts
+import { standardDefinitions } from '@sdux/components';
+import { standardConformance } from '@sdux/components/conformance';
+import { conformance } from '@sdux/core/testing';
+
+for (const check of conformance(adapter, standardConformance, { components: standardDefinitions })) {
+  it(check.name, check.run);
+}
+```
+
+See [docs/conformance.md](https://github.com/sdux-io/core/blob/main/docs/conformance.md)
+for the adapter.
 
 ## A model for your own
 

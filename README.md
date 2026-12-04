@@ -343,8 +343,9 @@ More in [docs/tokens.md](docs/tokens.md).
 | `@sdux/core` | Protocol types, `RpcPeer`, transports, tree schema and validation, `defineComponent`, JSON Schema interpreter |
 | `@sdux/core/host` | `createHost`, manifests, iframe connector, component registry, `FormController`, `bindHistory` |
 | `@sdux/core/extension` | `connect`, `startWorker`, `h` / `builder`, route patterns |
-| `@sdux/core/testing` | In-process connector for unit tests |
+| `@sdux/core/testing` | In-process connector for unit tests; `conformance`, the harness that checks a renderer against component contracts |
 | `@sdux/components` | The standard vocabulary: `standardDefinitions`, `ui` builders, prop types |
+| `@sdux/components/conformance` | `standardConformance`: the cases a renderer of the standard vocabulary must pass |
 | `@sdux/react` | `SduxProvider`, `SduxSurface`, `standardComponents`, hooks for components and for the portal's own UI |
 
 ## Examples
@@ -377,6 +378,7 @@ portal. The extensions are served from a different origin
 | [docs/protocol.md](docs/protocol.md) | Wire protocol reference |
 | [docs/security.md](docs/security.md) | Isolation model and what a portal must do |
 | [docs/components.md](docs/components.md) | Component contracts: defining, checking, versioning and sharing them |
+| [docs/conformance.md](docs/conformance.md) | Checking that a renderer honours the contracts it offers |
 | [docs/forms.md](docs/forms.md) | Schemas across the boundary, validation tiers, conditional elements |
 | [docs/routing.md](docs/routing.md) | Mounts, route patterns, navigation |
 | [docs/partials.md](docs/partials.md) | Embedding one extension's UI in another's page, and grants |
@@ -391,7 +393,7 @@ Requires Node 20 or later and [pnpm](https://pnpm.io) 10.
 
 ```sh
 pnpm install
-pnpm test          # unit tests
+pnpm test          # unit tests, and the conformance cases against both reference renderers
 pnpm typecheck
 pnpm build
 pnpm examples      # portals on http://localhost:5173 (DOM) and :5175 (React), extensions on http://127.0.0.1:5174
