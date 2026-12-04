@@ -1,0 +1,149 @@
+# A portal in React
+
+`@sdux/react` draws what extensions describe with React components, and gives
+the portal's own UI hooks onto the host. It sits on top of `@sdux/core`: the
+host, the protocol and the extensions are unchanged, and an extension cannot
+tell which kind of portal it is running in.
+
+```sh
+npm install @sdux/core @sdux/react
+```
+
+React 18.2 or later.
+
+## A minimal portal
+
+```tsx
+import { createHost } from '@sdux/core/host';
+import { SduxProvider, SduxSurface, standardComponents, useSduxHistory, useSduxRoute } from '@sdux/react';
+
+const host = createHost({ surfaces: ['main'], components: Object.keys(standardComponents) });
+host.register({ id: 'billing', entry: 'https://billing.example.com/extension/' });
+
+function Portal() {
+  const router = useSduxHistory(host); // the address bar decides which extension is shown
+  return (
+    <SduxProvider host={host} router={router}>
+      <Page />
+    </SduxProvider>
+  );
+}
+
+function Page() {
+  const { extensionId } = useSduxRoute();
+  return <SduxSurface extension={extensionId} empty={<p>Nothing here yet.</p>} />;
+}
+```
+
+Create the host once, outside any component. `<SduxSurface>` shows what one
+extension has put on one surface and follows every render and update.
+
+Because React changes the page in place, focus, scroll position and what the
+user has typed survive an extension's re-render with no extra work. Form
+state is kept per `sdux.form`; give forms an `id` so it also survives the
+form moving within the tree. It is dropped when `extension` changes.
+
+## Your own components
+
+`standardComponents` implements every standard component type in plain HTML
+with class names and no styling. It is enough to get going and to run the
+examples. To use your design system, replace entries; to offer more than the
+standard vocabulary, add entries under your own namespace:
+
+```tsx
+import { standardComponents, useSduxAction, type SduxComponent } from '@sdux/react';
+
+const Button: SduxComponent = ({ node, root }) => {
+  const invoke = useSduxAction();
+  return (
+    <MyButton {...root} kind={node.props?.variant} onClick={() => void invoke(node.props?.onClick).catch(() => {})}>
+      {String(node.props?.label ?? '')}
+    </MyButton>
+  );
+};
+
+const components = { ...standardComponents, 'sdux.button': Button, 'acme.chart': Chart };
+const host = createHost({ surfaces: ['main'], components: Object.keys(components) });
+// <SduxProvider host={host} components={components}>
+```
+
+A component receives:
+
+| Prop | What it is |
+| --- | --- |
+| `node` | The node to draw. `node.props` is JSON the host has validated; read it defensively all the same |
+| `root` | Attributes to spread on the outermost element (`data-sdux-id`, `data-sdux-type`, and `inert` while a form disables the node) |
+| `children` | The node's children, already rendered |
+| `disabled` | True while a form's `enabledWhen` says the node is not usable |
+
+Hooks for writing components:
+
+| Hook | Use it for |
+| --- | --- |
+| `useSduxAction()` | Firing an action prop: `invoke(node.props.onClick, event)`. It goes to the extension that owns the node |
+| `useSduxLink(href)` | Turning an extension's link into a safe `href` and a `navigate()` |
+| `useSduxField(node, initial)` | An input: its value, `setValue`, `commit` (fires `onChange`), the error to show, and attributes for the control |
+| `useSduxForm()` | The `FormController` of the enclosing form, re-rendering when it changes |
+| `<SduxChildren node={…} />` | Rendering the children of some other node, as tabs do for the active tab |
+
+Two rules keep a component safe, the same as in any portal: put text on the
+page only as React text (never `dangerouslySetInnerHTML`), and have event
+handlers do nothing but hand an action back through `useSduxAction`.
+
+A type with no entry is drawn by `fallback` ("Unsupported component"), and a
+component that throws is replaced by a placeholder without taking the page
+down.
+
+## The portal's own UI
+
+| Hook | Gives you |
+| --- | --- |
+| `useSduxRoute()` | `{ url, extensionId, pending, notFound, title, error }` for where the portal is |
+| `useSduxExtensions()` | Every registered extension with its status |
+| `useSduxOverlays()` | The dialogs and asides that are open |
+| `useSduxEvent(name, listener)` | Any host event, such as `notify` for toasts or `violation` for diagnostics |
+| `useSduxNavigate()` | Going to a portal URL |
+| `useSduxHost()` | The host itself: `unload`, `closeOverlay`, `call`... |
+
+### Dialogs and asides
+
+The frame is the portal's to draw, including the title and which extension
+the content is from. `<SduxOverlayContent>` is the inside:
+
+```tsx
+function Overlays() {
+  const host = useSduxHost();
+  return useSduxOverlays().map((overlay) => (
+    <MyDialog key={overlay.id} title={overlay.title} modal={overlay.kind === 'dialog'} onClose={() => host.closeOverlay(overlay.id)}>
+      <SduxOverlayContent overlay={overlay} />
+    </MyDialog>
+  ));
+}
+```
+
+Enable the kinds you draw with `createHost({ overlays: { dialog: true, aside: true } })`.
+
+### Routing
+
+`useSduxHistory(host)` connects the host to the address bar, and suits a
+portal with no router of its own. With React Router or similar, give
+`<SduxProvider>` a `router` of your own instead, and tell the host when the
+location changes:
+
+```tsx
+const router = { href: (url: string) => `/apps${url}`, navigate: (url: string) => navigate(`/apps${url}`) };
+useEffect(() => void host.navigate(pathBelowApps), [pathBelowApps]);
+useSduxEvent('navigate', ({ target }) => target.kind === 'internal' && router.navigate(target.url)); // inside the provider
+```
+
+## Testing
+
+`createMemoryConnector` from `@sdux/core/testing` runs an extension
+in-process, so a portal's components can be tested with a real host and a
+real extension SDK in jsdom. This package's own tests are written that way.
+
+## Example
+
+[`examples/portal-react`](../examples/portal-react) is the reference portal
+written with this package. It loads the same extensions as the plain-DOM
+portal and passes the same browser test.

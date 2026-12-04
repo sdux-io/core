@@ -57,7 +57,9 @@ touch the portal's DOM, styles, cookies or other extensions.
   draws the frame and can always close it.
 - **Token brokering.** Extensions get access tokens only from the portal,
   each for an audience the portal has agreed to.
-- **No runtime dependencies.**
+- **React bindings.** `@sdux/react` draws trees with React and replaceable
+  components; the core itself stays framework-free.
+- **No runtime dependencies** in the core.
 
 ## How it works
 
@@ -85,9 +87,10 @@ touch the portal's DOM, styles, cookies or other extensions.
 
 ```sh
 npm install @sdux/core
+npm install @sdux/react   # optional: for a portal written in React
 ```
 
-The package is ESM-only, ships its own TypeScript types and needs Node 20 or
+The packages are ESM-only, ship their own TypeScript types and need Node 20 or
 later for tooling. Until the first npm release, build it from this repository
 (see [Development](#development)).
 
@@ -153,6 +156,31 @@ await host.load('billing');
 
 The host validates everything an extension sends before you see it.
 [docs/security.md](docs/security.md) lists what remains the portal's job.
+
+In React, `@sdux/react` does the drawing:
+
+```tsx
+import { SduxProvider, SduxSurface, standardComponents, useSduxHistory, useSduxRoute } from '@sdux/react';
+
+const host = createHost({ surfaces: ['main'], components: Object.keys(standardComponents) });
+
+function Portal() {
+  const router = useSduxHistory(host);
+  return (
+    <SduxProvider host={host} router={router}>
+      <Page />
+    </SduxProvider>
+  );
+}
+
+function Page() {
+  const { extensionId } = useSduxRoute();
+  return <SduxSurface extension={extensionId} />;
+}
+```
+
+Replace entries of `standardComponents` with your own design system. More in
+[docs/react.md](docs/react.md).
 
 ## Core concepts
 
@@ -290,14 +318,16 @@ More in [docs/tokens.md](docs/tokens.md).
 | `@sdux/core/host` | `createHost`, manifests, iframe connector, component registry, `FormController`, `bindHistory` |
 | `@sdux/core/extension` | `connect`, `startWorker`, `h` / `ui` builders, route patterns |
 | `@sdux/core/testing` | In-process connector for unit tests |
+| `@sdux/react` | `SduxProvider`, `SduxSurface`, `standardComponents`, hooks for components and for the portal's own UI |
 
 ## Examples
 
-The repository includes a reference portal and three extensions:
+The repository includes a reference portal, written twice, and three extensions:
 
 | Path | What it is |
 | --- | --- |
 | [`examples/portal-vanilla`](examples/portal-vanilla) | Reference portal: a plain-DOM implementation of the standard components |
+| [`examples/portal-react`](examples/portal-react) | The same portal built with `@sdux/react`, loading the same extensions |
 | [`examples/extension-hello`](examples/extension-hello) | A well-behaved extension: tabs, buttons, table, routes and a Zod-backed form |
 | [`examples/extension-customers`](examples/extension-customers) | Offers a live partial that `hello` embeds in its invoice page and opens in an aside |
 | [`examples/extension-rogue`](examples/extension-rogue) | A hostile extension that tries to break out, run in a worker |
@@ -309,8 +339,9 @@ pnpm install
 pnpm examples
 ```
 
-Then open <http://localhost:5173>. The extensions are served from a different
-origin (`http://127.0.0.1:5174`), as they would be in production.
+Then open <http://localhost:5173>, or <http://localhost:5175> for the React
+portal. The extensions are served from a different origin
+(`http://127.0.0.1:5174`), as they would be in production.
 
 ## Documentation
 
@@ -324,6 +355,7 @@ origin (`http://127.0.0.1:5174`), as they would be in production.
 | [docs/state.md](docs/state.md) | State and live views: keeping several surfaces in step |
 | [docs/overlays.md](docs/overlays.md) | Dialogs and asides opened by extensions |
 | [docs/tokens.md](docs/tokens.md) | Access tokens issued by the portal for extensions |
+| [docs/react.md](docs/react.md) | Building a portal with `@sdux/react` |
 
 ## Development
 
@@ -334,11 +366,12 @@ pnpm install
 pnpm test          # unit tests
 pnpm typecheck
 pnpm build
-pnpm examples      # portal on http://localhost:5173, extensions on http://127.0.0.1:5174
-pnpm e2e           # browser smoke test; first run: pnpm --filter sdux-examples exec playwright install chromium
+pnpm examples      # portals on http://localhost:5173 (DOM) and :5175 (React), extensions on http://127.0.0.1:5174
+pnpm e2e           # browser smoke test of both portals; first run: pnpm --filter sdux-examples exec playwright install chromium
 ```
 
-The library lives in [`packages/core`](packages/core); everything under
+The libraries live in [`packages/core`](packages/core) and
+[`packages/react`](packages/react); everything under
 [`examples`](examples) is for development and demonstration only and is not
 published.
 

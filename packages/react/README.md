@@ -1,0 +1,44 @@
+# @sdux/react
+
+React renderer and hooks for building an [SDUX](https://github.com/sdux-io/core)
+portal: a page that draws UI described by independently hosted, sandboxed
+extensions.
+
+```sh
+npm install @sdux/core @sdux/react
+```
+
+```tsx
+import { createHost } from '@sdux/core/host';
+import { SduxProvider, SduxSurface, standardComponents, useSduxHistory, useSduxRoute } from '@sdux/react';
+
+const host = createHost({ surfaces: ['main'], components: Object.keys(standardComponents) });
+host.register({ id: 'billing', entry: 'https://billing.example.com/extension/' });
+
+function Portal() {
+  const router = useSduxHistory(host);
+  return (
+    <SduxProvider host={host} router={router}>
+      <Page />
+    </SduxProvider>
+  );
+}
+
+function Page() {
+  const { extensionId } = useSduxRoute();
+  return <SduxSurface extension={extensionId} />;
+}
+```
+
+- `standardComponents` implements every standard component in plain HTML;
+  replace entries with your design system.
+- Hooks for components (`useSduxAction`, `useSduxField`, `useSduxLink`) and
+  for the portal's own UI (`useSduxRoute`, `useSduxExtensions`,
+  `useSduxOverlays`, `useSduxEvent`).
+- Works with React 18.2 and later.
+
+Full guide: [docs/react.md](https://github.com/sdux-io/core/blob/main/docs/react.md).
+
+## Licence
+
+[MIT](LICENSE)

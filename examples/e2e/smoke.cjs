@@ -10,9 +10,28 @@ const SHOTS = process.env.SDUX_E2E_SHOTS; // optional directory for screenshots
 async function main() {
   process.env.PORTAL_PORT ??= '5183';
   process.env.EXTENSION_PORT ??= '5184';
+  process.env.REACT_PORTAL_PORT ??= '5185';
   const { start } = await import('../dev.mjs');
   const server = await start();
   const browser = await chromium.launch();
+  // The same walk through both portals: the plain-DOM one and the React one.
+  const only = process.env.SDUX_E2E_PORTAL;
+  let total = 0;
+  try {
+    for (const [portal, url] of Object.entries(server.portals)) {
+      if (only && only !== portal) continue;
+      console.log(`\n${portal} portal`);
+      total += await walk(browser, portal, url);
+    }
+    console.log(`\n${total} steps passed`);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+}
+
+async function walk(browser, portal, url) {
+  const server = { url };
   const steps = [];
   const step = async (name, fn) => {
     await fn();
@@ -20,16 +39,18 @@ async function main() {
     console.log(`  ok  ${name}`);
   };
 
-  try {
+  {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
+    // SDUX_E2E_CONSOLE=1 prints what the portal page logged, e.g. to look for framework warnings.
+    if (process.env.SDUX_E2E_CONSOLE) page.on('console', (message) => console.log(`   [${message.type()}] ${message.text().slice(0, 300)}`));
     await page.goto(server.url);
     const main = page.locator('#main');
     const log = page.locator('#log');
     const open = (id) => page.locator(`[data-extension="${id}"] button`, { hasText: 'Open' }).click();
     const status = (id) => page.locator(`[data-extension="${id}"] .ext-status`);
-    const shot = (name) => SHOTS && page.screenshot({ path: `${SHOTS}/${name}.png` });
+    const shot = (name) => SHOTS && page.screenshot({ path: `${SHOTS}/${portal}-${name}.png` });
 
     await step('extension loads in a sandboxed, hidden, cross-origin iframe', async () => {
       await open('hello');
@@ -274,10 +295,8 @@ async function main() {
     });
 
     assert.deepEqual(errors, [], 'the portal page threw');
-    console.log(`\n${steps.length} steps passed`);
-  } finally {
-    await browser.close();
-    server.close();
+    await page.close();
+    return steps.length;
   }
 }
 
