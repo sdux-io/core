@@ -160,3 +160,14 @@ ties a live view to part of it:
 const invoice = watch<Invoice>(ext, doc.getMap('invoice'));
 await ext.view('main', () => summary(invoice.get()));
 ```
+
+## A worked example
+
+[`examples/extension-notes`](../examples/extension-notes) puts the pieces
+together: the extension syncs a Yjs document with a Hocuspocus server, using
+a token from the portal, and shares it with `shareDoc`. The React portal's
+`acme.rich-text` component
+([`editor.tsx`](../examples/portal-react/src/editor.tsx)) binds TipTap to it
+with `useSduxDoc`, carets included. A live view on the same page shows a word
+count and a flag from the document through `watch`. Run `pnpm examples` and
+open <http://localhost:5175/notes> in two windows.

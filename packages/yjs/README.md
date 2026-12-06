@@ -91,6 +91,8 @@ defineComponent<{ content: SduxChannel }>({ type: 'acme.editor', channels: { con
   limit. If the portal lowered that limit, pass a matching `frameLength`.
 
 More in [docs/channels.md](https://github.com/sdux-io/core/blob/main/docs/channels.md).
+A complete example with TipTap and Hocuspocus is in
+[examples/extension-notes](https://github.com/sdux-io/core/tree/main/examples/extension-notes).
 
 ## Licence
 

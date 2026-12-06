@@ -7,8 +7,10 @@
       "@sdux/core/*": ["../packages/core/src/*/index.ts"],
       "@sdux/components": ["../packages/components/src/index.ts"],
       "@sdux/components/*": ["../packages/components/src/*.ts"],
-      "@sdux/react": ["../packages/react/src/index.ts"]
+      "@sdux/react": ["../packages/react/src/index.ts"],
+      "@sdux/yjs": ["../packages/yjs/src/index.ts"],
+      "@sdux/yjs/*": ["../packages/yjs/src/*.ts"]
     }
   },
-  "include": ["portal-vanilla", "portal-react", "portal-shared", "extension-hello", "extension-customers", "extension-rogue"]
+  "include": ["portal-vanilla", "portal-react", "portal-shared", "extension-hello", "extension-customers", "extension-rogue", "extension-notes"]
 }
