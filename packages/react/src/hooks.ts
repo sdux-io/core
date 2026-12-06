@@ -1,6 +1,6 @@
-import { isAction, isSafeUrl, type Json, type SduxNode } from '@sdux/core';
-import { bindHistory, FormController, type HistoryBinding, type HistoryOptions, type HostEvents, type OverlayState, type SduxHost } from '@sdux/core/host';
-import { useCallback, useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { isAction, isChannel, isSafeUrl, type Json, type SduxChannel, type SduxNode } from '@sdux/core';
+import { bindHistory, FormController, type HistoryBinding, type HistoryOptions, type HostChannel, type HostEvents, type OverlayState, type SduxHost } from '@sdux/core/host';
+import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { FormContext, useOwner, useRuntime, type FormBinding } from './context';
 import type { SduxExtensionInfo, SduxRouteState } from './store';
 
@@ -86,6 +86,31 @@ export function useSduxAction(): (descriptor: unknown, event?: Json) => Promise<
     },
     [host, extensionId, onActionError],
   );
+}
+
+/**
+ * The portal's end of a channel a node carries, or undefined for a prop that
+ * is not one. It belongs to the extension that owns the node. Subscribe in an
+ * effect and return what `subscribe` gives you:
+ *
+ *     const channel = useSduxChannel(node.props?.content);
+ *     useEffect(() => channel?.subscribe((data) => apply(data)), [channel]);
+ *
+ * If the extension closes the channel and opens it afresh, the component
+ * re-renders with the new one.
+ */
+export function useSduxChannel(ref: unknown): HostChannel | undefined {
+  const { host } = useRuntime();
+  const extensionId = useOwner();
+  const [generation, renew] = useState(0);
+  const { $channel, protocol, mode } = isChannel(ref) ? ref : ({} as Partial<SduxChannel>);
+  const channel = useMemo(
+    () => ($channel === undefined ? undefined : host.channel(extensionId, { $channel, protocol: protocol!, mode: mode! })),
+    // `generation` is here so that a closed channel is asked for again.
+    [host, extensionId, $channel, protocol, mode, generation],
+  );
+  useEffect(() => channel?.onClose(() => renew((count) => count + 1)), [channel]);
+  return channel;
 }
 
 export interface SduxLink {

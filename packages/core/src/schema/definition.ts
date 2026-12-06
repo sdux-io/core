@@ -1,7 +1,7 @@
 import { ErrorCode, RpcError } from '../protocol/errors';
 import type { Json, JsonObject } from '../protocol/jsonrpc';
 import { compileSchema, findSchemaProblem, type CompiledSchema, type JsonSchema, type SchemaIssue } from './json-schema';
-import { isAction, type SduxNode } from './node';
+import { CHANNEL_PROTOCOL_PATTERN, isAction, isChannel, type SduxNode } from './node';
 
 /**
  * The contract for one component type: what an extension may send and what
@@ -32,6 +32,13 @@ export interface ComponentDefinition<Props extends object = JsonObject> {
    * payload the portal passes to `host.invoke` when it fires.
    */
   readonly events?: Readonly<Record<string, JsonSchema>>;
+  /**
+   * The props that are channels, each with the protocol the component speaks
+   * over it, e.g. `{ content: { protocol: 'yjs' } }`. What flows through a
+   * channel is not checked by the host: the component must treat it as it
+   * would anything else an extension sends.
+   */
+  readonly channels?: Readonly<Record<string, ChannelContract>>;
   /** Which children are allowed: `any` (the default), `none`, or a list of component types. */
   readonly children?: 'any' | 'none' | readonly string[];
   /**
@@ -43,6 +50,11 @@ export interface ComponentDefinition<Props extends object = JsonObject> {
   readonly field?: FieldContract;
   /** Carries the TypeScript type of the props. Never set. */
   readonly __props?: Props;
+}
+
+export interface ChannelContract {
+  /** The protocol spoken over the channel. A reference naming another is refused. */
+  readonly protocol: string;
 }
 
 export interface FieldContract {
@@ -76,7 +88,7 @@ const TYPE_PATTERN = /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$/;
 export function defineComponent<Props extends object = JsonObject>(
   definition: Omit<ComponentDefinition<Props>, '__props'>,
 ): ComponentDefinition<Props> {
-  const { type, version, props, events, children, field } = definition;
+  const { type, version, props, events, channels, children, field } = definition;
   const bad = (message: string): never => {
     throw new Error(`Component definition "${String(type)}": ${message}`);
   };
@@ -89,6 +101,10 @@ export function defineComponent<Props extends object = JsonObject>(
   for (const [name, schema] of Object.entries(events ?? {})) {
     const problem = findSchemaProblem(schema);
     if (problem) bad(`event "${name}" schema: ${problem}`);
+  }
+  for (const [name, contract] of Object.entries(channels ?? {})) {
+    if (typeof contract?.protocol !== 'string' || !CHANNEL_PROTOCOL_PATTERN.test(contract.protocol)) bad(`channel "${name}" must name its protocol`);
+    if (events && name in events) bad(`"${name}" cannot be both an event and a channel`);
   }
   if (children !== undefined && children !== 'any' && children !== 'none') {
     if (!Array.isArray(children) || children.some((child) => typeof child !== 'string' || !TYPE_PATTERN.test(child))) {
@@ -105,6 +121,7 @@ interface Compiled {
   definition: ComponentDefinition<object>;
   props: CompiledSchema | undefined;
   events: string[];
+  channels: [prop: string, protocol: string][];
   children: ReadonlySet<string> | 'none' | undefined;
 }
 
@@ -135,6 +152,7 @@ export class ComponentCatalog {
         definition,
         props: definition.props === undefined ? undefined : compileSchema(definition.props),
         events: Object.keys(definition.events ?? {}),
+        channels: Object.entries(definition.channels ?? {}).map(([prop, contract]) => [prop, contract.protocol]),
         children: definition.children === undefined || definition.children === 'any' ? undefined : definition.children === 'none' ? 'none' : new Set(definition.children),
       });
     }
@@ -150,6 +168,11 @@ export class ComponentCatalog {
     const versions: Record<string, number> = {};
     for (const [type, { definition }] of this.compiled) versions[type] = definition.version ?? 1;
     return versions;
+  }
+
+  /** Every channel protocol some definition speaks. */
+  protocols(): string[] {
+    return [...new Set([...this.compiled.values()].flatMap((entry) => entry.channels.map(([, protocol]) => protocol)))];
   }
 
   definition(type: string): ComponentDefinition<object> | undefined {
@@ -181,6 +204,12 @@ export class ComponentCatalog {
     const props = node.props ?? {};
     for (const name of entry.events) {
       if (props[name] !== undefined && !isAction(props[name])) fail(`prop "${name}" must be an action`);
+    }
+    for (const [name, protocol] of entry.channels) {
+      const value = props[name];
+      if (value === undefined) continue;
+      if (!isChannel(value)) fail(`prop "${name}" must be a channel`);
+      else if (value.protocol !== protocol) fail(`prop "${name}" must be a "${protocol}" channel, not "${value.protocol}"`);
     }
     const issue = entry.props?.validate(props)[0];
     if (issue) fail(describe(issue));

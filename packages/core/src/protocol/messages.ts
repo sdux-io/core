@@ -20,6 +20,10 @@ export const HostMethod = {
   Open: 'sdux.open',
   /** Close an overlay this extension opened, or one it is the content of. */
   Close: 'sdux.close',
+  /** Notification: a message for whoever is listening to one of this extension's channels. */
+  ChannelSend: 'sdux.channelSend',
+  /** Notification: the extension is done with a channel. */
+  ChannelClose: 'sdux.channelClose',
 } as const;
 
 /** `dialog` is modal: the page waits. `aside` sits beside the page, which stays usable. */
@@ -44,6 +48,12 @@ export const ExtensionMethod = {
   PartialDisposed: 'sdux.partialDisposed',
   /** Notification to the opener: an overlay it opened is gone. */
   Closed: 'sdux.closed',
+  /** Notification: a portal component started listening to a channel. */
+  ChannelOpen: 'sdux.channelOpen',
+  /** Notification: nothing in the portal is listening to a channel any more. */
+  ChannelClosed: 'sdux.channelClosed',
+  /** Notification: a message from a portal component. Only sent on a `write` channel. */
+  ChannelMessage: 'sdux.channelMessage',
 } as const;
 
 export type HandshakeParams = { protocolVersion: string; sdk?: string };
@@ -63,6 +73,8 @@ export type HandshakeResult = {
   metadata: Json;
   /** The kinds of overlay the portal can show. Empty means none. */
   overlays: OverlayKind[];
+  /** The channel protocols the portal's components speak. Empty means none. */
+  channels: string[];
   /** The token resources this extension may ask for with `sdux.getToken`. */
   tokens: {
     /** By resource name. `origins`, if given, is where that token is meant to be sent. */
@@ -124,6 +136,8 @@ export type OpenResult = { overlay: string };
 export type CloseParams = { overlay: string; value?: Json };
 /** Sent with `sdux.closed`. `dismissed` means the user or the portal closed it, not the extensions involved. */
 export type ClosedParams = { overlay: string; dismissed: boolean; value?: Json };
+/** Sent with every channel method. `data` is text: a protocol with binary messages encodes them. */
+export type ChannelParams = { channel: string; data?: string };
 export type PartialResult = { notFound?: boolean };
 /** What a route handler may tell the portal. */
 export type RouteResult = { title?: string; notFound?: boolean };

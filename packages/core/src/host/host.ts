@@ -7,6 +7,7 @@ import {
   SDUX_NAMESPACE,
   isCompatibleVersion,
   type ActionInvocation,
+  type ChannelParams,
   type ClosedParams,
   type HandshakeResult,
   type OverlayKind,
@@ -19,7 +20,7 @@ import { RpcPeer } from '../rpc/peer';
 import type { PartialStatus } from '../schema/components';
 import { ComponentCatalog, type AnyComponentDefinition } from '../schema/definition';
 import { BUILTIN_FORMATS } from '../schema/json-schema';
-import { findNode, isAction, resolveContext, type SduxAction, type SduxNode } from '../schema/node';
+import { findNode, isAction, isChannel, resolveContext, type ChannelMode, type SduxAction, type SduxChannel, type SduxNode } from '../schema/node';
 import { validateContext, validateProps, validateTree, type TreeLimits } from '../schema/validate';
 import { createIframeConnector, type Connection, type Connector } from './connector';
 import { Emitter } from './emitter';
@@ -82,6 +83,48 @@ export interface OverlayState {
   tree?: SduxNode;
 }
 
+/**
+ * The portal's end of a channel an extension put in a tree. A component gets
+ * one from `host.channel` and listens for as long as it is on screen.
+ */
+export interface HostChannel {
+  readonly id: string;
+  readonly extensionId: string;
+  readonly protocol: string;
+  readonly mode: ChannelMode;
+  /** True once the extension closed the channel or stopped running. Nothing more will arrive. */
+  readonly closed: boolean;
+  /**
+   * Listen for the extension's messages. The extension is told the channel is
+   * open each time a listener arrives where there was none, and closed a
+   * moment after the last one leaves. Returns a function that stops listening.
+   */
+  subscribe(listener: (data: string) => void): () => void;
+  /** Send to the extension. Throws on a `read` channel; dropped once the channel is closed. */
+  send(data: string): void;
+  /** Run when the channel closes for good. Returns a function that removes the listener. */
+  onClose(listener: () => void): () => void;
+}
+
+export interface ChannelOptions {
+  /** Protocols to advertise beyond those the component definitions name. */
+  protocols?: string[];
+  /** The longest message accepted from an extension, in characters. Default 1 000 000. */
+  maxMessageLength?: number;
+  /** How long after the last listener leaves a channel the extension is told. Default 250 ms. */
+  lingerMs?: number;
+}
+
+interface ChannelEntry {
+  handle: HostChannel;
+  listeners: Set<(data: string) => void>;
+  closeListeners: Set<() => void>;
+  /** Whether the extension has been told someone is listening. */
+  open: boolean;
+  closed: boolean;
+  linger?: ReturnType<typeof setTimeout>;
+}
+
 export interface OverlayLimit {
   /** How many may be open at once. Default 3 for dialogs, 1 for asides. */
   max?: number;
@@ -141,6 +184,8 @@ export interface HostOptions {
    * leave a kind out (or the option) and requests for it are refused.
    */
   overlays?: { dialog?: boolean | OverlayLimit; aside?: boolean | OverlayLimit };
+  /** Limits for channels, and protocols to advertise. */
+  channels?: ChannelOptions;
   /** Lets extensions ask the portal for access tokens. Without it, none are issued. */
   tokens?: TokenOptions;
 }
@@ -196,6 +241,8 @@ interface ExtensionRecord {
   partials: Map<string, PartialMount>;
   /** Partials embedded in this extension's surfaces: surface, then node key. */
   embeds: Map<string, Map<string, PartialMount>>;
+  /** Channels of this extension the portal has asked for, by id. */
+  channels: Map<string, ChannelEntry>;
   status: ExtensionStatus;
   /** What the portal renders from: actions carry their resolved context. */
   trees: Map<string, SduxNode>;
@@ -279,6 +326,7 @@ export class SduxHost {
       sources: new Map(),
       partials: new Map(),
       embeds: new Map(),
+      channels: new Map(),
       handshook: false,
       missed: 0,
     });
@@ -517,6 +565,108 @@ export class SduxHost {
     return this.send(extensionId, `${extensionId}.${method}`, params);
   }
 
+  /**
+   * The portal's end of a channel found in a tree. Pass the id of the
+   * extension that owns the node: inside a partial, that is the partial's
+   * owner. Asking again for the same channel returns the same object, so
+   * every component showing it shares one.
+   */
+  channel(extensionId: string, ref: SduxChannel): HostChannel {
+    if (!isChannel(ref)) throw new RpcError(ErrorCode.InvalidParams, 'Not a channel reference');
+    if (splitMethod(ref.$channel)?.namespace !== extensionId) {
+      throw new RpcError(ErrorCode.Forbidden, `Channel "${ref.$channel}" does not belong to "${extensionId}"`);
+    }
+    const record = this.extensions.get(extensionId);
+    const existing = record?.channels.get(ref.$channel);
+    if (existing) {
+      if (existing.handle.protocol !== ref.protocol || existing.handle.mode !== ref.mode) {
+        throw new RpcError(ErrorCode.InvalidParams, `Channel "${ref.$channel}" is already in use as a ${existing.handle.mode} "${existing.handle.protocol}" channel`);
+      }
+      return existing.handle;
+    }
+
+    const id = ref.$channel;
+    const lingerMs = this.options.channels?.lingerMs ?? 250;
+    const active = () => (record?.status === 'active' ? record.peer : undefined);
+    const entry: ChannelEntry = {
+      listeners: new Set(),
+      closeListeners: new Set(),
+      open: false,
+      // A channel of an extension that is not running can never carry anything.
+      closed: !active(),
+      handle: {
+        id,
+        extensionId,
+        protocol: ref.protocol,
+        mode: ref.mode,
+        get closed() {
+          return entry.closed;
+        },
+        subscribe: (listener) => {
+          // A fresh function each time, so the same listener given twice is two subscriptions.
+          const wrapped = (data: string) => listener(data);
+          if (entry.closed) return () => {};
+          entry.listeners.add(wrapped);
+          clearTimeout(entry.linger);
+          entry.linger = undefined;
+          // Told every time a listener arrives where there was none, even if the extension was never told
+          // the last one left: whatever was sent in between reached nobody, and the newcomer needs it.
+          if (entry.listeners.size === 1) {
+            entry.open = true;
+            active()?.notify(ExtensionMethod.ChannelOpen, { channel: id } satisfies ChannelParams);
+          }
+          return () => {
+            if (!entry.listeners.delete(wrapped) || entry.listeners.size > 0 || entry.closed) return;
+            // Components come and go as a page redraws; only tell the extension once it has stayed quiet.
+            entry.linger = setTimeout(() => {
+              entry.linger = undefined;
+              entry.open = false;
+              active()?.notify(ExtensionMethod.ChannelClosed, { channel: id } satisfies ChannelParams);
+            }, lingerMs);
+          };
+        },
+        send: (data) => {
+          if (ref.mode === 'read') throw new Error(`Channel "${id}" is read-only: only the extension sends on it`);
+          if (typeof data !== 'string') throw new TypeError('Channel messages are strings');
+          if (!entry.closed) active()?.notify(ExtensionMethod.ChannelMessage, { channel: id, data } satisfies ChannelParams);
+        },
+        onClose: (listener) => {
+          if (entry.closed) return () => {};
+          entry.closeListeners.add(listener);
+          return () => void entry.closeListeners.delete(listener);
+        },
+      },
+    };
+    if (!entry.closed) record!.channels.set(id, entry);
+    return entry.handle;
+  }
+
+  /** End a channel for good: the extension closed it or is gone. */
+  private closeChannel(record: ExtensionRecord, entry: ChannelEntry): void {
+    if (entry.closed) return;
+    entry.closed = true;
+    entry.open = false;
+    clearTimeout(entry.linger);
+    record.channels.delete(entry.handle.id);
+    entry.listeners.clear();
+    const listeners = [...entry.closeListeners];
+    entry.closeListeners.clear();
+    for (const listener of listeners) {
+      try {
+        listener();
+      } catch (error) {
+        console.error('[sdux] channel close listener', error);
+      }
+    }
+  }
+
+  /** The channel a message from an extension names, having checked it is the extension's own. */
+  private ownChannel(record: ExtensionRecord, body: JsonObject, method: string): ChannelEntry | undefined {
+    const id = requireString(body, 'channel', method);
+    if (splitMethod(id)?.namespace !== record.manifest.id) throw new RpcError(ErrorCode.Forbidden, `Channel "${id}" is not yours`);
+    return record.channels.get(id);
+  }
+
   private send(extensionId: string, method: string, params: Json | undefined): Promise<Json> {
     const record = this.extensions.get(extensionId);
     if (!record?.peer || record.status !== 'active') {
@@ -609,6 +759,8 @@ export class SduxHost {
     record.connection = undefined;
     record.limiter = undefined;
     record.handshook = false;
+
+    for (const entry of [...record.channels.values()]) this.closeChannel(record, entry);
 
     // Overlays it opened close with it.
     for (const mount of [...this.openOverlays.values()]) {
@@ -756,6 +908,27 @@ export class SduxHost {
           this.endOverlay(mount, { dismissed: false, ...(body.value === undefined ? {} : { value: body.value }) });
           return null;
         }
+        case HostMethod.ChannelSend: {
+          const entry = this.ownChannel(record, body, method);
+          const max = this.options.channels?.maxMessageLength ?? 1_000_000;
+          if (typeof body.data !== 'string') throw new RpcError(ErrorCode.InvalidParams, `"${method}" requires a string "data"`);
+          if (body.data.length > max) throw new RpcError(ErrorCode.InvalidParams, `Channel message is too long (${body.data.length} characters; the limit is ${max})`);
+          // Nobody listening: drop it. A protocol that needs the message sends it again when told the channel is open.
+          if (!entry?.open) return null;
+          for (const listener of [...entry.listeners]) {
+            try {
+              listener(body.data);
+            } catch (error) {
+              console.error(`[sdux] channel listener for "${entry.handle.id}"`, error);
+            }
+          }
+          return null;
+        }
+        case HostMethod.ChannelClose: {
+          const entry = this.ownChannel(record, body, method);
+          if (entry) this.closeChannel(record, entry);
+          return null;
+        }
         case HostMethod.GetToken:
           return this.tokens.get(record.manifest, body);
         default:
@@ -801,6 +974,7 @@ export class SduxHost {
       surfaces: this.surfacesFor(record.manifest),
       metadata: (typeof metadata === 'function' ? metadata(record.manifest) : metadata) ?? null,
       overlays: OVERLAY_KINDS.filter((kind) => this.overlayLimit(kind) > 0),
+      channels: [...new Set([...this.components.protocols(), ...(this.options.channels?.protocols ?? [])])],
       tokens: this.tokens.describe(record.manifest),
     };
     record.handshook = true;

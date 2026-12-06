@@ -56,6 +56,9 @@ touch the portal's DOM, styles, cookies or other extensions.
   consumer `requires` them and the provider `permits` them.
 - **Live views.** A tree declared as a function of the extension's state is
   redrawn wherever it is shown when that state changes.
+- **Channels.** State that several people edit at once, such as a shared
+  document, is relayed between an extension and the component showing it
+  without going through render.
 - **Dialogs and asides.** An extension can ask for an overlay; the portal
   draws the frame and can always close it.
 - **Token brokering.** Extensions get access tokens only from the portal,
@@ -295,6 +298,25 @@ keys that nothing on screen shows any more.
 
 More in [docs/state.md](docs/state.md).
 
+### Channels
+
+For state the portal's side writes too, such as a document open in an editor
+component, an extension opens a channel and puts its reference in a prop:
+
+```ts
+const notes = ext.channel({ protocol: 'yjs', name: `notes/${id}` });
+notes.onOpen(() => notes.send(everythingSoFar()));
+notes.onMessage((edit) => apply(edit));
+
+await ext.render('main', editor({ content: notes.ref }));
+```
+
+`@sdux/yjs` builds shared Yjs documents on this: `shareDoc(ext, doc)` in the
+extension, `bindDoc(channel)` or `useSduxDoc(ref)` in the portal.
+
+The host relays the messages and does not read them; the component decides
+what its content may contain. More in [docs/channels.md](docs/channels.md).
+
 ### Dialogs and asides
 
 An extension can open a modal dialog or a side panel. The content is a
@@ -346,6 +368,7 @@ More in [docs/tokens.md](docs/tokens.md).
 | `@sdux/core/testing` | In-process connector for unit tests; `conformance`, the harness that checks a renderer against component contracts |
 | `@sdux/components` | The standard vocabulary: `standardDefinitions`, `ui` builders, prop types |
 | `@sdux/components/conformance` | `standardConformance`: the cases a renderer of the standard vocabulary must pass |
+| `@sdux/yjs` | Yjs documents over channels: `shareDoc` and `watch` for extensions, `bindDoc` for portals, `useSduxDoc` for React |
 | `@sdux/react` | `SduxProvider`, `SduxSurface`, `standardComponents`, hooks for components and for the portal's own UI |
 
 ## Examples
@@ -383,6 +406,7 @@ portal. The extensions are served from a different origin
 | [docs/routing.md](docs/routing.md) | Mounts, route patterns, navigation |
 | [docs/partials.md](docs/partials.md) | Embedding one extension's UI in another's page, and grants |
 | [docs/state.md](docs/state.md) | State and live views: keeping several surfaces in step |
+| [docs/channels.md](docs/channels.md) | Channels: state several people edit at once, relayed to a component |
 | [docs/overlays.md](docs/overlays.md) | Dialogs and asides opened by extensions |
 | [docs/tokens.md](docs/tokens.md) | Access tokens issued by the portal for extensions |
 | [docs/react.md](docs/react.md) | Building a portal with `@sdux/react` |
@@ -401,8 +425,8 @@ pnpm e2e           # browser smoke test of both portals; first run: pnpm --filte
 ```
 
 The libraries live in [`packages/core`](packages/core),
-[`packages/components`](packages/components) and
-[`packages/react`](packages/react); everything under
+[`packages/components`](packages/components),
+[`packages/react`](packages/react) and [`packages/yjs`](packages/yjs); everything under
 [`examples`](examples) is for development and demonstration only and is not
 published.
 

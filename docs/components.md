@@ -44,6 +44,7 @@ export const chart = defineComponent<{ points: number[]; kind?: 'line' | 'bar'; 
 | `version` | A whole number, default 1. See [Versions](#versions) |
 | `props` | JSON Schema for the props, leaving out the actions |
 | `events` | The props that are actions, each with a schema for the payload the portal sends when it fires |
+| `channels` | The props that are channels, each with the protocol the component speaks. See [channels.md](channels.md) |
 | `children` | `any` (the default), `none`, or a list of allowed child types |
 | `field` | For a form input: which prop holds its value. See [Form fields](#form-fields) |
 
