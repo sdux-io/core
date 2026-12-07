@@ -68,9 +68,17 @@ await ext.render('main', editor({ content: notes.ref }));
 - **`mode: 'read'`** makes the channel one-way. The portal's end refuses to
   send, so nothing a component does can reach the extension through it. Use
   it for data the user watches but does not edit.
-- **Messages are strings.** A protocol with binary messages encodes them,
-  for example as base64. The portal limits their length (1 000 000
-  characters by default), so a protocol splits anything larger.
+- **Messages are text or bytes.** `send` takes a string or a `Uint8Array`,
+  and a listener gets whichever was sent. The portal limits their length
+  (1 000 000 characters or bytes by default), so a protocol splits anything
+  larger.
+- **Bytes need both ends.** They cross the boundary as they are, with nothing
+  encoded, but only where the extension and the portal both said at handshake
+  that they take them. `channel.binary` says so, on either side; `send`
+  throws for bytes where it is false. A protocol that must work with older
+  builds checks it and falls back to text, as the Yjs binding does. A listener
+  must not change the bytes it is given: every listener on the channel is
+  handed the same array.
 - **Nothing is queued.** A message sent while nobody listens is not
   delivered later. `onOpen` is where a protocol catches a newcomer up.
 

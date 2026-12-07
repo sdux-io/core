@@ -90,6 +90,8 @@ const brief = (text: unknown, length = 120): string => {
 function trimmed(value: unknown, depth = 0): unknown {
   if (typeof value === 'string') return value.length > MAX_TEXT ? `${value.slice(0, MAX_TEXT)}… (${value.length} characters)` : value;
   if (depth > 40 || typeof value !== 'object' || value === null) return value;
+  // Channel data may be bytes: say how many, and keep none of them.
+  if (ArrayBuffer.isView(value)) return `‹${value.byteLength} bytes›`;
   if (Array.isArray(value)) return value.map((item) => trimmed(item, depth + 1));
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, trimmed(item, depth + 1)]));
 }

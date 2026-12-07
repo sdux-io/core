@@ -46,7 +46,7 @@ export function shareDoc(ext: Pick<SduxExtension, 'channel'>, doc: Y.Doc, option
     return existing;
   }
 
-  const link = new DocLink({ doc, awareness: options.awareness, side: 'extension', mode, post: (frame) => void channel.send(frame), frameLength: options.frameLength });
+  const link = new DocLink({ doc, awareness: options.awareness, side: 'extension', mode, post: (frame) => void channel.send(frame), binary: () => channel.binary, frameLength: options.frameLength });
   const stops = [channel.onOpen(() => link.hello()), channel.onMessage((frame) => link.receive(frame)), channel.onClose(() => link.forgetTheirs())];
   const share: SharedDoc = {
     ref: channel.ref,

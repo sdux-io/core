@@ -59,7 +59,12 @@ export const ExtensionMethod = {
   ChannelMessage: 'sdux.channelMessage',
 } as const;
 
-export type HandshakeParams = { protocolVersion: string; sdk?: string };
+export type HandshakeParams = {
+  protocolVersion: string;
+  sdk?: string;
+  /** Whether this extension takes bytes as channel data. Absent from SDKs that predate it. */
+  binary?: boolean;
+};
 export type HandshakeResult = {
   protocolVersion: string;
   /** The id the host knows this extension by. Its methods live under `<extensionId>.*`. */
@@ -80,6 +85,8 @@ export type HandshakeResult = {
   channels: string[];
   /** Whether the host takes `sdux.patch`. Absent from hosts that predate it. */
   patch?: boolean;
+  /** Whether the host takes and relays bytes as channel data. Absent from hosts that predate it. */
+  binary?: boolean;
   /**
    * What this extension could call when it connected, each with its contract
    * version (1 where there is no contract): the portal's own methods, and
@@ -149,8 +156,20 @@ export type OpenResult = { overlay: string };
 export type CloseParams = { overlay: string; value?: Json };
 /** Sent with `sdux.closed`. `dismissed` means the user or the portal closed it, not the extensions involved. */
 export type ClosedParams = { overlay: string; dismissed: boolean; value?: Json };
-/** Sent with every channel method. `data` is text: a protocol with binary messages encodes them. */
-export type ChannelParams = { channel: string; data?: string };
+/** What a channel message carries: text, or bytes where both ends said at handshake that they take them. */
+export type ChannelData = string | Uint8Array;
+
+/**
+ * Sent with every channel method. Bytes are the one thing in the protocol
+ * that is not JSON: they cross as a `Uint8Array`, which `postMessage` copies
+ * as it is.
+ */
+export type ChannelParams = { channel: string; data?: ChannelData };
+
+/** True for a `Uint8Array`, whichever realm made it. */
+export function isBytes(value: unknown): value is Uint8Array {
+  return ArrayBuffer.isView(value) && Object.prototype.toString.call(value) === '[object Uint8Array]';
+}
 export type PartialResult = { notFound?: boolean };
 /** What a route handler may tell the portal. */
 export type RouteResult = { title?: string; notFound?: boolean };

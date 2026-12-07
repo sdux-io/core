@@ -4,7 +4,8 @@ import { createMemoryConnector } from '@sdux/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Awareness } from 'y-protocols/awareness';
 import * as Y from 'yjs';
-import { createDecoder, encodeMessage } from '../src';
+import { createDecoder, encodeBinaryMessage, encodeMessage } from '../src';
+import { DocLink } from '../src/link';
 import { shareDoc, watch } from '../src/extension';
 import { bindDoc, type DocBinding } from '../src/portal';
 
@@ -173,6 +174,42 @@ describe('a Yjs document shared over a channel', () => {
     expect(violations).toEqual([]);
   });
 
+  it('sends bytes as they are where the channel takes them, with nothing encoded', async () => {
+    await start();
+    const frames: unknown[] = [];
+    host.on('message', ({ message }) => {
+      const { method, params } = message as { method?: string; params?: { data?: unknown } };
+      if (method === 'sdux.channelSend' || method === 'sdux.channelMessage') frames.push(params!.data);
+    });
+    const doc = new Y.Doc();
+    doc.getText('body').insert(0, 'hello');
+    const portal = bind(shareDoc(ext, doc).ref);
+    await synced(portal);
+    portal.doc.getText('body').insert(5, ' there');
+    await vi.waitFor(() => expect(text(doc)).toBe('hello there'));
+    expect(frames.length).toBeGreaterThan(1);
+    expect(frames.every((frame) => frame instanceof Uint8Array)).toBe(true);
+  });
+
+  it('falls back to text for an end that does not take bytes, and each end reads both', () => {
+    const a = new Y.Doc();
+    const b = new Y.Doc();
+    const sent: (string | Uint8Array)[] = [];
+    // `a` may send bytes; `b` is on a channel that takes only text.
+    const linkA: DocLink = new DocLink({ doc: a, side: 'extension', mode: 'write', binary: () => true, post: (frame) => (sent.push(frame), linkB.receive(frame)) });
+    const linkB: DocLink = new DocLink({ doc: b, side: 'portal', mode: 'write', binary: () => false, post: (frame) => (sent.push(frame), linkA.receive(frame)) });
+    a.getText('body').insert(0, 'from a');
+    linkA.hello();
+    linkB.hello();
+    b.getText('body').insert(0, 'from b, ');
+    expect(text(a)).toBe('from b, from a');
+    expect(text(b)).toBe('from b, from a');
+    expect(sent.some((frame) => typeof frame === 'string')).toBe(true);
+    expect(sent.some((frame) => frame instanceof Uint8Array)).toBe(true);
+    linkA.stop();
+    linkB.stop();
+  });
+
   it('stops when the extension stops sharing', async () => {
     await start();
     const doc = new Y.Doc();
@@ -218,6 +255,23 @@ describe('the wire format', () => {
     const results = frames.map((frame) => decode(frame));
     expect(results.slice(0, -1).every((result) => result === undefined)).toBe(true);
     expect(results.at(-1)).toEqual({ kind: 'update', data });
+
+    // The same message as bytes: no larger than the data plus a marker per frame and one tag.
+    const binary = encodeBinaryMessage('update', data, 100);
+    expect(binary.every((frame) => frame.length <= 100)).toBe(true);
+    expect(binary.reduce((sum, frame) => sum + frame.length, 0)).toBe(data.length + 1 + binary.length);
+    expect(frames.join('').length).toBeGreaterThan(data.length * 1.3);
+    const fromBytes = binary.map((frame) => decode(frame));
+    expect(fromBytes.slice(0, -1).every((result) => result === undefined)).toBe(true);
+    expect(fromBytes.at(-1)).toEqual({ kind: 'update', data });
+    expect(decode(encodeBinaryMessage('awareness', new Uint8Array(0))[0]!)).toEqual({ kind: 'awareness', data: new Uint8Array(0) });
+    // One frame exactly full, and a message that changes from bytes to text midway.
+    expect(encodeBinaryMessage('vector', new Uint8Array(98), 100)).toHaveLength(1);
+    expect(encodeBinaryMessage('vector', new Uint8Array(99), 100)).toHaveLength(2);
+    expect(decode(binary[0]!)).toBeUndefined();
+    expect(decode(frames.at(-1)!)).toBeUndefined();
+    expect(decode(new Uint8Array([33, 1, 2]))).toBeUndefined();
+    expect(decode(new Uint8Array(0))).toBeUndefined();
 
     expect(decode('.x not a message')).toBeUndefined();
     expect(decode('.u***')).toBeUndefined();

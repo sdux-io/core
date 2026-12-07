@@ -51,6 +51,7 @@ export function bindDoc(channel: HostChannel, options: { frameLength?: number } 
       side: 'portal',
       mode: channel.mode,
       post: (frame) => channel.send(frame),
+      binary: () => channel.binary,
       frameLength: options.frameLength,
       onUpdate() {
         if (state.synced) return;

@@ -228,7 +228,7 @@ describe('a React portal', () => {
         crm: (ext) => {
           const notes = ext.channel({ protocol: 'text', name: 'notes' });
           notes.onOpen(() => notes.send('first line'));
-          notes.onMessage((data) => heard.push(data));
+          notes.onMessage((data) => heard.push(data as string));
           ext.partial('/notes', () => ({ type: 'acme.notes', id: 'notes', props: { content: notes.ref } }));
         },
       },
@@ -238,7 +238,7 @@ describe('a React portal', () => {
     const Notes: SduxComponent = ({ node, root }) => {
       const channel = useSduxChannel(node.props?.content);
       const [lines, setLines] = useState<string[]>([]);
-      useEffect(() => channel?.subscribe((line) => setLines((all) => [...all, line])), [channel]);
+      useEffect(() => channel?.subscribe((line) => setLines((all) => [...all, line as string])), [channel]);
       return (
         <button {...root} onClick={() => channel?.send('typed in the portal')}>
           {lines.join('|')}
