@@ -15,7 +15,9 @@ import {
 } from '@sdux/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { richText } from '../../portal-shared/components';
 import { createExampleHost } from '../../portal-shared/host';
+import { RichText } from './editor';
 
 /**
  * The reference portal again, in React. The host, the extensions and the
@@ -30,8 +32,9 @@ const Badge: SduxComponent = ({ node, root }) => (
     {String(node.props?.text ?? '')}
   </span>
 );
-const components = { ...standardComponents, 'acme.badge': Badge };
-const host = createExampleHost();
+const components = { ...standardComponents, 'acme.badge': Badge, 'acme.rich-text': RichText };
+// This portal has a rich-text editor, so it offers that contract too. The plain-DOM portal does not.
+const host = createExampleHost([richText]);
 
 function App() {
   // Owns the address bar: routes the URL the page opened on, follows back/forward

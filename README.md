@@ -373,7 +373,7 @@ More in [docs/tokens.md](docs/tokens.md).
 
 ## Examples
 
-The repository includes a reference portal, written twice, and three extensions:
+The repository includes a reference portal, written twice, and four extensions:
 
 | Path | What it is |
 | --- | --- |
@@ -381,6 +381,7 @@ The repository includes a reference portal, written twice, and three extensions:
 | [`examples/portal-react`](examples/portal-react) | The same portal built with `@sdux/react`, loading the same extensions |
 | [`examples/extension-hello`](examples/extension-hello) | A well-behaved extension: tabs, buttons, table, routes and a Zod-backed form |
 | [`examples/extension-customers`](examples/extension-customers) | Offers a live partial that `hello` embeds in its invoice page and opens in an aside |
+| [`examples/extension-notes`](examples/extension-notes) | A page several people edit at once: a Yjs document synced through [Hocuspocus](https://hocuspocus.dev), edited in the React portal's TipTap editor over a channel, with a read-only summary that follows it |
 | [`examples/extension-rogue`](examples/extension-rogue) | A hostile extension that tries to break out, run in a worker |
 
 Run them with:
@@ -393,6 +394,12 @@ pnpm examples
 Then open <http://localhost:5173>, or <http://localhost:5175> for the React
 portal. The extensions are served from a different origin
 (`http://127.0.0.1:5174`), as they would be in production.
+
+For the collaborative example, open <http://localhost:5175/notes> in two
+windows and type in both. The extension syncs the document with a small
+Hocuspocus server the dev script starts on `ws://127.0.0.1:5176`; the portal
+never talks to it. The DOM portal has no editor component, so the same page
+there shows only the summary, which still follows the document.
 
 ## Documentation
 
@@ -420,7 +427,7 @@ pnpm install
 pnpm test          # unit tests, and the conformance cases against both reference renderers
 pnpm typecheck
 pnpm build
-pnpm examples      # portals on http://localhost:5173 (DOM) and :5175 (React), extensions on http://127.0.0.1:5174
+pnpm examples      # portals on http://localhost:5173 (DOM) and :5175 (React), extensions on http://127.0.0.1:5174, sync server on ws://127.0.0.1:5176
 pnpm e2e           # browser smoke test of both portals; first run: pnpm --filter sdux-examples exec playwright install chromium
 ```
 

@@ -3,6 +3,9 @@
 //   portal      http://localhost:5173   (plain DOM)
 //   portal      http://localhost:5175   (React, same extensions)
 //   extensions  http://127.0.0.1:5174/<name>/
+// and runs a Hocuspocus sync server for the notes example:
+//   sync        ws://127.0.0.1:5176
+import { Server as SyncServer } from '@hocuspocus/server';
 import { build, context } from 'esbuild';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -12,11 +15,13 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('.', import.meta.url));
 const coreSrc = resolve(root, '../packages/core/src');
 const reactSrc = resolve(root, '../packages/react/src');
+const yjsSrc = resolve(root, '../packages/yjs/src');
 const watch = process.argv.includes('--watch');
 
 export const PORTAL_PORT = Number(process.env.PORTAL_PORT ?? 5173);
 export const REACT_PORTAL_PORT = Number(process.env.REACT_PORTAL_PORT ?? 5175);
 export const EXTENSION_PORT = Number(process.env.EXTENSION_PORT ?? 5174);
+export const SYNC_PORT = Number(process.env.SYNC_PORT ?? 5176);
 
 const options = {
   bundle: true,
@@ -30,10 +35,15 @@ const options = {
     '@sdux/core/extension': join(coreSrc, 'extension/index.ts'),
     '@sdux/core': join(coreSrc, 'index.ts'),
     '@sdux/react': join(reactSrc, 'index.ts'),
+    '@sdux/yjs/extension': join(yjsSrc, 'extension.ts'),
+    '@sdux/yjs/portal': join(yjsSrc, 'portal.ts'),
+    '@sdux/yjs/react': join(yjsSrc, 'react.ts'),
+    '@sdux/yjs': join(yjsSrc, 'index.ts'),
     '@sdux/components': resolve(root, '../packages/components/src/index.ts'),
   },
   define: {
     __EXTENSION_ORIGIN__: JSON.stringify(`http://127.0.0.1:${EXTENSION_PORT}`),
+    __SYNC_URL__: JSON.stringify(`ws://127.0.0.1:${SYNC_PORT}`),
     'process.env.NODE_ENV': JSON.stringify(process.env.NODE_ENV ?? 'development'),
   },
   entryPoints: {
@@ -41,6 +51,7 @@ const options = {
     'portal-react/dist/portal': join(root, 'portal-react/src/main.tsx'),
     'extension-hello/dist/extension': join(root, 'extension-hello/src/main.ts'),
     'extension-customers/dist/extension': join(root, 'extension-customers/src/main.ts'),
+    'extension-notes/dist/extension': join(root, 'extension-notes/src/main.ts'),
     'extension-rogue/dist/extension': join(root, 'extension-rogue/src/main.ts'),
     'extension-rogue/dist/boot': join(root, 'extension-rogue/src/boot.ts'),
   },
@@ -87,11 +98,14 @@ export async function start() {
     await serve('portal-react', REACT_PORTAL_PORT, 'localhost', true, 'portal-vanilla'),
     await serve('.', EXTENSION_PORT, '127.0.0.1'),
   ];
+  // Stands in for the notes extension's own backend. It keeps documents in memory and checks nothing.
+  const sync = new SyncServer({ port: SYNC_PORT, address: '127.0.0.1', quiet: true });
+  await sync.listen();
   const portals = { vanilla: `http://localhost:${PORTAL_PORT}/`, react: `http://localhost:${REACT_PORTAL_PORT}/` };
-  return { url: portals.vanilla, portals, close: () => servers.forEach((s) => s.close()) };
+  return { url: portals.vanilla, portals, close: () => (servers.forEach((s) => s.close()), void sync.destroy()) };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { portals } = await start();
-  console.log(`\n  Portal:     ${portals.vanilla}\n  In React:   ${portals.react}\n  Extensions: http://127.0.0.1:${EXTENSION_PORT}/extension-<name>/\n`);
+  console.log(`\n  Portal:     ${portals.vanilla}\n  In React:   ${portals.react}\n  Extensions: http://127.0.0.1:${EXTENSION_PORT}/extension-<name>/\n  Sync:       ws://127.0.0.1:${SYNC_PORT}\n`);
 }

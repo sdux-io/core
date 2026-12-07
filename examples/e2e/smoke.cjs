@@ -11,6 +11,7 @@ async function main() {
   process.env.PORTAL_PORT ??= '5183';
   process.env.EXTENSION_PORT ??= '5184';
   process.env.REACT_PORTAL_PORT ??= '5185';
+  process.env.SYNC_PORT ??= '5186';
   const { start } = await import('../dev.mjs');
   const server = await start();
   const browser = await chromium.launch();
@@ -23,11 +24,116 @@ async function main() {
       console.log(`\n${portal} portal`);
       total += await walk(browser, portal, url);
     }
+    if (!only) {
+      console.log('\ncollaboration');
+      total += await collaborate(browser, server.portals);
+    }
     console.log(`\n${total} steps passed`);
   } finally {
     await browser.close();
     server.close();
   }
+}
+
+/**
+ * Two people in the React portal and a third in the plain-DOM one, all on the
+ * same notes: a Yjs document the extension keeps in step with a Hocuspocus
+ * server and shares with the portal's editor over a channel.
+ */
+async function collaborate(browser, portals) {
+  let steps = 0;
+  const step = async (name, fn) => {
+    await fn();
+    steps++;
+    console.log(`  ok  ${name}`);
+  };
+  const errors = [];
+  const person = async (name, url) => {
+    // A context of its own: separate storage, as a separate person's browser would have.
+    const context = await browser.newContext({ viewport: { width: 1100, height: 800 } });
+    // Runs in every frame, the sandboxed extension frames included, where storage is not available.
+    await context.addInitScript((user) => {
+      try {
+        localStorage.setItem('sdux-demo-user', user);
+      } catch {
+        // an extension's frame
+      }
+    }, name);
+    const page = await context.newPage();
+    page.on('pageerror', (error) => errors.push(`${name}: ${error.message}`));
+    if (process.env.SDUX_E2E_CONSOLE) page.on('console', (message) => console.log(`   [${name} ${message.type()}] ${message.text().slice(0, 300)}`));
+    await page.goto(`${url}notes`);
+    return { page, main: page.locator('#main'), editor: page.locator('#main .ProseMirror[contenteditable="true"]'), close: () => context.close() };
+  };
+  /** Wait until an editor reads exactly this, leaving out the other people's cursor labels drawn inside it. */
+  const reads = (who, text) =>
+    who.page.waitForFunction((expected) => {
+      const editor = document.querySelector('#main .ProseMirror')?.cloneNode(true);
+      editor?.querySelectorAll('.collaboration-carets__caret').forEach((caret) => caret.remove());
+      return editor?.textContent === expected;
+    }, text);
+  const ada = await person('Ada Lovelace', portals.react);
+  const grace = await person('Grace Hopper', portals.react);
+
+  await step('the editor is drawn by the portal, in a document that arrived over a channel', async () => {
+    await ada.editor.waitFor();
+    await grace.editor.waitFor();
+    assert.equal(await ada.page.locator('[data-sdux-type="acme.rich-text"]').count(), 1);
+    // The extension itself is still a hidden sandboxed frame: the editor is the portal's own.
+    assert.equal(await ada.page.locator('iframe[data-sdux-extension="notes"]').getAttribute('sandbox'), 'allow-scripts');
+  });
+
+  await step('what one person types appears for the other', async () => {
+    await ada.editor.click();
+    await ada.page.keyboard.type('Hello from Ada');
+    await reads(grace, 'Hello from Ada');
+  });
+
+  await step('both can type, and the edits merge', async () => {
+    await grace.editor.click();
+    await grace.page.keyboard.press('Control+End');
+    await grace.page.keyboard.type(' and Grace');
+    await reads(ada, 'Hello from Ada and Grace');
+    await reads(grace, 'Hello from Ada and Grace');
+  });
+
+  await step('each sees where the other is', async () => {
+    await ada.page.locator('.collaboration-carets__label', { hasText: 'Grace Hopper' }).waitFor();
+    await ada.editor.click();
+    await grace.page.locator('.collaboration-carets__label', { hasText: 'Ada Lovelace' }).waitFor();
+  });
+
+  await step('read-only parts of the page follow the document as it changes', async () => {
+    await ada.main.getByText('5 words', { exact: true }).waitFor();
+    await grace.main.getByText('5 words', { exact: true }).waitFor();
+    await ada.main.getByRole('button', { name: 'Mark as reviewed' }).click();
+    await grace.main.getByText('Reviewed', { exact: true }).waitFor();
+    await grace.main.getByRole('button', { name: 'Reopen' }).waitFor();
+    if (SHOTS) await grace.page.screenshot({ path: `${SHOTS}/collaboration.png` });
+  });
+
+  await step('a portal without the editor still shows the live summary', async () => {
+    const reader = await person('Reader', portals.vanilla);
+    await reader.main.getByText('This portal has no rich-text editor').waitFor();
+    await reader.main.getByText('5 words', { exact: true }).waitFor();
+    await reader.main.getByText('Reviewed', { exact: true }).waitFor();
+    await grace.editor.click();
+    await grace.page.keyboard.press('Control+End');
+    await grace.page.keyboard.type(' together');
+    await reader.main.getByText('6 words', { exact: true }).waitFor();
+    await reader.close();
+  });
+
+  await step('someone who arrives later gets the document as it stands', async () => {
+    await ada.page.reload();
+    await reads(ada, 'Hello from Ada and Grace together');
+    await ada.main.getByText('6 words', { exact: true }).waitFor();
+  });
+
+  assert.deepEqual(errors, [], 'a portal page threw');
+  await ada.close();
+  await grace.close();
+  return steps;
 }
 
 async function walk(browser, portal, url) {
