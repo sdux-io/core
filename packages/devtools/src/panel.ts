@@ -1,6 +1,7 @@
 import type { SduxNode } from '@sdux/core';
 import type { SduxHost } from '@sdux/core/host';
 import { createInspector, type InspectedExtension, type Inspector, type InspectorEntry, type InspectorOptions } from './inspector';
+import { icon } from './icons';
 import { STYLES } from './styles';
 
 export type DevtoolsTab = 'extensions' | 'events' | 'messages' | 'surfaces' | 'portal';
@@ -13,13 +14,19 @@ export interface DevtoolsOptions extends InspectorOptions {
   open?: boolean;
   /** Which edge the panel sits on. Default: as last time, or `bottom`. */
   position?: DevtoolsPosition;
+  /**
+   * How large the panel starts, in pixels: its height when docked at the
+   * bottom, its width when docked right. Default: as it was last dragged to,
+   * or about 45% of the window's height and 480 wide.
+   */
+  size?: { bottom?: number; right?: number };
   /** The tab to start on. Default: as last time, or `extensions`. */
   tab?: DevtoolsTab;
   /** Show the small button that opens the panel. Default true; without it, call `open()` yourself. */
   launcher?: boolean;
   /** Toggle the panel with Alt+Shift+D. Default true. */
   hotkey?: boolean;
-  /** Remember open, position and tab in `localStorage` under this key. Default `sdux-devtools`; `false` to remember nothing. */
+  /** Remember open, position, size and tab in `localStorage` under this key. Default `sdux-devtools`; `false` to remember nothing. */
   storageKey?: string | false;
 }
 
@@ -94,7 +101,7 @@ const GLOBAL = '__SDUX_DEVTOOLS__';
 export function mountDevtools(host: SduxHost, options: DevtoolsOptions = {}): Devtools {
   const inspector = createInspector(host, options);
   const storageKey = options.storageKey === undefined ? 'sdux-devtools' : options.storageKey;
-  const remembered = ((): { open?: boolean; position?: DevtoolsPosition; tab?: DevtoolsTab } => {
+  const remembered = ((): { open?: boolean; position?: DevtoolsPosition; tab?: DevtoolsTab; size?: { bottom?: unknown; right?: unknown } } => {
     if (storageKey === false) return {};
     try {
       const stored: unknown = JSON.parse(localStorage.getItem(storageKey) ?? '{}');
@@ -108,11 +115,18 @@ export function mountDevtools(host: SduxHost, options: DevtoolsOptions = {}): De
   let isOpen = options.open ?? remembered.open === true;
   let position: DevtoolsPosition = options.position ?? valid(remembered.position, ['bottom', 'right']) ?? 'bottom';
   let tab: DevtoolsTab = options.tab ?? valid(remembered.tab, TABS.map(([id]) => id)) ?? 'extensions';
+  const pixels = (value: unknown): number | undefined => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined);
+  const storedSize = typeof remembered.size === 'object' && remembered.size !== null ? remembered.size : {};
+  /** What the person, or the portal, set. An edge with nothing here keeps the stylesheet's size. */
+  const size: { bottom?: number | undefined; right?: number | undefined } = {
+    bottom: pixels(options.size?.bottom) ?? pixels(storedSize.bottom),
+    right: pixels(options.size?.right) ?? pixels(storedSize.right),
+  };
   let destroyed = false;
   const remember = () => {
     if (storageKey === false) return;
     try {
-      localStorage.setItem(storageKey, JSON.stringify({ open: isOpen, position, tab }));
+      localStorage.setItem(storageKey, JSON.stringify({ open: isOpen, position, tab, size }));
     } catch {
       // nowhere to keep it
     }
@@ -135,12 +149,31 @@ export function mountDevtools(host: SduxHost, options: DevtoolsOptions = {}): De
     tabButtons.set(id, button);
     tablist.append(button);
   }
-  const side = el('button', { type: 'button', 'aria-label': 'Move the panel' });
-  const closer = el('button', { type: 'button', 'aria-label': 'Close developer tools', text: 'Close' });
+  const dock = (to: DevtoolsPosition, label: string) => {
+    const button = el('button', { type: 'button', class: 'icon', 'data-dock': to, 'aria-label': label, title: label }, [icon(`dock-${to}`)]);
+    button.addEventListener('click', () => {
+      position = to;
+      remember();
+      draw();
+    });
+    return button;
+  };
+  const docks: Record<DevtoolsPosition, HTMLButtonElement> = { bottom: dock('bottom', 'Dock to bottom'), right: dock('right', 'Dock to right') };
+  const closer = el('button', { type: 'button', class: 'icon', 'aria-label': 'Close developer tools', title: 'Close' }, [icon('close')]);
+  // The edge facing the page: drag it, or focus it and use the arrow keys.
+  const resizer = el('div', { class: 'resizer', role: 'separator', tabindex: '0', 'aria-label': 'Resize developer tools', title: 'Drag to resize; double-click to reset' });
+  /** Only the docked axis is ever set; the other, and the limits on both, are the stylesheet's. */
+  const applySize = () => {
+    const set = size[position];
+    panel.style.height = position === 'bottom' && set !== undefined ? `${set}px` : '';
+    panel.style.width = position === 'right' && set !== undefined ? `${set}px` : '';
+    resizer.setAttribute('aria-orientation', position === 'bottom' ? 'horizontal' : 'vertical');
+  };
   const toolbar = el('div', { class: 'toolbar' });
   const content = el('div', { class: 'content', role: 'tabpanel' });
   const panel = el('section', { class: 'panel', 'aria-label': 'SDUX developer tools' }, [
-    el('header', {}, [el('span', { class: 'brand', text: 'SDUX' }), tablist, el('span', { class: 'spacer' }), side, closer]),
+    el('header', {}, [el('span', { class: 'brand', text: 'SDUX' }), tablist, el('span', { class: 'spacer' }), docks.bottom, docks.right, closer]),
+    resizer,
     toolbar,
     content,
   ]);
@@ -366,7 +399,8 @@ export function mountDevtools(host: SduxHost, options: DevtoolsOptions = {}): De
     panel.hidden = !isOpen;
     if (!isOpen) return;
     panel.dataset.position = position;
-    side.textContent = position === 'bottom' ? 'Dock right' : 'Dock bottom';
+    for (const [to, button] of Object.entries(docks)) button.setAttribute('aria-pressed', String(to === position));
+    applySize();
     for (const [id, button] of tabButtons) button.setAttribute('aria-selected', String(id === tab));
     // The toolbar is left alone between redraws, so typing in it is not interrupted.
     if (toolbarFor !== tab) {
@@ -424,10 +458,47 @@ export function mountDevtools(host: SduxHost, options: DevtoolsOptions = {}): De
 
   launcher.addEventListener('click', () => api.open());
   closer.addEventListener('click', () => api.close());
-  side.addEventListener('click', () => {
-    position = position === 'bottom' ? 'right' : 'bottom';
+
+  // ---- resizing: along the one axis that faces the page -------------------
+  const MIN_SIZE = 120;
+  const viewport = () => (position === 'bottom' ? window.innerHeight : window.innerWidth);
+  const current = () => (position === 'bottom' ? panel.getBoundingClientRect().height : panel.getBoundingClientRect().width);
+  const resize = (to: number | undefined) => {
+    // Never so small it cannot be grabbed again, never so large it covers the page's last strip.
+    size[position] = to === undefined ? undefined : Math.round(Math.min(Math.max(to, MIN_SIZE), Math.max(MIN_SIZE, viewport() - 40)));
+    applySize();
+  };
+  resizer.addEventListener('pointerdown', (down) => {
+    if (down.button !== 0) return;
+    down.preventDefault();
+    const from = position === 'bottom' ? down.clientY : down.clientX;
+    const started = current();
+    resizer.setPointerCapture?.(down.pointerId);
+    panel.dataset.resizing = '';
+    // The panel grows as the pointer moves away from the edge it is docked to.
+    const move = (event: PointerEvent) => resize(started + from - (position === 'bottom' ? event.clientY : event.clientX));
+    const done = () => {
+      resizer.removeEventListener('pointermove', move);
+      resizer.removeEventListener('pointerup', done);
+      resizer.removeEventListener('pointercancel', done);
+      delete panel.dataset.resizing;
+      remember();
+    };
+    resizer.addEventListener('pointermove', move);
+    resizer.addEventListener('pointerup', done);
+    resizer.addEventListener('pointercancel', done);
+  });
+  resizer.addEventListener('dblclick', () => {
+    resize(undefined);
     remember();
-    draw();
+  });
+  resizer.addEventListener('keydown', (event) => {
+    const grow = position === 'bottom' ? 'ArrowUp' : 'ArrowLeft';
+    const shrink = position === 'bottom' ? 'ArrowDown' : 'ArrowRight';
+    if (event.key !== grow && event.key !== shrink) return;
+    event.preventDefault();
+    resize(current() + (event.key === grow ? 1 : -1) * (event.shiftKey ? 64 : 16));
+    remember();
   });
   if (options.hotkey !== false) document.addEventListener('keydown', onKey);
   inspector.subscribe(draw);

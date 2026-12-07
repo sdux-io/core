@@ -436,6 +436,47 @@ async function walk(browser, portal, url) {
       await tools.locator('.launcher').waitFor();
     });
 
+    await step('the developer tools dock to either edge and resize along it', async () => {
+      const tools = page.locator('[data-sdux-devtools]');
+      const panel = tools.locator('.panel');
+      const box = async () => (await panel.boundingBox());
+      const drag = async (dx, dy) => {
+        const edge = await tools.locator('.resizer').boundingBox();
+        const x = edge.x + edge.width / 2;
+        const y = edge.y + edge.height / 2;
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x + dx, y + dy, { steps: 4 });
+        await page.mouse.up();
+      };
+      await tools.locator('.launcher').click();
+      await tools.getByRole('button', { name: 'Dock to bottom' }).click();
+      const bottom = await box();
+      await drag(60, -100); // up: taller, and no wider
+      const taller = await box();
+      assert.equal(Math.round(taller.height - bottom.height), 100);
+      assert.equal(taller.width, bottom.width);
+      await shot('devtools-bottom');
+
+      await tools.getByRole('button', { name: 'Dock to right' }).click();
+      assert.equal(await tools.getByRole('button', { name: 'Dock to right' }).getAttribute('aria-pressed'), 'true');
+      const right = await box();
+      await drag(-120, 60); // left: wider, and no taller
+      const wider = await box();
+      assert.equal(Math.round(wider.width - right.width), 120);
+      assert.equal(wider.height, right.height);
+      await shot('devtools-right');
+      await tools.locator('.resizer').dblclick();
+      assert.equal((await box()).width, right.width);
+
+      // Each edge keeps its own size.
+      await tools.getByRole('button', { name: 'Dock to bottom' }).click();
+      assert.equal((await box()).height, taller.height);
+      await tools.locator('.resizer').dblclick();
+      await tools.getByRole('button', { name: 'Close developer tools' }).click();
+      await tools.locator('.launcher').waitFor();
+    });
+
     await step('a deep link loads the owning extension and only that one', async () => {
       const fresh = await browser.newPage();
       await fresh.goto(`${server.url}hello/invoices/INV-1003`);
