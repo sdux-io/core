@@ -1,5 +1,6 @@
 import type { Json, JsonObject } from './jsonrpc';
 import type { SduxNode } from '../schema/node';
+import type { PatchOp } from '../schema/patch';
 
 /** Protocol version, `major.minor`. Peers must share the major version. */
 export const PROTOCOL_VERSION = '1.0';
@@ -12,6 +13,8 @@ export const HostMethod = {
   Handshake: 'sdux.handshake',
   Render: 'sdux.render',
   Update: 'sdux.update',
+  /** Change parts of the tree on a surface, addressed by node id. */
+  Patch: 'sdux.patch',
   Dispose: 'sdux.dispose',
   Navigate: 'sdux.navigate',
   Notify: 'sdux.notify',
@@ -75,6 +78,8 @@ export type HandshakeResult = {
   overlays: OverlayKind[];
   /** The channel protocols the portal's components speak. Empty means none. */
   channels: string[];
+  /** Whether the host takes `sdux.patch`. Absent from hosts that predate it. */
+  patch?: boolean;
   /**
    * What this extension could call when it connected, each with its contract
    * version (1 where there is no contract): the portal's own methods, and
@@ -104,6 +109,8 @@ export type TokenResult = {
 export type RenderParams = { surface: string; tree: SduxNode };
 /** At least one of `props` (shallow-merged) and `context` (replaced) must be given. */
 export type UpdateParams = { surface: string; id: string; props?: JsonObject; context?: JsonObject };
+/** `ops` are applied in order, all or none. The result is checked as a render of the whole tree would be. */
+export type PatchParams = { surface: string; ops: PatchOp[] };
 export type DisposeParams = { surface: string };
 /**
  * `to` is relative to the extension's mount (`invoices/7`), an absolute

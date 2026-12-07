@@ -146,15 +146,43 @@ view function, which runs on every redraw.
   render per affected view, shortly after the handler yields.
 - **Unchanged output is not sent.** If the function returns the same tree as
   last time, nothing goes to the portal.
-- **Each update is a whole render of that surface.** The portal handles that
-  as it does any re-render: form input is kept by form id, embedded partials
-  keep their slots. For a very large tree that changes often, split state so
-  fewer views depend on each piece, or use `ext.update` on a surface that is
-  not live.
+- **Only what changed is sent, where nodes have ids.** The view's new tree
+  is compared with the last one and the difference goes to the portal as a
+  patch: the nodes that changed, named by `id`. The host applies it, checks
+  the whole result as it would a render, and gives the portal the whole
+  tree, so a portal needs to do nothing to benefit. See below.
+- **The portal handles it as it does any re-render**: form input is kept by
+  form id, embedded partials keep their slots.
 - **Do not mix `ext.update` with a live view** on the same surface. The next
-  render replaces whatever the update changed.
+  redraw replaces whatever the update changed.
 - A failed re-render is logged in the extension's console and the view keeps
   going.
+
+## Ids make changes small
+
+Nodes are matched between one redraw and the next by `id`, so where the ids
+are decides how much is sent:
+
+- A node whose props changed is sent alone if it has an id. Without one, its
+  nearest ancestor with an id is sent, with everything under it.
+- When a list gains, loses or reorders children, the parent is sent with
+  only the new children in full. Children that were already there are
+  referred to by id, and any that also changed are patched in turn.
+- Give the root an id. A tree whose root has none, or changes type, is always
+  sent whole.
+- Ids must be unique within the tree, as `ext.update` already requires.
+
+So for a table of a thousand rows: an id on the table and on each row means
+one changed cell sends one row, and one added row sends that row and a list
+of ids.
+
+When a patch would not be much smaller than the tree, or the portal is an
+older one that does not take patches, the whole tree is sent as before.
+Nothing in an extension's code depends on which happened.
+
+What a patch saves is the copying across the boundary. The host still checks
+the whole tree after each one, which is what keeps a patch from being a way
+round validation.
 
 ## Data kept elsewhere
 

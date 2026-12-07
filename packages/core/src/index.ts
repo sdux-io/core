@@ -11,4 +11,5 @@ export * from './schema/json-schema';
 export * from './schema/components';
 export * from './schema/definition';
 export * from './schema/method';
+export * from './schema/patch';
 export * from './schema/builtin';

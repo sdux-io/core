@@ -472,6 +472,8 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
 
   const live = new LiveViews({
     render: (target, tree) => send(HostMethod.Render, { surface: target, tree }),
+    // `host` is assigned by the handshake, before any view can exist.
+    patch: (target, ops) => (host.patch ? send(HostMethod.Patch, { surface: target, ops } as unknown as Json) : Promise.reject(new RpcError(ErrorCode.InvalidParams, 'The portal does not take patches'))),
     onError: (error) => console.error('[sdux] live view', error),
   });
 
@@ -576,8 +578,14 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
     stateMap: (initial, mapOptions) => live.stateMap(initial, mapOptions),
     view: (surface, build) => live.view(surface, build),
     flush: () => live.flush(),
-    update: (surface, nodeId, props) => send(HostMethod.Update, { surface, id: nodeId, props }),
-    setContext: (surface, nodeId, context) => send(HostMethod.Update, { surface, id: nodeId, context }),
+    update(surface, nodeId, props) {
+      live.touched(surface);
+      return send(HostMethod.Update, { surface, id: nodeId, props });
+    },
+    setContext(surface, nodeId, context) {
+      live.touched(surface);
+      return send(HostMethod.Update, { surface, id: nodeId, context });
+    },
     dispose(surface) {
       live.drop(surface);
       return send(HostMethod.Dispose, { surface });

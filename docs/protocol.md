@@ -36,9 +36,10 @@ The first request must be `sdux.handshake`; everything else is refused until it 
 
 | Method | Params | Result |
 | --- | --- | --- |
-| `sdux.handshake` | `{ protocolVersion, sdk? }` | `{ protocolVersion, extensionId, components, componentVersions, formats, surfaces, metadata, overlays, channels, methods, tokens }` |
+| `sdux.handshake` | `{ protocolVersion, sdk? }` | `{ protocolVersion, extensionId, components, componentVersions, formats, surfaces, metadata, overlays, channels, patch, methods, tokens }` |
 | `sdux.render` | `{ surface, tree }` | `null` |
 | `sdux.update` | `{ surface, id, props?, context? }` | `null` |
+| `sdux.patch` | `{ surface, ops }` | `null` |
 | `sdux.dispose` | `{ surface }` | `null` |
 | `sdux.navigate` | `{ to, state?, replace? }` | `null` |
 | `sdux.notify` | `{ message, level?, title? }` | `null` |
@@ -69,6 +70,14 @@ The first request must be `sdux.handshake`; everything else is refused until it 
 - A tree containing `sdux.partial` nodes is refused unless the embedder's manifest `requires` each partial
   and its owner's manifest `permits` the embedder.
 - `sdux.update` shallow-merges `props` into the node with that `id` and, if given, replaces its `context`.
+- `sdux.patch` changes the tree already on a surface. Each of `ops` (at most 500) names a node by `id`:
+  `{ op: 'set', id, props?, context? }` replaces that node's props and context and leaves its children;
+  `{ op: 'replace', id, node }` replaces the node and everything under it, where `{ $keep: id }` in place
+  of a child, at any depth, puts back a subtree that was under the old node. Ops apply in order, all or
+  none. The host then checks the whole resulting tree exactly as it checks a render, so a patch can do
+  nothing a render could not. A patch that does not fit the tree is refused with `InvalidParams`. The
+  handshake's `patch` says whether the host takes patches. Live views send them by themselves; see
+  [state.md](state.md).
 - Calls to another extension are forwarded only if the caller's manifest lists
   the method in `requires.call` and the target's manifest `permits.call` names the caller. The target is
   loaded on demand.
