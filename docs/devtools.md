@@ -1,0 +1,103 @@
+# Developer tools
+
+`@sdux/devtools` adds a debugging panel to any portal. It needs no wiring:
+it listens to the host, and the portal's own code does not have to know it
+is there.
+
+```ts
+import { mountDevtools } from '@sdux/devtools';
+
+if (import.meta.env.DEV) mountDevtools(host);
+```
+
+With `@sdux/react`, as a component anywhere inside the provider:
+
+```tsx
+import { SduxDevtools } from '@sdux/devtools/react';
+
+<SduxProvider host={host} components={components}>
+  <App />
+  {import.meta.env.DEV && <SduxDevtools />}
+</SduxProvider>
+```
+
+A small **SDUX** button appears in the corner, with a count of problems when
+there are any. It opens the panel; Alt+Shift+D does the same.
+
+## What it shows
+
+| Tab | Shows |
+| --- | --- |
+| Extensions | Every registered extension: status and why, mount, entry, surfaces in use, method contracts, grants, requirements nothing satisfies, and how many of its messages were refused. Buttons load, unload and reload it |
+| Events | Everything the host announces, newest first: renders, updates and patches, status changes, routes, navigation, notifications, overlays, and violations. Open a line for its payload |
+| Messages | Each call across the boundary, in either direction, with its params, its result or error, and how long the answer took |
+| Surfaces | The tree on each surface and in each overlay, as the portal was given it, node by node with props |
+| Portal | What the portal offers: surfaces, component types and contract versions, portal methods, overlay kinds, channel protocols, token resources, the current location |
+
+Events and Messages can be filtered by text and by extension, narrowed to
+problems only, paused and cleared. A problem that repeats without anything
+else happening between, as when an extension is rate-limited, is one line
+with a count.
+
+## Options
+
+```ts
+mountDevtools(host, {
+  container: document.body, // where the tools' element goes
+  open: false,              // start open; default is how it was left
+  position: 'bottom',       // or 'right'
+  tab: 'extensions',        // the tab to start on
+  launcher: true,           // the corner button; without it, call open() yourself
+  hotkey: true,             // Alt+Shift+D
+  storageKey: 'sdux-devtools', // where open, position and tab are remembered; false for nowhere
+  maxEntries: 500,          // how much of the record to keep
+  messages: true,           // record wire messages as well as events
+});
+```
+
+It returns `{ open(tab?), close(), toggle(), destroy(), isOpen, inspector,
+element }`. `SduxDevtools` takes the same options as props, read when it
+mounts, and an `onReady` callback that is given that object.
+
+## A tool of your own
+
+The panel is drawn from an **inspector**, which is the record without any
+UI. Use it to feed a logger, a test, or a panel in your own design system:
+
+```ts
+import { createInspector } from '@sdux/devtools';
+
+const inspector = createInspector(host);
+inspector.subscribe(() => {
+  const latest = inspector.entries().at(-1);
+  if (latest?.level === 'error') report(latest.summary, latest.detail);
+});
+```
+
+`entries()` is oldest first; each has `kind` (`event` or `message`), `name`,
+`extensionId`, `level`, a one-line `summary`, the `detail`, and for a request
+`durationMs`. `extensions()`, `overlays()`, `unmet()` and `describe()` give
+the present state.
+
+Underneath are two things the core host offers to any tool:
+
+- `host.on('message', …)` reports every message on the wire, with the
+  extension and the direction.
+- `host.describe()` says what the portal offers, and
+  `host.surfacesOf(extensionId)` which surfaces an extension has a tree on.
+
+## What to keep in mind
+
+- **It is for development.** The panel shows what extensions send and
+  receive, to whoever is looking at the page. Do not mount it for your
+  users; put it behind a build flag so it is not in the production bundle.
+- **Tokens are never kept.** The result of `sdux.getToken` is recorded with
+  the token left out. Anything else an extension passes is recorded as it
+  is, with long strings cut short.
+- **Everything is shown as text.** Names, messages and payloads come from
+  extensions; the panel never treats them as markup.
+- **It only listens.** Apart from the Load, Unload and Reload buttons, which
+  call `host.load` and `host.unload` as your own code would, it changes
+  nothing about how the host or its extensions behave.
+- **Its styles are its own.** The panel lives in a shadow root, so the
+  portal's CSS does not reach it and its CSS does not reach the portal.

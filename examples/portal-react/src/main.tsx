@@ -13,6 +13,7 @@ import {
   useSduxRoute,
   type SduxComponent,
 } from '@sdux/react';
+import { SduxDevtools } from '@sdux/devtools/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { richText } from '../../portal-shared/components';
@@ -51,6 +52,8 @@ function App() {
       </div>
       <Overlays />
       <Toasts />
+      {/* The developer tools: nothing else here knows about them. Leave this out of a production build. */}
+      <SduxDevtools />
     </SduxProvider>
   );
 }

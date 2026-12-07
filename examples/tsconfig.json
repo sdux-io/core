@@ -8,6 +8,8 @@
       "@sdux/components": ["../packages/components/src/index.ts"],
       "@sdux/components/*": ["../packages/components/src/*.ts"],
       "@sdux/react": ["../packages/react/src/index.ts"],
+      "@sdux/devtools": ["../packages/devtools/src/index.ts"],
+      "@sdux/devtools/react": ["../packages/devtools/src/react.ts"],
       "@sdux/yjs": ["../packages/yjs/src/index.ts"],
       "@sdux/yjs/*": ["../packages/yjs/src/*.ts"]
     }

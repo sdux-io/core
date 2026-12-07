@@ -371,6 +371,7 @@ More in [docs/tokens.md](docs/tokens.md).
 | `@sdux/components/conformance` | `standardConformance`: the cases a renderer of the standard vocabulary must pass |
 | `@sdux/yjs` | Yjs documents over channels: `shareDoc` and `watch` for extensions, `bindDoc` for portals, `useSduxDoc` for React |
 | `@sdux/react` | `SduxProvider`, `SduxSurface`, `standardComponents`, hooks for components and for the portal's own UI |
+| `@sdux/devtools` | A drop-in debugging panel for any portal: `mountDevtools(host)`, or `SduxDevtools` from `@sdux/devtools/react` |
 
 ## Examples
 
@@ -396,6 +397,10 @@ Then open <http://localhost:5173>, or <http://localhost:5175> for the React
 portal. The extensions are served from a different origin
 (`http://127.0.0.1:5174`), as they would be in production.
 
+Both portals mount the [developer tools](docs/devtools.md): the **SDUX**
+button in the corner opens a panel showing the extensions, events, messages
+and trees.
+
 For the collaborative example, open <http://localhost:5175/notes> in two
 windows and type in both. The extension syncs the document with a small
 Hocuspocus server the dev script starts on `ws://127.0.0.1:5176`; the portal
@@ -419,6 +424,7 @@ there shows only the summary, which still follows the document.
 | [docs/overlays.md](docs/overlays.md) | Dialogs and asides opened by extensions |
 | [docs/tokens.md](docs/tokens.md) | Access tokens issued by the portal for extensions |
 | [docs/react.md](docs/react.md) | Building a portal with `@sdux/react` |
+| [docs/devtools.md](docs/devtools.md) | The developer tools panel, and the inspector behind it |
 
 ## Development
 
@@ -435,7 +441,8 @@ pnpm e2e           # browser smoke test of both portals; first run: pnpm --filte
 
 The libraries live in [`packages/core`](packages/core),
 [`packages/components`](packages/components),
-[`packages/react`](packages/react) and [`packages/yjs`](packages/yjs); everything under
+[`packages/react`](packages/react), [`packages/yjs`](packages/yjs) and
+[`packages/devtools`](packages/devtools); everything under
 [`examples`](examples) is for development and demonstration only and is not
 published.
 
