@@ -89,6 +89,8 @@ const clock = (time: number): string => {
  * The panel shows what extensions send, so it is for development: do not
  * mount it for your users.
  */
+const GLOBAL = '__SDUX_DEVTOOLS__';
+
 export function mountDevtools(host: SduxHost, options: DevtoolsOptions = {}): Devtools {
   const inspector = createInspector(host, options);
   const storageKey = options.storageKey === undefined ? 'sdux-devtools' : options.storageKey;
@@ -416,6 +418,7 @@ export function mountDevtools(host: SduxHost, options: DevtoolsOptions = {}): De
       inspector.destroy();
       document.removeEventListener('keydown', onKey);
       element.remove();
+      if (handle[GLOBAL] === api) delete handle[GLOBAL];
     },
   };
 
@@ -430,5 +433,8 @@ export function mountDevtools(host: SduxHost, options: DevtoolsOptions = {}): De
   inspector.subscribe(draw);
   (options.container ?? document.body).append(element);
   drawNow();
+  // For the browser console and for browser tests: `__SDUX_DEVTOOLS__.inspector.entries()`.
+  const handle = globalThis as { [GLOBAL]?: Devtools };
+  handle[GLOBAL] = api;
   return api;
 }

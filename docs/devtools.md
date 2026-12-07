@@ -86,6 +86,28 @@ Underneath are two things the core host offers to any tool:
 - `host.describe()` says what the portal offers, and
   `host.surfacesOf(extensionId)` which surfaces an extension has a tree on.
 
+## From the console, and from browser tests
+
+While the panel is mounted, `window.__SDUX_DEVTOOLS__` is what `mountDevtools`
+returned. That gives the browser console the same record the panel draws:
+
+```js
+__SDUX_DEVTOOLS__.inspector.problems();
+__SDUX_DEVTOOLS__.inspector.entries().filter((entry) => entry.extensionId === 'billing');
+__SDUX_DEVTOOLS__.open('messages');
+```
+
+A browser test can wait on it in place of a log the portal would otherwise
+have to keep for the purpose:
+
+```js
+await page.waitForFunction(() =>
+  __SDUX_DEVTOOLS__.inspector.entries().some((entry) => entry.summary.includes('billing: failed')),
+);
+```
+
+The newest panel mounted wins; destroying it removes the handle.
+
 ## What to keep in mind
 
 - **It is for development.** The panel shows what extensions send and

@@ -6,7 +6,6 @@ import { createSurfaceRenderer, type RenderHandlers, type SurfaceRenderer } from
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const main = $('main');
 const nav = $('nav');
-const log = $('log');
 const toasts = $('toasts');
 const overlayRoot = $('overlays');
 const locationLabel = $('location');
@@ -26,7 +25,7 @@ function handlersFor(extensionId: string): RenderHandlers {
   return {
       invoke: (action, event) =>
         host.invoke(extensionId, action, event).catch((error: Error) => {
-          write(`action failed: ${error.message}`, 'violation');
+          console.error(`action failed: ${error.message}`);
           throw error;
         }),
       link: (to) => {
@@ -162,12 +161,8 @@ function showOverlay(state: OverlayState): void {
   else view.body.replaceChildren(Object.assign(document.createElement('p'), { className: 'empty', textContent: placeholder ?? '' }));
 }
 
-host.on('overlay', (state) => {
-  write(`${state.openedBy}: ${state.kind} ${state.id} from ${state.extensionId} is ${state.status}`);
-  showOverlay(state);
-});
-host.on('overlayClosed', ({ id, kind, dismissed }) => {
-  write(`${kind} ${id} ${dismissed ? 'dismissed' : 'closed'}`);
+host.on('overlay', showOverlay);
+host.on('overlayClosed', ({ id }) => {
   const view = overlayViews.get(id);
   overlayViews.delete(id);
   if (view?.frame instanceof HTMLDialogElement) view.frame.close();
@@ -175,53 +170,31 @@ host.on('overlayClosed', ({ id, kind, dismissed }) => {
 });
 
 // ---- host events ----------------------------------------------------------
+// Only what the portal has to act on. The developer tools record everything.
 
-function write(text: string, className = ''): void {
-  const entry = Object.assign(document.createElement('li'), { className, textContent: text });
-  log.prepend(entry);
-  while (log.children.length > 200) log.lastElementChild!.remove();
-}
-
-host.on('render', ({ extensionId, surface, updatedId, patchedIds }) => {
-  write(`${extensionId}: ${updatedId ? `update #${updatedId}` : patchedIds ? `patch ${patchedIds.map((id) => `#${id}`).join(' ')}` : 'render'} → ${surface}`);
+host.on('render', ({ extensionId }) => {
   if (extensionId === current) show();
 });
-host.on('dispose', ({ extensionId, surface }) => {
-  write(`${extensionId}: dispose ${surface}`);
+host.on('dispose', ({ extensionId }) => {
   renderers.delete(extensionId); // drops its form state
   if (extensionId === current) show();
 });
-host.on('status', ({ extensionId, status, reason }) => {
-  write(`${extensionId}: ${status}${reason ? ` (${reason})` : ''}`, status === 'failed' ? 'violation' : '');
-  renderNav();
-});
-host.on('violation', ({ extensionId, method, error }) => {
-  // A flooding extension can produce thousands of these; keep the log useful.
-  if (error.code === -32003 && log.firstElementChild?.textContent?.includes('rate limited')) return;
-  const detail = error.code === -32003 ? 'rate limited' : `${method} refused: ${error.message}`;
-  write(`${extensionId}: ${detail}`, 'violation');
-});
+host.on('status', () => renderNav());
 // The URL decides which extension is on screen.
 host.on('route', ({ url, extensionId }) => {
-  write(`route ${url} → ${extensionId ?? 'nobody'}`);
   current = extensionId;
   notFound = extensionId === undefined && url !== '/';
   locationLabel.textContent = url;
   show();
 });
-host.on('routed', ({ extensionId, title, notFound: missing, error }) => {
+host.on('routed', ({ extensionId, title, notFound: missing }) => {
   document.title = title ? `${title} · SDUX reference portal` : 'SDUX reference portal';
-  if (error) write(`route failed: ${error}`, 'violation');
   if (extensionId !== undefined && missing !== notFound) {
     notFound = missing;
     show();
   }
 });
-host.on('navigate', ({ extensionId, to, target }) => {
-  write(`${extensionId}: navigate ${to}${target.kind === 'external' ? ' (external)' : ''}`);
-});
-host.on('notify', ({ extensionId, message, level }) => {
-  write(`${extensionId}: notify [${level}] ${message}`);
+host.on('notify', ({ message }) => {
   const toast = Object.assign(document.createElement('div'), { className: 'toast', textContent: message });
   toasts.append(toast);
   while (toasts.children.length > 4) toasts.firstElementChild!.remove();
@@ -231,7 +204,7 @@ host.on('notify', ({ extensionId, message, level }) => {
 // Owns the address bar: routes the URL the page opened on, follows back/forward
 // and carries out navigation requests from extensions.
 const router = bindHistory(host, {
-  onExternal: (url, extensionId) => write(`${extensionId}: external link ${url} not followed`, 'violation'),
+  onExternal: (url, extensionId) => console.warn(`${extensionId}: external link ${url} not followed`),
 });
 
 // Handy when poking around in devtools.
