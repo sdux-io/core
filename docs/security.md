@@ -23,6 +23,7 @@ take the portal down.
 | Message floods | Per-extension token bucket |
 | Never answering | Every request has a timeout |
 | Hanging or dying | Heartbeat; after missed pings the extension's frame is removed and its surfaces cleared |
+| Running when nobody needs it | Optional idle unload ([lifecycle.md](lifecycle.md)); the portal's manifest decides, not the extension |
 
 ## What the portal must do
 

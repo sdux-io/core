@@ -31,6 +31,12 @@ export interface ExtensionManifest {
    * data. A method without a contract is passed through unchecked.
    */
   methods?: readonly AnyMethodDefinition[];
+  /**
+   * How long this extension may go unused before the host unloads it, in
+   * place of the host's `idle.afterMs`. `false` keeps it running: for one
+   * that does work nobody is looking at.
+   */
+  idleAfterMs?: number | false;
   /** Token settings particular to this extension. */
   tokens?: {
     /** Its own backend. With this, the extension can ask the portal for a `self` token. */
@@ -46,6 +52,9 @@ export function validateManifest(manifest: ExtensionManifest, reserved: Iterable
   }
   if (manifest.id === SDUX_NAMESPACE || [...reserved].includes(manifest.id)) {
     throw new Error(`Extension id "${manifest.id}" is reserved`);
+  }
+  if (manifest.idleAfterMs !== undefined && manifest.idleAfterMs !== false && !(Number.isFinite(manifest.idleAfterMs) && manifest.idleAfterMs > 0)) {
+    throw new Error(`Extension "${manifest.id}": idleAfterMs must be a positive number of milliseconds, or false`);
   }
   if (typeof manifest.entry !== 'string' || manifest.entry.length === 0) {
     throw new Error(`Extension "${manifest.id}" has no entry URL`);

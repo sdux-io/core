@@ -418,6 +418,7 @@ there shows only the summary, which still follows the document.
 | [docs/methods.md](docs/methods.md) | Method contracts: checked calls between extensions and the portal |
 | [docs/forms.md](docs/forms.md) | Schemas across the boundary, validation tiers, conditional elements |
 | [docs/routing.md](docs/routing.md) | Mounts, route patterns, navigation |
+| [docs/lifecycle.md](docs/lifecycle.md) | Starting and stopping extensions, and unloading the ones nobody is using |
 | [docs/partials.md](docs/partials.md) | Embedding one extension's UI in another's page, and grants |
 | [docs/state.md](docs/state.md) | State and live views: keeping several surfaces in step |
 | [docs/channels.md](docs/channels.md) | Channels: state several people edit at once, relayed to a component |

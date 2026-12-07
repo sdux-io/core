@@ -61,6 +61,8 @@ export function createExampleHost(extra: AnyComponentDefinition[] = []): SduxHos
     metadata: { theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light', locale: navigator.language },
     // Short intervals so the "Hang" demo resolves quickly; the defaults are far more relaxed.
     heartbeat: { intervalMs: 1_500, timeoutMs: 1_000, maxMissed: 2 },
+    // Extensions nobody has used for five minutes are unloaded; they start again when next needed.
+    idle: { afterMs: 5 * 60_000 },
     // The kinds of overlay this portal knows how to draw.
     overlays: { dialog: true, aside: true },
     // Extensions get tokens only from the portal, and only for audiences it has agreed to.

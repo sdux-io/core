@@ -197,7 +197,7 @@ describe('method contracts', () => {
     const { host } = await pair(() => 'anything');
     host.unregister('billing');
     host.register({ id: 'billing', entry: 'https://billing.example.com/', permits: { call: { total: ['reports'] } } });
-    // No contract now, so nothing is checked. Nothing runs `billing` in this test, so the call cannot be made; what matters is that it is not refused as invalid.
-    await expect(host.call('billing', 'total', { year: 'x' })).rejects.toMatchObject({ code: ErrorCode.Unavailable });
+    // No contract now, so nothing is checked on the way in or out. The call starts `billing` again.
+    expect(await host.call('billing', 'total', { year: 'x' })).toBe('anything');
   });
 });
