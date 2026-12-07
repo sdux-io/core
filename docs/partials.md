@@ -67,7 +67,9 @@ host.register({ id: 'customers', entry: '…',
 - `host.unmetRequirements()` lists `requires` entries nobody satisfies.
 
 Cross-extension calls work the same way, with `requires.call: ['billing.total']`
-on the caller and `permits.call: { total: ['reports'] }` on the provider.
+on the caller and `permits.call: { total: ['reports'] }` on the provider. Give
+the provider's manifest a contract for the method and the host also checks
+what is sent and what comes back: see [methods.md](methods.md).
 
 ## Context does not cross the boundary
 

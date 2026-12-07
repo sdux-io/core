@@ -24,6 +24,8 @@ export const ErrorCode = {
   IncompatibleVersion: -32007,
   /** The portal could not get the requested token. No detail is given. */
   TokenUnavailable: -32008,
+  /** A method's provider returned something its contract does not allow. No detail is given. */
+  InvalidResult: -32009,
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

@@ -20,6 +20,7 @@ import {
   type TokenResult,
 } from '../protocol/messages';
 import { RpcPeer } from '../rpc/peer';
+import type { AnyMethodDefinition, ParamsArgs, ParamsOf, ResultOf } from '../schema/method';
 import { CHANNEL_PROTOCOL_PATTERN, type ChannelMode, type SduxAction, type SduxChannel, type SduxNode } from '../schema/node';
 import { messagePortTransport } from '../transport/message-port';
 import type { Transport } from '../transport/types';
@@ -170,6 +171,12 @@ export interface SduxExtension {
    * version of its contract if one is given. True when it advertised nothing.
    */
   supports(type: string, version?: number): boolean;
+  /**
+   * Whether this extension could call a method when it connected: one the
+   * portal offers, or one of another extension that the manifests allow.
+   * Give a definition and its contract version is checked too.
+   */
+  canCall(method: string | AnyMethodDefinition, version?: number): boolean;
 
   /** Replace everything this extension shows on a surface. */
   render(surface: string, tree: SduxNode): Promise<void>;
@@ -264,11 +271,19 @@ export interface SduxExtension {
    * resolves, so methods registered straight after it never miss one.
    */
   expose(name: string, handler: MethodHandler): void;
+  /**
+   * The same, for a method with a contract from `defineMethod`, which types
+   * the handler. The checking is the host's: it compares calls and results
+   * with the contract in this extension's manifest.
+   */
+  expose<D extends AnyMethodDefinition>(definition: D, handler: (params: ParamsOf<D>) => ResultOf<D> | Promise<ResultOf<D>>): void;
   /** Build a descriptor for a method registered with `expose`; its handler receives `{ params, event, context }`. */
   actionFor(name: string, params?: Json): SduxAction;
 
   /** Call any host method: a portal API such as `portal.getUser`, or another extension's method. */
   call<T extends Json = Json>(method: string, params?: Json): Promise<T>;
+  /** The same by definition, which types the params and the result. */
+  call<D extends AnyMethodDefinition>(definition: D, ...params: ParamsArgs<ParamsOf<D>>): Promise<ResultOf<D>>;
 
   /**
    * Open a dialog (modal) or an aside (beside the page) and wait for it to
@@ -627,7 +642,17 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
       channels.set(channelId, state);
       return state.channel;
     },
-    expose(name, handler) {
+    canCall(method, version) {
+      const name = typeof method === 'string' ? method : method.name;
+      const offered = host.methods?.[name];
+      return offered !== undefined && (version ?? (typeof method === 'string' ? 1 : (method.version ?? 1))) <= offered;
+    },
+    expose(method: string | AnyMethodDefinition, handler: MethodHandler) {
+      let name = method as string;
+      if (typeof method !== 'string') {
+        if (!method.name.startsWith(`${id}.`)) throw new Error(`"${method.name}" is not a method of "${id}"`);
+        name = method.name.slice(id.length + 1);
+      }
       if (name.startsWith('$')) throw new Error('Method names starting with "$" are reserved');
       methods.set(qualify(name), handler);
     },
@@ -635,11 +660,12 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
       return params === undefined ? { $action: qualify(name) } : { $action: qualify(name), params };
     },
 
-    call(method, params) {
-      if (!splitMethod(method)) {
+    call(method: string | AnyMethodDefinition, params?: Json) {
+      const name = typeof method === 'string' ? method : method.name;
+      if (!splitMethod(name)) {
         return Promise.reject(new RpcError(ErrorCode.InvalidParams, 'Method must be "<namespace>.<method>"'));
       }
-      return peer.request(method, params);
+      return peer.request(name, params);
     },
 
     open,

@@ -189,5 +189,5 @@ Components are one of two ways a portal extends what extensions can do. The
 other is methods: `host.expose('portal.getUser', …)` adds a call any
 extension can make, and extensions can offer methods to each other under
 grants (see [partials.md](partials.md)). Those are namespaced in the same way
-(`sdux.*` is reserved) but do not yet have declared contracts like the ones
-above.
+(`sdux.*` is reserved) and take contracts of their own, declared with
+`defineMethod`: see [methods.md](methods.md).

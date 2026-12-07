@@ -20,6 +20,7 @@ import { RpcPeer } from '../rpc/peer';
 import type { PartialStatus } from '../schema/components';
 import { ComponentCatalog, type AnyComponentDefinition } from '../schema/definition';
 import { BUILTIN_FORMATS } from '../schema/json-schema';
+import { compileMethod, type AnyMethodDefinition, type MethodContract, type ParamsArgs, type ParamsOf, type ResultOf } from '../schema/method';
 import { findNode, isAction, isChannel, resolveContext, type ChannelMode, type SduxAction, type SduxChannel, type SduxNode } from '../schema/node';
 import { validateContext, validateProps, validateTree, type TreeLimits } from '../schema/validate';
 import { createIframeConnector, type Connection, type Connector } from './connector';
@@ -284,7 +285,9 @@ function requireString(object: JsonObject, key: string, method: string): string 
  */
 export class SduxHost {
   private readonly extensions = new Map<string, ExtensionRecord>();
-  private readonly exposed = new Map<string, HostMethodHandler>();
+  private readonly exposed = new Map<string, { handler: HostMethodHandler; contract?: MethodContract }>();
+  /** Contracts for extensions' methods, from their manifests, by full method name. */
+  private readonly contracts = new Map<string, MethodContract>();
   private readonly emitter = new Emitter<HostEvents>();
   private readonly connector: Connector;
   private destroyed = false;
@@ -318,6 +321,7 @@ export class SduxHost {
     for (const other of this.extensions.values()) {
       if (other.mount === mount) throw new Error(`Mount "${mount}" is already used by "${other.manifest.id}"`);
     }
+    for (const definition of manifest.methods ?? []) this.contracts.set(definition.name, compileMethod(definition));
     this.extensions.set(manifest.id, {
       manifest: { ...structuredClone(manifest), mount },
       mount,
@@ -336,6 +340,7 @@ export class SduxHost {
   unregister(extensionId: string): void {
     if (!this.extensions.has(extensionId)) return;
     this.unload(extensionId, 'unregistered');
+    for (const definition of this.extensions.get(extensionId)!.manifest.methods ?? []) this.contracts.delete(definition.name);
     this.extensions.delete(extensionId);
   }
 
@@ -371,14 +376,25 @@ export class SduxHost {
   /**
    * Offer a portal-specific method to extensions, e.g. `portal.getUser`.
    * The namespace must not be `sdux` or a registered extension id.
+   *
+   * Give a definition from `defineMethod` rather than a name and the host
+   * checks each call's params before the handler runs, and the handler's
+   * result before it is sent.
    */
-  expose(method: string, handler: HostMethodHandler): void {
-    const parts = splitMethod(method);
-    if (!parts) throw new Error(`"${method}" must look like "<namespace>.<method>"`);
+  expose<D extends AnyMethodDefinition>(
+    definition: D,
+    handler: (params: ParamsOf<D>, context: { extensionId: string }) => ResultOf<D> | Promise<ResultOf<D>>,
+  ): void;
+  expose(method: string, handler: HostMethodHandler): void;
+  expose(method: string | AnyMethodDefinition, handler: HostMethodHandler): void {
+    const contract = typeof method === 'string' ? undefined : compileMethod(method);
+    const name = typeof method === 'string' ? method : method.name;
+    const parts = splitMethod(name);
+    if (!parts) throw new Error(`"${name}" must look like "<namespace>.<method>"`);
     if (parts.namespace === SDUX_NAMESPACE || this.extensions.has(parts.namespace)) {
       throw new Error(`Namespace "${parts.namespace}" is not available for portal methods`);
     }
-    this.exposed.set(method, handler);
+    this.exposed.set(name, contract ? { handler, contract } : { handler });
   }
 
   // ---- routing ----------------------------------------------------------
@@ -560,9 +576,21 @@ export class SduxHost {
     return this.send(extensionId, action.$action, invocation);
   }
 
-  /** Call a method the extension exposed, by its short name. */
-  call(extensionId: string, method: string, params?: Json): Promise<Json> {
-    return this.send(extensionId, `${extensionId}.${method}`, params);
+  /**
+   * Call a method an extension exposed: by its definition, or by extension
+   * id and short name. Where the extension's manifest has a contract for the
+   * method, the params and the result are checked against it.
+   */
+  call<D extends AnyMethodDefinition>(definition: D, ...params: ParamsArgs<ParamsOf<D>>): Promise<ResultOf<D>>;
+  call(extensionId: string, method: string, params?: Json): Promise<Json>;
+  async call(target: string | AnyMethodDefinition, ...rest: unknown[]): Promise<Json> {
+    const method = typeof target === 'string' ? `${target}.${String(rest[0])}` : target.name;
+    const params = (typeof target === 'string' ? rest[1] : rest[0]) as Json | undefined;
+    const extensionId = splitMethod(method)?.namespace ?? '';
+    const contract = this.contracts.get(method);
+    contract?.checkParams(params);
+    const result = await this.send(extensionId, method, params);
+    return contract ? this.checkResult(extensionId, contract, result) : result;
   }
 
   /**
@@ -665,6 +693,37 @@ export class SduxHost {
     const id = requireString(body, 'channel', method);
     if (splitMethod(id)?.namespace !== record.manifest.id) throw new RpcError(ErrorCode.Forbidden, `Channel "${id}" is not yours`);
     return record.channels.get(id);
+  }
+
+  /** A provider that breaks its own contract is the one at fault, whoever called. */
+  private checkResult(providerId: string, contract: MethodContract, result: unknown): Json {
+    try {
+      return contract.checkResult(result);
+    } catch (error) {
+      if (error instanceof RpcError) {
+        console.error(`[sdux] ${error.message}: ${String(error.cause)}`);
+        this.emitter.emit('violation', { extensionId: providerId, method: contract.definition.name, error });
+      }
+      throw error;
+    }
+  }
+
+  /** What an extension can call right now, with contract versions: see `HandshakeResult.methods`. */
+  private methodsFor(manifest: ExtensionManifest): Record<string, number> {
+    const methods: Record<string, number> = {};
+    for (const [name, { contract }] of this.exposed) methods[name] = contract?.definition.version ?? 1;
+    for (const entry of manifest.requires?.call ?? []) {
+      const dot = entry.indexOf('.');
+      const provider = this.extensions.get(entry.slice(0, dot))?.manifest;
+      if (!provider || provider.id === manifest.id) continue;
+      const wanted = entry.slice(dot + 1);
+      for (const name of wanted === '*' ? Object.keys(provider.permits?.call ?? {}) : [wanted]) {
+        if (!decideCall(manifest, provider, name).allowed) continue;
+        const method = `${provider.id}.${name}`;
+        methods[method] = this.contracts.get(method)?.definition.version ?? 1;
+      }
+    }
+    return methods;
   }
 
   private send(extensionId: string, method: string, params: Json | undefined): Promise<Json> {
@@ -804,7 +863,8 @@ export class SduxHost {
       return await this.route(record, method, params);
     } catch (error) {
       // A token the portal could not get is the portal's trouble, not the extension misbehaving.
-      if (error instanceof RpcError && error.code !== ErrorCode.TokenUnavailable) {
+      // Nor is a result that broke its contract the caller's doing: that was reported against the provider.
+      if (error instanceof RpcError && error.code !== ErrorCode.TokenUnavailable && error.code !== ErrorCode.InvalidResult) {
         this.emitter.emit('violation', { extensionId: record.manifest.id, method, error });
       }
       throw error;
@@ -937,19 +997,33 @@ export class SduxHost {
     }
 
     const exposed = this.exposed.get(method);
-    if (exposed) return exposed(params, { extensionId: id });
+    if (exposed) {
+      exposed.contract?.checkParams(params);
+      const result = await exposed.handler(params, { extensionId: id });
+      if (!exposed.contract) return result;
+      try {
+        return exposed.contract.checkResult(result);
+      } catch (error) {
+        // The portal's own handler broke its contract: a bug to fix, not something to tell an extension about.
+        console.error(`[sdux] ${(error as Error).message}: ${String((error as Error).cause)}`);
+        throw error;
+      }
+    }
 
     // Extension-to-extension, brokered and permission-checked by the host.
     const target = this.extensions.get(parts.namespace);
     if (target && target !== record) {
       const decision = decideCall(record.manifest, target.manifest, parts.name);
       if (!decision.allowed) throw new RpcError(ErrorCode.Forbidden, decision.reason);
+      const contract = this.contracts.get(method);
+      contract?.checkParams(params);
       try {
         await this.load(target.manifest.id);
       } catch {
         throw new RpcError(ErrorCode.Unavailable, `Extension "${target.manifest.id}" is not available`);
       }
-      return target.peer!.request(method, params);
+      const result = await target.peer!.request(method, params);
+      return contract ? this.checkResult(target.manifest.id, contract, result) : result;
     }
 
     throw new RpcError(ErrorCode.MethodNotFound, `Unknown method "${method}"`);
@@ -975,6 +1049,7 @@ export class SduxHost {
       metadata: (typeof metadata === 'function' ? metadata(record.manifest) : metadata) ?? null,
       overlays: OVERLAY_KINDS.filter((kind) => this.overlayLimit(kind) > 0),
       channels: [...new Set([...this.components.protocols(), ...(this.options.channels?.protocols ?? [])])],
+      methods: this.methodsFor(record.manifest),
       tokens: this.tokens.describe(record.manifest),
     };
     record.handshook = true;

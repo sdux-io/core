@@ -409,6 +409,7 @@ there shows only the summary, which still follows the document.
 | [docs/security.md](docs/security.md) | Isolation model and what a portal must do |
 | [docs/components.md](docs/components.md) | Component contracts: defining, checking, versioning and sharing them |
 | [docs/conformance.md](docs/conformance.md) | Checking that a renderer honours the contracts it offers |
+| [docs/methods.md](docs/methods.md) | Method contracts: checked calls between extensions and the portal |
 | [docs/forms.md](docs/forms.md) | Schemas across the boundary, validation tiers, conditional elements |
 | [docs/routing.md](docs/routing.md) | Mounts, route patterns, navigation |
 | [docs/partials.md](docs/partials.md) | Embedding one extension's UI in another's page, and grants |
