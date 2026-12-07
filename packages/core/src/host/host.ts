@@ -17,6 +17,7 @@ import {
   type RouteRequest,
 } from '../protocol/messages';
 import { RpcPeer } from '../rpc/peer';
+import type { Transport } from '../transport/types';
 import type { PartialStatus } from '../schema/components';
 import { ComponentCatalog, type AnyComponentDefinition } from '../schema/definition';
 import { BUILTIN_FORMATS } from '../schema/json-schema';
@@ -65,7 +66,28 @@ export type HostEvents = {
   overlayClosed: { id: string; kind: OverlayKind; extensionId: string; openedBy: string; dismissed: boolean };
   /** An extension sent something the host rejected. Useful for diagnostics. */
   violation: { extensionId: string; method: string; error: RpcError };
+  /**
+   * A message crossed the boundary: `in` from the extension, `out` to it.
+   * For diagnostics only. `message` is what was on the wire, unchecked when
+   * it came from the extension, and may hold tokens the portal issued: do
+   * not log it anywhere that outlives the session.
+   */
+  message: { extensionId: string; direction: 'in' | 'out'; message: unknown };
 };
+
+/** What a portal offers: see `host.describe()`. */
+export interface HostDescription {
+  protocolVersion: string;
+  surfaces: string[];
+  components: string[];
+  componentVersions: Record<string, number>;
+  /** Portal methods registered with `host.expose`. */
+  methods: string[];
+  overlays: OverlayKind[];
+  channels: string[];
+  /** Shared token resources the portal defines. */
+  tokens: string[];
+}
 
 export type HostMethodHandler = (
   params: Json | undefined,
@@ -361,6 +383,25 @@ export class SduxHost {
    */
   unmetRequirements(): UnmetRequirement[] {
     return findUnmetRequirements([...this.extensions.values()].map((record) => record.manifest), this.tokens.resourceNames);
+  }
+
+  /** What this portal offers, as extensions are told at handshake. For diagnostics and tools. */
+  describe(): HostDescription {
+    return {
+      protocolVersion: PROTOCOL_VERSION,
+      surfaces: [...this.options.surfaces],
+      components: this.components.types(),
+      componentVersions: this.components.versions(),
+      methods: [...this.exposed.keys()],
+      overlays: OVERLAY_KINDS.filter((kind) => this.overlayLimit(kind) > 0),
+      channels: [...new Set([...this.components.protocols(), ...(this.options.channels?.protocols ?? [])])],
+      tokens: this.tokens.resourceNames.slice(),
+    };
+  }
+
+  /** The portal surfaces an extension has a tree on right now: the ones `getTree` answers for. */
+  surfacesOf(extensionId: string): string[] {
+    return [...(this.extensions.get(extensionId)?.trees.keys() ?? [])];
   }
 
   status(extensionId: string): ExtensionStatus | undefined {
@@ -755,7 +796,22 @@ export class SduxHost {
     record.limiter = limit === false ? undefined : new RateLimiter(limit?.perSecond ?? 100, limit?.burst ?? 200);
     record.handshook = false;
     record.missed = 0;
-    record.peer = new RpcPeer(connection.transport, {
+    const { transport } = connection;
+    const extensionId = record.manifest.id;
+    // The same pipe, with everything that passes reported to whoever is watching.
+    const watched: Transport = {
+      send: (message) => {
+        this.emitter.emit('message', { extensionId, direction: 'out', message });
+        transport.send(message);
+      },
+      onMessage: (listener) =>
+        transport.onMessage((message) => {
+          this.emitter.emit('message', { extensionId, direction: 'in', message });
+          listener(message);
+        }),
+      close: () => transport.close(),
+    };
+    record.peer = new RpcPeer(watched, {
       timeoutMs: this.options.requestTimeoutMs ?? 10_000,
       handler: (method, params) => this.dispatch(record, method, params),
       onError: (error) => console.error(`[sdux] ${record.manifest.id}:`, error),

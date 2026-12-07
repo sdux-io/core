@@ -392,6 +392,43 @@ async function walk(browser, portal, url) {
       await page.waitForFunction(() => !document.querySelector('iframe[data-sdux-extension="hello"]'));
     });
 
+    await step('the developer tools show the extensions and can load and unload them', async () => {
+      const tools = page.locator('[data-sdux-devtools]');
+      const card = (id) => tools.locator(`.card[data-id="${id}"]`);
+      await tools.locator('.launcher').click();
+      await tools.locator('.panel').waitFor();
+      assert.equal(await tools.locator('.card').count(), await page.locator('#nav [data-extension]').count());
+      // The same status the portal's own list shows, without the portal having wired anything.
+      assert.equal(await card('rogue').locator('.badge').first().textContent(), 'failed');
+      // `customers` is running, from the partials it served earlier.
+      await card('customers').getByRole('button', { name: 'Unload' }).click();
+      await card('customers').locator('.badge[data-status="unloaded"]').waitFor();
+      await card('customers').getByRole('button', { name: 'Load', exact: true }).click();
+      await card('customers').locator('.badge[data-status="active"]').waitFor();
+      // One frame: the old one is given a moment to shut down, then removed.
+      await page.waitForFunction(() => document.querySelectorAll('iframe[data-sdux-extension="customers"]').length === 1);
+      await shot('devtools');
+    });
+
+    await step('the developer tools list events, messages, trees and what the portal offers', async () => {
+      const tools = page.locator('[data-sdux-devtools]');
+      const tab = (name) => tools.getByRole('tab', { name }).click();
+      await tab('Events');
+      await tools.locator('ol.log .what', { hasText: 'customers: active' }).first().waitFor();
+      await tools.locator('ol.log li[data-level="error"]', { hasText: 'rogue: failed (unresponsive)' }).first().waitFor();
+      await tab('Messages');
+      await tools.locator('ol.log .what', { hasText: 'customers → host: sdux.handshake' }).first().click();
+      await tools.locator('ol.log pre', { hasText: '"protocolVersion"' }).waitFor();
+      await tab('Portal');
+      await tools.locator('.chip', { hasText: 'sdux.button v1' }).waitFor();
+      await tools.locator('.chip', { hasText: 'portal.getUser' }).waitFor();
+      await tab('Extensions');
+      await tools.locator('.card[data-id="customers"]').getByRole('button', { name: 'Unload' }).click();
+      await page.waitForFunction(() => !document.querySelector('iframe[data-sdux-extension="customers"]'));
+      await tools.getByRole('button', { name: 'Close developer tools' }).click();
+      await tools.locator('.launcher').waitFor();
+    });
+
     await step('a deep link loads the owning extension and only that one', async () => {
       const fresh = await browser.newPage();
       await fresh.goto(`${server.url}hello/invoices/INV-1003`);

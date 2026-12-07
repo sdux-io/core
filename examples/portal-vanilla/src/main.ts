@@ -1,4 +1,5 @@
 import { bindHistory, type OverlayState } from '@sdux/core/host';
+import { mountDevtools } from '@sdux/devtools';
 import { createExampleHost } from '../../portal-shared/host';
 import { createSurfaceRenderer, type RenderHandlers, type SurfaceRenderer } from './renderer';
 
@@ -11,6 +12,9 @@ const overlayRoot = $('overlays');
 const locationLabel = $('location');
 
 const host = createExampleHost();
+
+// The developer tools: one call, and nothing else here knows about them. Leave this out of a production build.
+mountDevtools(host);
 
 // ---- one extension is shown at a time ------------------------------------
 

@@ -39,6 +39,8 @@ const options = {
     '@sdux/yjs/portal': join(yjsSrc, 'portal.ts'),
     '@sdux/yjs/react': join(yjsSrc, 'react.ts'),
     '@sdux/yjs': join(yjsSrc, 'index.ts'),
+    '@sdux/devtools/react': resolve(root, '../packages/devtools/src/react.ts'),
+    '@sdux/devtools': resolve(root, '../packages/devtools/src/index.ts'),
     '@sdux/components': resolve(root, '../packages/components/src/index.ts'),
   },
   define: {
