@@ -36,7 +36,7 @@ The first request must be `sdux.handshake`; everything else is refused until it 
 
 | Method | Params | Result |
 | --- | --- | --- |
-| `sdux.handshake` | `{ protocolVersion, sdk? }` | `{ protocolVersion, extensionId, components, componentVersions, formats, surfaces, metadata, overlays, channels, patch, methods, tokens }` |
+| `sdux.handshake` | `{ protocolVersion, sdk?, binary? }` | `{ protocolVersion, extensionId, components, componentVersions, formats, surfaces, metadata, overlays, channels, patch, binary, methods, tokens }` |
 | `sdux.render` | `{ surface, tree }` | `null` |
 | `sdux.update` | `{ surface, id, props?, context? }` | `null` |
 | `sdux.patch` | `{ surface, ops }` | `null` |
@@ -57,9 +57,13 @@ The first request must be `sdux.handshake`; everything else is refused until it 
   `sdux.close` may be sent by the opener or by the content's owner. The handshake's `overlays` lists the
   kinds the portal offers. While an overlay is open, the host does not time out the requests its opener
   was already handling when it asked. See [overlays.md](overlays.md).
-- `sdux.channelSend` passes `data`, a string, to the portal components listening to one of the sender's
+- `sdux.channelSend` passes `data` to the portal components listening to one of the sender's
   channels; it is dropped if none is. `sdux.channelClose` ends the channel. The handshake's `channels`
   lists the protocols the portal's components speak. See [channels.md](channels.md).
+- Channel `data` is a string or a `Uint8Array`. Bytes are the one value in the protocol that is not
+  JSON; `postMessage` copies them as they are. Each side says in the handshake whether it takes them
+  (`binary: true` in the params for the extension, in the result for the host), and neither sends
+  bytes to a side that did not.
 - `sdux.getToken` asks the portal for an access token. `resource` is `self`, a shared resource the
   extension's manifest requires, or omitted for the portal's default. The handshake's `tokens` is
   `{ resources: { <name>: { origins? } }, default? }`: what this extension may ask for. See [tokens.md](tokens.md).
@@ -98,7 +102,7 @@ The first request must be `sdux.handshake`; everything else is refused until it 
 | `sdux.closed` | notification | `{ overlay, dismissed, value? }`, to the extension that opened the overlay |
 | `sdux.channelOpen` | notification | `{ channel }`; a portal component started listening |
 | `sdux.channelClosed` | notification | `{ channel }`; none is listening any more |
-| `sdux.channelMessage` | notification | `{ channel, data }`, from a portal component. Never sent on a `read` channel |
+| `sdux.channelMessage` | notification | `{ channel, data }`, from a portal component. Never sent on a `read` channel. `data` is bytes only if the extension's handshake said `binary: true` |
 | `sdux.leave` | notification | none; the portal moved to a URL this extension does not own |
 | `<extensionId>.<name>` | request | for actions: `{ params, event, context }` |
 
@@ -149,7 +153,7 @@ render unknown types as a placeholder.
 | Values across all props | 100 000 |
 | String length | 100 000 |
 | Inbound messages per extension | 100/s, burst 200 |
-| Channel message length | 1 000 000 characters |
+| Channel message length | 1 000 000 characters, or bytes |
 
 Props named `schema`, `visibleWhen` and `enabledWhen` hold JSON Schemas (see
 [forms.md](forms.md)). Their patterns must compile and be at most 1 000

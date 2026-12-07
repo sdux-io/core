@@ -5,8 +5,10 @@ import {
   HostMethod,
   PROTOCOL_VERSION,
   SDUX_NAMESPACE,
+  isBytes,
   isCompatibleVersion,
   type ActionInvocation,
+  type ChannelData,
   type ChannelParams,
   type ClosedParams,
   type HandshakeResult,
@@ -127,9 +129,23 @@ export interface HostChannel {
    * open each time a listener arrives where there was none, and closed a
    * moment after the last one leaves. Returns a function that stops listening.
    */
-  subscribe(listener: (data: string) => void): () => void;
-  /** Send to the extension. Throws on a `read` channel; dropped once the channel is closed. */
-  send(data: string): void;
+  /**
+   * Whether bytes can be sent as they are: the extension said at handshake
+   * that it takes them. False while it is not running.
+   */
+  readonly binary: boolean;
+  /**
+   * Listen for the extension's messages. The extension is told the channel is
+   * open each time a listener arrives where there was none, and closed a
+   * moment after the last one leaves. Returns a function that stops listening.
+   * Bytes arrive as one `Uint8Array` shared by every listener: do not change it.
+   */
+  subscribe(listener: (data: ChannelData) => void): () => void;
+  /**
+   * Send to the extension. Throws on a `read` channel, and for bytes where
+   * `binary` is false; dropped once the channel is closed.
+   */
+  send(data: ChannelData): void;
   /** Run when the channel closes for good. Returns a function that removes the listener. */
   onClose(listener: () => void): () => void;
 }
@@ -137,7 +153,7 @@ export interface HostChannel {
 export interface ChannelOptions {
   /** Protocols to advertise beyond those the component definitions name. */
   protocols?: string[];
-  /** The longest message accepted from an extension, in characters. Default 1 000 000. */
+  /** The longest message accepted from an extension: characters of text, or bytes. Default 1 000 000. */
   maxMessageLength?: number;
   /** How long after the last listener leaves a channel the extension is told. Default 250 ms. */
   lingerMs?: number;
@@ -145,7 +161,7 @@ export interface ChannelOptions {
 
 interface ChannelEntry {
   handle: HostChannel;
-  listeners: Set<(data: string) => void>;
+  listeners: Set<(data: ChannelData) => void>;
   closeListeners: Set<() => void>;
   /** Whether the extension has been told someone is listening. */
   open: boolean;
@@ -298,6 +314,8 @@ interface ExtensionRecord {
   peer?: RpcPeer;
   limiter?: RateLimiter;
   handshook: boolean;
+  /** Whether it said at handshake that it takes bytes as channel data. */
+  binary: boolean;
   /** Settles the pending load: no argument on handshake, an error if torn down first. */
   onHandshake?: (error?: Error) => void;
   heartbeat?: ReturnType<typeof setInterval>;
@@ -382,6 +400,7 @@ export class SduxHost {
       channels: new Map(),
       handshook: false,
       missed: 0,
+      binary: false,
       lastUsed: 0,
       busy: 0,
     });
@@ -744,9 +763,12 @@ export class SduxHost {
         get closed() {
           return entry.closed;
         },
+        get binary() {
+          return !entry.closed && record?.status === 'active' && record.binary;
+        },
         subscribe: (listener) => {
           // A fresh function each time, so the same listener given twice is two subscriptions.
-          const wrapped = (data: string) => listener(data);
+          const wrapped = (data: ChannelData) => listener(data);
           if (entry.closed) return () => {};
           entry.listeners.add(wrapped);
           clearTimeout(entry.linger);
@@ -769,8 +791,11 @@ export class SduxHost {
         },
         send: (data) => {
           if (ref.mode === 'read') throw new Error(`Channel "${id}" is read-only: only the extension sends on it`);
-          if (typeof data !== 'string') throw new TypeError('Channel messages are strings');
-          if (!entry.closed) active()?.notify(ExtensionMethod.ChannelMessage, { channel: id, data } satisfies ChannelParams);
+          if (typeof data !== 'string') {
+            if (!isBytes(data)) throw new TypeError('Channel messages are strings or Uint8Arrays');
+            if (!entry.closed && !entry.handle.binary) throw new TypeError(`Extension "${extensionId}" does not take binary channel messages`);
+          }
+          if (!entry.closed) active()?.notify(ExtensionMethod.ChannelMessage, { channel: id, data } satisfies ChannelParams as unknown as Json);
         },
         onClose: (listener) => {
           if (entry.closed) return () => {};
@@ -961,6 +986,7 @@ export class SduxHost {
     record.connection = undefined;
     record.limiter = undefined;
     record.handshook = false;
+    record.binary = false;
 
     for (const entry of [...record.channels.values()]) this.closeChannel(record, entry);
 
@@ -1129,13 +1155,14 @@ export class SduxHost {
         case HostMethod.ChannelSend: {
           const entry = this.ownChannel(record, body, method);
           const max = this.options.channels?.maxMessageLength ?? 1_000_000;
-          if (typeof body.data !== 'string') throw new RpcError(ErrorCode.InvalidParams, `"${method}" requires a string "data"`);
-          if (body.data.length > max) throw new RpcError(ErrorCode.InvalidParams, `Channel message is too long (${body.data.length} characters; the limit is ${max})`);
+          const data = (body as { data?: unknown }).data;
+          if (typeof data !== 'string' && !isBytes(data)) throw new RpcError(ErrorCode.InvalidParams, `"${method}" requires "data": a string or a Uint8Array`);
+          if (data.length > max) throw new RpcError(ErrorCode.InvalidParams, `Channel message is too long (${data.length} ${typeof data === 'string' ? 'characters' : 'bytes'}; the limit is ${max})`);
           // Nobody listening: drop it. A protocol that needs the message sends it again when told the channel is open.
           if (!entry?.open) return null;
           for (const listener of [...entry.listeners]) {
             try {
-              listener(body.data);
+              listener(data);
             } catch (error) {
               console.error(`[sdux] channel listener for "${entry.handle.id}"`, error);
             }
@@ -1208,9 +1235,11 @@ export class SduxHost {
       overlays: OVERLAY_KINDS.filter((kind) => this.overlayLimit(kind) > 0),
       channels: [...new Set([...this.components.protocols(), ...(this.options.channels?.protocols ?? [])])],
       patch: true,
+      binary: true,
       methods: this.methodsFor(record.manifest),
       tokens: this.tokens.describe(record.manifest),
     };
+    record.binary = params.binary === true;
     record.handshook = true;
     record.onHandshake?.();
     record.onHandshake = undefined;

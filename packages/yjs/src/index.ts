@@ -3,16 +3,20 @@
  * SDUX channel. Both ends import this package, so an extension and a portal
  * built separately agree on the wire.
  *
- * A message is one character saying what it is, then base64:
+ * A message is a tag saying what it is, then its content:
  *
- * | First | Carries |
+ * | Tag | Carries |
  * | --- | --- |
  * | `v` | A state vector: "this is what I have; send me what I lack" |
  * | `u` | A document update |
  * | `a` | An awareness update (who is here, cursors) |
  *
- * A message goes out as one or more frames so that none exceeds the portal's
- * length limit: `+` and a piece while more follow, then `.` and the last.
+ * It goes out as one or more frames so that none exceeds the portal's limit:
+ * `+` and a piece while more follow, then `.` and the last.
+ *
+ * Where both ends of the channel take bytes, frames are bytes: the marker,
+ * the tag and the content as they are. Otherwise frames are text, with the
+ * content in base64. Either end reads both.
  */
 
 export const YJS_PROTOCOL = 'yjs';
@@ -47,21 +51,69 @@ export function encodeMessage(kind: MessageKind, data: Uint8Array, frameLength =
   return frames;
 }
 
+/** The same message as byte frames, for a channel that takes them: nothing is encoded, so nothing grows. */
+export function encodeBinaryMessage(kind: MessageKind, data: Uint8Array, frameLength = DEFAULT_FRAME_LENGTH): Uint8Array[] {
+  const size = Math.max(1, frameLength - 1);
+  const total = data.length + 1;
+  const frames: Uint8Array[] = [];
+  // The tag is the first byte of the message; `at` counts within tag + data.
+  for (let at = 0; at < total; at += size) {
+    const end = Math.min(total, at + size);
+    const frame = new Uint8Array(end - at + 1);
+    frame[0] = (end < total ? '+' : '.').charCodeAt(0);
+    if (at === 0) {
+      frame[1] = TAGS[kind].charCodeAt(0);
+      frame.set(data.subarray(0, end - 1), 2);
+    } else frame.set(data.subarray(at - 1, end - 1), 1);
+    frames.push(frame);
+  }
+  return frames;
+}
+
 /**
- * Make a function that takes frames as they arrive and returns a message each
- * time one is complete. Anything malformed is dropped: a channel carries what
- * an extension chose to send.
+ * Make a function that takes frames as they arrive, text or bytes, and
+ * returns a message each time one is complete. Anything malformed is dropped:
+ * a channel carries what an extension chose to send.
  */
-export function createDecoder(maxMessageLength = 64_000_000): (frame: string) => { kind: MessageKind; data: Uint8Array } | undefined {
+export function createDecoder(maxMessageLength = 64_000_000): (frame: string | Uint8Array) => { kind: MessageKind; data: Uint8Array } | undefined {
   let pending = '';
+  let chunks: Uint8Array[] = [];
+  let length = 0;
+  const reset = (): undefined => {
+    pending = '';
+    chunks = [];
+    length = 0;
+  };
+  const binary = (frame: Uint8Array) => {
+    const marker = String.fromCharCode(frame[0] ?? 0);
+    // A message is all text or all bytes: one that changes midway is dropped.
+    if ((marker !== '+' && marker !== '.') || pending !== '') return reset();
+    chunks.push(frame.subarray(1));
+    length += frame.length - 1;
+    if (length > maxMessageLength) return reset();
+    if (marker === '+') return undefined;
+    const whole = chunks.length === 1 ? chunks[0]! : new Uint8Array(length);
+    if (chunks.length > 1) {
+      let at = 0;
+      for (const chunk of chunks) {
+        whole.set(chunk, at);
+        at += chunk.length;
+      }
+    }
+    reset();
+    const kind = KINDS[String.fromCharCode(whole[0] ?? 0)];
+    // A copy: the frame belongs to whoever delivered it, and other listeners may share it.
+    return kind ? { kind, data: whole.slice(1) } : undefined;
+  };
   return (frame) => {
+    if (typeof frame !== 'string') return binary(frame);
     const more = frame[0] === '+';
-    if (!more && frame[0] !== '.') return void (pending = '');
+    if ((!more && frame[0] !== '.') || chunks.length > 0) return reset();
     pending += frame.slice(1);
-    if (pending.length > maxMessageLength) return void (pending = '');
+    if (pending.length > maxMessageLength) return reset();
     if (more) return undefined;
     const text = pending;
-    pending = '';
+    reset();
     const kind = KINDS[text[0] ?? ''];
     if (!kind) return undefined;
     try {

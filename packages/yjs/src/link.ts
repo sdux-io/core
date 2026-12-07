@@ -1,6 +1,6 @@
 import { applyAwarenessUpdate, encodeAwarenessUpdate, removeAwarenessStates, type Awareness } from 'y-protocols/awareness';
 import * as Y from 'yjs';
-import { createDecoder, encodeMessage, type MessageKind } from './index';
+import { createDecoder, encodeBinaryMessage, encodeMessage, type MessageKind } from './index';
 
 export interface LinkOptions {
   doc: Y.Doc;
@@ -9,7 +9,9 @@ export interface LinkOptions {
   side: 'extension' | 'portal';
   mode: 'read' | 'write';
   /** Put one frame on the channel. */
-  post(frame: string): void;
+  post(frame: string | Uint8Array): void;
+  /** Whether the channel takes bytes right now. Asked for every message; text is used where it does not. */
+  binary?(): boolean;
   frameLength?: number | undefined;
   /** Called when an update from the other end has been applied. */
   onUpdate?(): void;
@@ -48,7 +50,7 @@ export class DocLink {
   }
 
   /** Take one frame from the channel. */
-  receive(frame: string): void {
+  receive(frame: string | Uint8Array): void {
     const message = this.decode(frame);
     if (!message) return;
     const { doc, awareness } = this.options;
@@ -81,7 +83,8 @@ export class DocLink {
   }
 
   private send(kind: MessageKind, data: Uint8Array): void {
-    for (const frame of encodeMessage(kind, data, this.options.frameLength)) this.options.post(frame);
+    const { frameLength, post, binary } = this.options;
+    for (const frame of binary?.() ? encodeBinaryMessage(kind, data, frameLength) : encodeMessage(kind, data, frameLength)) post(frame);
   }
 
   private readonly onDocUpdate = (update: Uint8Array, origin: unknown): void => {

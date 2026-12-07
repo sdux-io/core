@@ -4,7 +4,9 @@ import {
   ExtensionMethod,
   HostMethod,
   PROTOCOL_VERSION,
+  isBytes,
   type ActionInvocation,
+  type ChannelData,
   type ChannelParams,
   type HandshakeParams,
   type HandshakeResult,
@@ -50,10 +52,15 @@ export interface Channel {
   readonly ref: SduxChannel;
   /** Whether a portal component is listening right now. */
   readonly open: boolean;
-  /** Send to every component listening. Returns false, sending nothing, while nobody is. */
-  send(data: string): boolean;
+  /** Whether bytes can be sent as they are: the portal said at handshake that it relays them. */
+  readonly binary: boolean;
+  /**
+   * Send to every component listening. Returns false, sending nothing, while
+   * nobody is. Throws for bytes where `binary` is false.
+   */
+  send(data: ChannelData): boolean;
   /** Messages from portal components. Never called on a `read` channel. */
-  onMessage(listener: (data: string) => void): () => void;
+  onMessage(listener: (data: ChannelData) => void): () => void;
   /**
    * Run each time a component starts listening where none was: the moment to
    * send what a newcomer needs. It can run again without `onClose` in between,
@@ -71,7 +78,7 @@ const CHANNEL_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_\-/:.]{0,127}$/;
 interface ChannelState {
   channel: Channel;
   open: boolean;
-  messages: Set<(data: string) => void>;
+  messages: Set<(data: ChannelData) => void>;
   opened: Set<() => void>;
   closed: Set<() => void>;
 }
@@ -421,7 +428,7 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
         if (!state) return null; // closed here a moment ago
         if (method === ExtensionMethod.ChannelMessage) {
           // The host never relays these on a read channel; refusing here too costs nothing.
-          if (state.channel.ref.mode === 'write' && typeof data === 'string') for (const listener of [...state.messages]) listener(data);
+          if (state.channel.ref.mode === 'write' && (typeof data === 'string' || isBytes(data))) for (const listener of [...state.messages]) listener(data);
           return null;
         }
         const open = method === ExtensionMethod.ChannelOpen;
@@ -443,7 +450,7 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
 
   let host: HandshakeResult;
   try {
-    const hello: HandshakeParams = { protocolVersion: PROTOCOL_VERSION, sdk: '@sdux/core' };
+    const hello: HandshakeParams = { protocolVersion: PROTOCOL_VERSION, sdk: '@sdux/core', binary: true };
     host = await peer.request<HandshakeResult>(HostMethod.Handshake, hello);
   } catch (error) {
     peer.close();
@@ -628,10 +635,14 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
           get open() {
             return state.open;
           },
+          binary: host.binary === true,
           send(data) {
-            if (typeof data !== 'string') throw new TypeError('Channel messages are strings');
+            if (typeof data !== 'string') {
+              if (!isBytes(data)) throw new TypeError('Channel messages are strings or Uint8Arrays');
+              if (host.binary !== true) throw new TypeError('This portal does not take binary channel messages');
+            }
             if (!state.open || channels.get(channelId) !== state) return false;
-            peer.notify(HostMethod.ChannelSend, { channel: channelId, data } satisfies ChannelParams);
+            peer.notify(HostMethod.ChannelSend, { channel: channelId, data } satisfies ChannelParams as unknown as Json);
             return true;
           },
           onMessage: (listener) => listen(state.messages, listener),

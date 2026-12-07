@@ -87,8 +87,12 @@ defineComponent({ type: 'acme.editor', props: { type: 'object', required: ['cont
   refuses to send. Edits a component makes to a read-only copy go nowhere.
 - **Two copies exist**, one on each side of the boundary, so a document
   takes roughly twice the memory.
-- **Messages are base64 text**, split into frames below the portal's length
-  limit. If the portal lowered that limit, pass a matching `frameLength`.
+- **Messages are bytes where the channel takes them**, and base64 text
+  where it does not (an extension or portal on an older build of SDUX).
+  Either way they are split into frames below the portal's length limit. If
+  the portal lowered that limit, pass a matching `frameLength`.
+- **Both ends need a build of this package that reads byte frames.** One
+  that predates them reads only text and would drop what a newer end sends.
 
 More in [docs/channels.md](https://github.com/sdux-io/core/blob/main/docs/channels.md).
 A complete example with TipTap and Hocuspocus is in
