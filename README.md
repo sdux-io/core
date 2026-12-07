@@ -198,12 +198,13 @@ own with `defineComponent` and extensions get typed builders from the same
 definition:
 
 ```ts
-export const badge = defineComponent<{ text: string; tone?: 'good' | 'bad' }>({
+export const badge = defineComponent({
   type: 'acme.badge',
   props: { type: 'object', required: ['text'], properties: { text: { type: 'string' }, tone: { enum: ['good', 'bad'] } } },
   children: 'none',
 });
 
+// The props type comes from the schema: { text: string; tone?: 'good' | 'bad' }
 createHost({ surfaces: ['main'], components: [...standardDefinitions, badge] }); // portal
 if (ext.supports(badge.type)) builder(badge)({ text: 'Paid', tone: 'good' });    // extension
 ```

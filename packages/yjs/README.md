@@ -74,7 +74,7 @@ const Editor: SduxComponent = ({ node, root }) => {
 Declare the prop in the component's definition, so the host checks it:
 
 ```ts
-defineComponent<{ content: SduxChannel }>({ type: 'acme.editor', channels: { content: { protocol: 'yjs' } } });
+defineComponent({ type: 'acme.editor', props: { type: 'object', required: ['content'] }, channels: { content: { protocol: 'yjs' } } });
 ```
 
 ## What to keep in mind

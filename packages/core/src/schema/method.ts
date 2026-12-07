@@ -1,5 +1,6 @@
 import { ErrorCode, RpcError } from '../protocol/errors';
 import type { Json } from '../protocol/jsonrpc';
+import type { FromSchema, SchemaLiteral } from './infer';
 import { compileSchema, findSchemaProblem, type CompiledSchema, type JsonSchema, type SchemaIssue } from './json-schema';
 
 /**
@@ -41,22 +42,35 @@ export type ParamsArgs<Params> = [Params] extends [undefined] ? [] : undefined e
 
 const NAME_PATTERN = /^[a-z][a-z0-9-]*\.[A-Za-z][A-Za-z0-9_.-]*$/;
 
+/** A definition as written in source, for its types to be read from. */
+export type MethodDefinitionLiteral = Omit<MethodDefinition, 'params' | 'result' | '__params' | '__result'> & {
+  readonly params?: SchemaLiteral;
+  readonly result?: SchemaLiteral;
+};
+
 /**
- * Declare a method contract. Give the params and result types explicitly;
- * the schemas are what is checked at run time, the types are what authors
- * on both sides see:
+ * Declare a method contract. The schemas are what is checked at run time,
+ * and the types authors on both sides see are read from them:
  *
- *     export const total = defineMethod<{ year: number }, { total: number }>({
+ *     export const total = defineMethod({
  *       name: 'billing.total',
  *       params: { type: 'object', required: ['year'], properties: { year: { type: 'integer' } } },
  *       result: { type: 'object', required: ['total'], properties: { total: { type: 'number' } } },
  *     });
+ *     // ext.call(total, { year: 2026 }) resolves to { total: number }
+ *
+ * To state the types yourself, give them as type arguments:
+ * `defineMethod<{ year: number }, { total: number }>({ … })`.
  *
  * Throws if the definition itself is malformed.
  */
+export function defineMethod<const D extends MethodDefinitionLiteral>(
+  definition: D,
+): MethodDefinition<D extends { readonly params: infer P } ? FromSchema<P> : undefined, D extends { readonly result: infer R } ? FromSchema<R> : undefined>;
 export function defineMethod<Params = undefined, Result = undefined>(
   definition: Omit<MethodDefinition<Params, Result>, '__params' | '__result'>,
-): MethodDefinition<Params, Result> {
+): MethodDefinition<Params, Result>;
+export function defineMethod(definition: Omit<AnyMethodDefinition, '__params' | '__result'>): AnyMethodDefinition {
   const { name, version, params, result } = definition;
   const bad = (message: string): never => {
     throw new Error(`Method definition "${String(name)}": ${message}`);
@@ -68,7 +82,7 @@ export function defineMethod<Params = undefined, Result = undefined>(
     const problem = findSchemaProblem(schema);
     if (problem) bad(`${which} schema: ${problem}`);
   }
-  return definition as MethodDefinition<Params, Result>;
+  return definition as AnyMethodDefinition;
 }
 
 function describe(what: string, issue: SchemaIssue): string {
