@@ -12,12 +12,13 @@ Nothing runs until something needs it. The host starts an extension when:
 - the portal navigates to a URL the extension owns;
 - a partial of its is embedded in a page or opened in an overlay;
 - another extension calls a method of its that the manifests permit;
+- the portal calls one of its methods with `host.call`;
 - the portal calls `host.load(id)`.
 
 `host.load` resolves once the extension has completed the handshake, and costs
-nothing when it is already running. `host.call` and `host.invoke` do not start
-anything: a portal that calls an extension which may have been unloaded does
-`await host.load(id)` first.
+nothing when it is already running. `host.invoke` is the one thing that does
+not start an extension: an action belongs to a tree, and the trees of an
+extension that is not running are gone, along with the handlers behind them.
 
 An extension that is started again picks up where the portal is. If it owns
 the current route it is handed that route again, and its partials that are

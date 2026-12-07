@@ -149,7 +149,7 @@ describe('idle unload', () => {
     await Promise.all([idled('billing'), idled('feed')]);
   });
 
-  it('starts an idle extension again when another extension calls it, or the portal loads it', async () => {
+  it('starts an idle extension again when the portal or another extension calls it', async () => {
     const ping = defineMethod({ name: 'billing.ping', result: { type: 'string' } });
     let reports!: SduxExtension;
     const { host, starts, idled } = start(
@@ -160,14 +160,12 @@ describe('idle unload', () => {
       { afterMs: 5_000 },
     );
     await host.load('reports');
-    await host.load('billing');
     expect(await host.call(ping)).toBe('pong');
     await idled('billing');
-    await expect(host.call(ping)).rejects.toMatchObject({ message: expect.stringContaining('not active') });
-    await host.load('billing');
     expect(await host.call(ping)).toBe('pong');
     await idled('billing');
     expect(await reports.call(ping)).toBe('pong');
     expect(starts).toEqual(['reports', 'billing', 'billing', 'billing']);
+    await expect(host.call('nobody', 'ping')).rejects.toMatchObject({ message: expect.stringContaining('not active') });
   });
 });

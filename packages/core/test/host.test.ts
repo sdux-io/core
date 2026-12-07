@@ -135,7 +135,9 @@ describe('handshake and lifecycle', () => {
     expect(host.getTree('billing', 'main')).toBeUndefined();
     expect(host.status('billing')).toBe('unloaded');
     await vi.waitFor(() => expect(shutdown).toHaveBeenCalledWith('user closed it'));
-    await expect(host.call('billing', 'anything')).rejects.toMatchObject({ code: ErrorCode.Unavailable });
+    // An action from the tree it had is not a reason to start it again.
+    await expect(host.invoke('billing', { $action: 'billing.$1' })).rejects.toMatchObject({ code: ErrorCode.Unavailable });
+    expect(host.status('billing')).toBe('unloaded');
   });
 
   it('unloads an extension that stops answering pings', async () => {

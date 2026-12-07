@@ -668,7 +668,8 @@ export class SduxHost {
   /**
    * Fire an action from a rendered tree. Portal components call this from
    * their real event handlers, passing the event payload the component
-   * contract defines.
+   * contract defines. This never starts an extension: an action belongs to
+   * a tree, and the trees of one that is not running are gone.
    */
   invoke(extensionId: string, action: SduxAction, event: Json = null): Promise<Json> {
     if (!isAction(action)) {
@@ -685,8 +686,8 @@ export class SduxHost {
 
   /**
    * Call a method an extension exposed: by its definition, or by extension
-   * id and short name. The extension must be running: `await host.load(id)`
-   * first where it may have been unloaded, which costs nothing if it has not. Where the extension's manifest has a contract for the
+   * id and short name. The extension is started first if it is not running,
+   * as it is for a call from another extension. Where the extension's manifest has a contract for the
    * method, the params and the result are checked against it.
    */
   call<D extends AnyMethodDefinition>(definition: D, ...params: ParamsArgs<ParamsOf<D>>): Promise<ResultOf<D>>;
@@ -697,6 +698,11 @@ export class SduxHost {
     const extensionId = splitMethod(method)?.namespace ?? '';
     const contract = this.contracts.get(method);
     contract?.checkParams(params);
+    if (this.extensions.has(extensionId)) {
+      await this.load(extensionId).catch(() => {
+        throw new RpcError(ErrorCode.Unavailable, `Extension "${extensionId}" is not available`);
+      });
+    }
     const result = await this.send(extensionId, method, params);
     return contract ? this.checkResult(extensionId, contract, result) : result;
   }
