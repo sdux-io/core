@@ -24,6 +24,13 @@ import { SduxDevtools } from '@sdux/devtools/react';
 A small **SDUX** button appears in the corner, with a count of problems when
 there are any. It opens the panel; Alt+Shift+D does the same.
 
+The two dock buttons in the panel's header put it along the bottom of the
+window or down the right-hand side. Drag the edge facing the page to resize
+it, along that one direction; with the edge focused the arrow keys do the
+same (Shift for larger steps), and a double-click puts it back. Each edge
+keeps its own size. The icons are drawn by the package: it loads no images or
+fonts.
+
 ## What it shows
 
 | Tab | Shows |
@@ -46,10 +53,11 @@ mountDevtools(host, {
   container: document.body, // where the tools' element goes
   open: false,              // start open; default is how it was left
   position: 'bottom',       // or 'right'
+  size: { bottom: 320, right: 520 }, // starting height or width in pixels; default is how it was left
   tab: 'extensions',        // the tab to start on
   launcher: true,           // the corner button; without it, call open() yourself
   hotkey: true,             // Alt+Shift+D
-  storageKey: 'sdux-devtools', // where open, position and tab are remembered; false for nowhere
+  storageKey: 'sdux-devtools', // where open, position, size and tab are remembered; false for nowhere
   maxEntries: 500,          // how much of the record to keep
   messages: true,           // record wire messages as well as events
 });

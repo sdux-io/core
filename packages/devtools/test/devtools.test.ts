@@ -261,8 +261,17 @@ describe('the panel', () => {
     devtools = mountDevtools(host);
     devtools.open('portal');
     await drawn();
-    await click('header button', 'Dock right');
+    // Icons drawn by the package itself, each button named for what it does.
+    const buttons = [...root().querySelectorAll<HTMLElement>('header button.icon')];
+    expect(buttons.map((button) => [button.getAttribute('aria-label'), button.querySelector('svg')?.getAttribute('data-icon'), button.getAttribute('aria-pressed')])).toEqual([
+      ['Dock to bottom', 'dock-bottom', 'true'],
+      ['Dock to right', 'dock-right', 'false'],
+      ['Close developer tools', 'close', null],
+    ]);
+    expect(root().querySelector('img, [src], [href]')).toBeNull();
+    await click('header [data-dock="right"]');
     expect(root().querySelector<HTMLElement>('.panel')!.dataset.position).toBe('right');
+    expect(root().querySelector('[data-dock="right"]')!.getAttribute('aria-pressed')).toBe('true');
     devtools.destroy();
 
     devtools = mountDevtools(host);
@@ -279,6 +288,51 @@ describe('the panel', () => {
     expect(root().querySelector<HTMLElement>('.launcher')!.hidden).toBe(true);
     document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyD', altKey: true, shiftKey: true }));
     expect(devtools.isOpen).toBe(false);
+  });
+
+  it('resizes along the docked edge only, within the window, and remembers each edge', async () => {
+    start({ billing: () => {} });
+    devtools = mountDevtools(host, { open: true, size: { bottom: 300 } });
+    await drawn();
+    const panel = root().querySelector<HTMLElement>('.panel')!;
+    const resizer = root().querySelector<HTMLElement>('.resizer')!;
+    // jsdom lays nothing out: answer for the panel from the size it was given.
+    panel.getBoundingClientRect = () => ({ height: parseFloat(panel.style.height) || 400, width: parseFloat(panel.style.width) || 480 }) as DOMRect;
+    const pointer = (type: string, at: { clientX?: number; clientY?: number }) => resizer.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, clientX: 0, clientY: 0, ...at }));
+    const drag = (from: { clientX?: number; clientY?: number }, to: { clientX?: number; clientY?: number }) => {
+      pointer('pointerdown', from);
+      pointer('pointermove', to);
+      pointer('pointerup', to);
+    };
+    expect([panel.style.height, panel.style.width, resizer.getAttribute('aria-orientation')]).toEqual(['300px', '', 'horizontal']);
+
+    drag({ clientY: 500 }, { clientY: 420, clientX: 900 }); // up 80: taller; sideways movement means nothing
+    expect([panel.style.height, panel.style.width]).toEqual(['380px', '']);
+    drag({ clientY: 400 }, { clientY: 5_000 });
+    expect(panel.style.height).toBe('120px'); // still large enough to grab
+    drag({ clientY: 400 }, { clientY: -5_000 });
+    expect(panel.style.height).toBe(`${window.innerHeight - 40}px`); // the page keeps a strip
+    resizer.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    expect(panel.style.height).toBe(`${window.innerHeight - 56}px`);
+    resizer.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })); // not this edge's axis
+    expect(panel.style.height).toBe(`${window.innerHeight - 56}px`);
+
+    await click('header [data-dock="right"]');
+    expect([panel.style.height, panel.style.width, resizer.getAttribute('aria-orientation')]).toEqual(['', '', 'vertical']);
+    drag({ clientX: 600 }, { clientX: 500, clientY: 900 }); // left 100: wider
+    expect([panel.style.height, panel.style.width]).toEqual(['', '580px']);
+    resizer.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true, bubbles: true }));
+    expect(panel.style.width).toBe('516px');
+    devtools.destroy();
+
+    devtools = mountDevtools(host);
+    await drawn();
+    const again = root().querySelector<HTMLElement>('.panel')!;
+    expect([again.dataset.position, again.style.width]).toEqual(['right', '516px']);
+    await click('header [data-dock="bottom"]');
+    expect(again.style.height).toBe(`${window.innerHeight - 56}px`);
+    root().querySelector<HTMLElement>('.resizer')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    expect(again.style.height).toBe(''); // back to the size it comes with
   });
 
   it('leaves nothing behind when destroyed', async () => {
