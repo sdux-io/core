@@ -21,8 +21,9 @@ import type { PartialStatus } from '../schema/components';
 import { ComponentCatalog, type AnyComponentDefinition } from '../schema/definition';
 import { BUILTIN_FORMATS } from '../schema/json-schema';
 import { compileMethod, type AnyMethodDefinition, type MethodContract, type ParamsArgs, type ParamsOf, type ResultOf } from '../schema/method';
+import { applyPatch } from '../schema/patch';
 import { findNode, isAction, isChannel, resolveContext, type ChannelMode, type SduxAction, type SduxChannel, type SduxNode } from '../schema/node';
-import { validateContext, validateProps, validateTree, type TreeLimits } from '../schema/validate';
+import { DEFAULT_TREE_LIMITS, validateContext, validateProps, validateTree, type TreeLimits } from '../schema/validate';
 import { createIframeConnector, type Connection, type Connector } from './connector';
 import { Emitter } from './emitter';
 import { decideCall, decideEmbed, findUnmetRequirements, type UnmetRequirement } from './grants';
@@ -34,8 +35,12 @@ import { TokenBroker, type TokenOptions } from './tokens';
 export type ExtensionStatus = 'registered' | 'loading' | 'active' | 'failed' | 'unloaded';
 
 export type HostEvents = {
-  /** A surface has a new tree. `updatedId` is set when it came from `sdux.update`. */
-  render: { extensionId: string; surface: string; tree: SduxNode; updatedId?: string };
+  /**
+   * A surface has a new tree. `updatedId` is set when it came from
+   * `sdux.update`, and `patchedIds` when it came from `sdux.patch`: the nodes
+   * that changed, or under which something did. Either way `tree` is whole.
+   */
+  render: { extensionId: string; surface: string; tree: SduxNode; updatedId?: string; patchedIds?: string[] };
   /** A surface was cleared, by the extension or because it was unloaded. */
   dispose: { extensionId: string; surface: string };
   /**
@@ -923,6 +928,21 @@ export class SduxHost {
           this.refresh(record, surface, nodeId);
           return null;
         }
+        case HostMethod.Patch: {
+          const surface = this.requireSurface(record, body, method);
+          const current = record.sources.get(surface);
+          if (!current) throw new RpcError(ErrorCode.InvalidParams, `Nothing is rendered on surface "${surface}"`);
+          const limits = { ...DEFAULT_TREE_LIMITS, ...this.options.treeLimits };
+          // The patched tree is as untrusted as a rendered one, kept subtrees included: check all of it.
+          const source = applyPatch(current, body.ops, limits.maxDepth);
+          validateTree(source, { extensionId: id, limits: this.options.treeLimits });
+          this.checkContract(id, method, () => this.components.check(source));
+          this.checkPartials(record, surface, source);
+          record.sources.set(surface, source);
+          this.reconcilePartials(record, surface);
+          this.refresh(record, surface, undefined, (body.ops as { id: string }[]).map((op) => op.id));
+          return null;
+        }
         case HostMethod.Dispose: {
           const surface = this.requireSurface(record, body, method);
           record.sources.delete(surface);
@@ -1049,6 +1069,7 @@ export class SduxHost {
       metadata: (typeof metadata === 'function' ? metadata(record.manifest) : metadata) ?? null,
       overlays: OVERLAY_KINDS.filter((kind) => this.overlayLimit(kind) > 0),
       channels: [...new Set([...this.components.protocols(), ...(this.options.channels?.protocols ?? [])])],
+      patch: true,
       methods: this.methodsFor(record.manifest),
       tokens: this.tokens.describe(record.manifest),
     };
@@ -1328,7 +1349,7 @@ export class SduxHost {
   }
 
   /** Recompose and emit the page a surface belongs to. For a partial's surface that is its embedder's. */
-  private refresh(record: ExtensionRecord, surface: string, updatedId?: string): void {
+  private refresh(record: ExtensionRecord, surface: string, updatedId?: string, patchedIds?: string[]): void {
     const mount = record.partials.get(surface);
     if (mount) return this.changed(mount);
     const source = record.sources.get(surface);
@@ -1340,6 +1361,7 @@ export class SduxHost {
       surface,
       tree,
       ...(updatedId === undefined ? {} : { updatedId }),
+      ...(patchedIds === undefined ? {} : { patchedIds }),
     });
   }
 

@@ -1,4 +1,6 @@
+import { ErrorCode } from '../protocol/errors';
 import type { SduxNode } from '../schema/node';
+import { diffTrees, type PatchOp } from '../schema/patch';
 
 /**
  * Live views: a surface whose tree is a function of the extension's data and
@@ -65,6 +67,8 @@ interface View extends LiveView {
   reads: Set<Source>;
   /** The last tree sent, serialised, so an unchanged result is not sent again. */
   sent?: string;
+  /** The same tree, to work out a patch from. Unset when the portal's copy may no longer match it. */
+  sentTree?: SduxNode;
   stopped: boolean;
 }
 
@@ -77,8 +81,13 @@ interface Source {
 export interface LiveOptions {
   /** Put a tree on a surface. */
   render(surface: string, tree: SduxNode): Promise<void>;
+  /** Change the tree already on a surface. Left out when the portal does not take patches. */
+  patch?(surface: string, ops: PatchOp[]): Promise<void>;
   onError(error: unknown): void;
 }
+
+/** A patch is sent only if it is at most this fraction of the size of the tree. */
+const PATCH_WORTH = 0.75;
 
 export class LiveViews {
   private readonly bySurface = new Map<string, View>();
@@ -251,8 +260,34 @@ export class LiveViews {
     }
     const serialised = JSON.stringify(tree);
     if (!first && serialised === view.sent) return;
-    await this.options.render(view.surface, tree);
+    const previous = first ? undefined : view.sentTree;
+    view.sentTree = undefined;
+    if (!(previous && (await this.patch(view, previous, tree, serialised.length)))) await this.options.render(view.surface, tree);
     view.sent = serialised;
+    view.sentTree = tree;
+  }
+
+  /** Send the change as a patch if that is possible and smaller. False means: send the whole tree. */
+  private async patch(view: View, previous: SduxNode, tree: SduxNode, size: number): Promise<boolean> {
+    if (!this.options.patch) return false;
+    const ops = diffTrees(previous, tree);
+    if (!ops || ops.length === 0 || JSON.stringify(ops).length > size * PATCH_WORTH) return false;
+    try {
+      await this.options.patch(view.surface, ops);
+      return true;
+    } catch (error) {
+      // The patch did not fit: the portal's copy is not what we think, so send the tree.
+      if ((error as { code?: unknown }).code === ErrorCode.InvalidParams) return false;
+      // Anything else is about the tree itself, and a render would be refused the same way. The portal still has the old one.
+      view.sentTree = previous;
+      throw error;
+    }
+  }
+
+  /** The surface was changed behind its view's back (`ext.update`): the next redraw sends the whole tree. */
+  touched(surface: string): void {
+    const view = this.bySurface.get(surface);
+    if (view) view.sentTree = undefined;
   }
 
   private stop(view: View): void {

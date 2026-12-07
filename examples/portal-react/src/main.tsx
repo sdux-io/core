@@ -196,7 +196,7 @@ function useLog(): [LogEntry[], Write] {
 }
 
 function HostLog({ entries, write }: { entries: LogEntry[]; write: Write }) {
-  useSduxEvent('render', ({ extensionId, surface, updatedId }) => write(`${extensionId}: ${updatedId ? `update #${updatedId}` : 'render'} → ${surface}`));
+  useSduxEvent('render', ({ extensionId, surface, updatedId, patchedIds }) => write(`${extensionId}: ${updatedId ? `update #${updatedId}` : patchedIds ? `patch ${patchedIds.map((id) => `#${id}`).join(' ')}` : 'render'} → ${surface}`));
   useSduxEvent('dispose', ({ extensionId, surface }) => write(`${extensionId}: dispose ${surface}`));
   useSduxEvent('status', ({ extensionId, status, reason }) => write(`${extensionId}: ${status}${reason ? ` (${reason})` : ''}`, status === 'failed' ? 'violation' : ''));
   useSduxEvent('violation', ({ extensionId, method, error }) =>

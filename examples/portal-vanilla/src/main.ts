@@ -178,8 +178,8 @@ function write(text: string, className = ''): void {
   while (log.children.length > 200) log.lastElementChild!.remove();
 }
 
-host.on('render', ({ extensionId, surface, updatedId }) => {
-  write(`${extensionId}: ${updatedId ? `update #${updatedId}` : 'render'} → ${surface}`);
+host.on('render', ({ extensionId, surface, updatedId, patchedIds }) => {
+  write(`${extensionId}: ${updatedId ? `update #${updatedId}` : patchedIds ? `patch ${patchedIds.map((id) => `#${id}`).join(' ')}` : 'render'} → ${surface}`);
   if (extensionId === current) show();
 });
 host.on('dispose', ({ extensionId, surface }) => {
