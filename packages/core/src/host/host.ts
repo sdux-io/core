@@ -167,6 +167,17 @@ export interface HeartbeatOptions {
   maxMissed?: number;
 }
 
+export interface IdleOptions {
+  /** How long an extension may go unused before it is unloaded. A manifest's `idleAfterMs` overrides it. */
+  afterMs?: number;
+  /**
+   * What the host cannot see for itself. Return true while the portal is
+   * showing something of the extension outside the current route, an
+   * overlay, a partial or a channel: a surface in a side panel, say.
+   */
+  keep?: (extensionId: string) => boolean;
+}
+
 export interface HostOptions {
   /** Surfaces extensions may render into, e.g. `['main', 'panel']`. */
   surfaces: readonly string[];
@@ -200,6 +211,12 @@ export interface HostOptions {
    * failed extension is removed at once. Default 250 ms.
    */
   shutdownGraceMs?: number;
+  /**
+   * Unload extensions nobody is using, to give their memory back. Off unless
+   * `afterMs` is set here or `idleAfterMs` in a manifest. An unloaded
+   * extension starts again the moment something needs it.
+   */
+  idle?: IdleOptions;
   /** Liveness checks; `false` disables them. */
   heartbeat?: HeartbeatOptions | false;
   /** Inbound message budget per extension. Default 100/s with a burst of 200; `false` disables it. */
@@ -285,6 +302,11 @@ interface ExtensionRecord {
   onHandshake?: (error?: Error) => void;
   heartbeat?: ReturnType<typeof setInterval>;
   missed: number;
+  idleWatch?: ReturnType<typeof setInterval>;
+  /** When it was last seen in use. */
+  lastUsed: number;
+  /** Requests from the portal or other extensions it has yet to answer. */
+  busy: number;
 }
 
 function asObject(params: Json | undefined, method: string): JsonObject {
@@ -360,6 +382,8 @@ export class SduxHost {
       channels: new Map(),
       handshook: false,
       missed: 0,
+      lastUsed: 0,
+      busy: 0,
     });
     this.emitter.emit('status', { extensionId: manifest.id, status: 'registered' });
   }
@@ -546,6 +570,7 @@ export class SduxHost {
         record.loading = undefined;
         this.setStatus(record, 'active');
         this.startHeartbeat(record);
+        this.startIdleWatch(record);
         this.resume(record);
       },
       (error: unknown) => {
@@ -586,6 +611,42 @@ export class SduxHost {
     }
   }
 
+  /**
+   * Say that an extension is being used right now, which restarts its idle
+   * clock. For use the host cannot see; `idle.keep` suits anything lasting.
+   */
+  touch(extensionId: string): void {
+    const record = this.extensions.get(extensionId);
+    if (record) record.lastUsed = Date.now();
+  }
+
+  /** Whether something visibly depends on the extension running. */
+  private inUse(record: ExtensionRecord): boolean {
+    const id = record.manifest.id;
+    if (record.busy > 0 || record.partials.size > 0) return true;
+    if (this.current?.extensionId === id || this.routing === id) return true;
+    for (const mount of this.openOverlays.values()) if (mount.embedder === id) return true;
+    for (const entry of record.channels.values()) if (entry.open || entry.listeners.size > 0) return true;
+    try {
+      return this.options.idle?.keep?.(id) === true;
+    } catch (error) {
+      console.error('[sdux] idle.keep', error);
+      return true;
+    }
+  }
+
+  private startIdleWatch(record: ExtensionRecord): void {
+    const afterMs = record.manifest.idleAfterMs ?? this.options.idle?.afterMs;
+    if (afterMs === undefined || afterMs === false || !(afterMs > 0)) return;
+    record.lastUsed = Date.now();
+    record.idleWatch = setInterval(() => {
+      if (record.status !== 'active') return;
+      const now = Date.now();
+      if (this.inUse(record)) record.lastUsed = now;
+      else if (now - record.lastUsed >= afterMs) this.teardown(record, 'unloaded', 'idle');
+    }, Math.min(Math.max(afterMs / 4, 10), 5_000));
+  }
+
   /** Stop an extension and clear everything it rendered. It can be loaded again later. */
   unload(extensionId: string, reason?: string): void {
     const record = this.extensions.get(extensionId);
@@ -624,7 +685,8 @@ export class SduxHost {
 
   /**
    * Call a method an extension exposed: by its definition, or by extension
-   * id and short name. Where the extension's manifest has a contract for the
+   * id and short name. The extension must be running: `await host.load(id)`
+   * first where it may have been unloaded, which costs nothing if it has not. Where the extension's manifest has a contract for the
    * method, the params and the result are checked against it.
    */
   call<D extends AnyMethodDefinition>(definition: D, ...params: ParamsArgs<ParamsOf<D>>): Promise<ResultOf<D>>;
@@ -777,7 +839,18 @@ export class SduxHost {
     if (!record?.peer || record.status !== 'active') {
       return Promise.reject(new RpcError(ErrorCode.Unavailable, `Extension "${extensionId}" is not active`));
     }
-    return record.peer.request(method, params);
+    return this.asking(record, record.peer.request(method, params));
+  }
+
+  /** Keeps an extension from being counted idle while it has a request to answer. */
+  private asking<T>(record: ExtensionRecord, request: Promise<T>): Promise<T> {
+    const peer = record.peer;
+    record.busy++;
+    return request.finally(() => {
+      if (record.peer !== peer) return; // torn down meanwhile: the count was reset
+      record.busy--;
+      record.lastUsed = Date.now();
+    });
   }
 
   // ---- internals --------------------------------------------------------
@@ -860,6 +933,9 @@ export class SduxHost {
   private teardown(record: ExtensionRecord, status: ExtensionStatus, reason?: string): void {
     if (record.heartbeat !== undefined) clearInterval(record.heartbeat);
     record.heartbeat = undefined;
+    if (record.idleWatch !== undefined) clearInterval(record.idleWatch);
+    record.idleWatch = undefined;
+    record.busy = 0;
     record.onHandshake?.(new Error(`Extension "${record.manifest.id}" was unloaded while loading`));
     record.onHandshake = undefined;
 
@@ -1098,7 +1174,7 @@ export class SduxHost {
       } catch {
         throw new RpcError(ErrorCode.Unavailable, `Extension "${target.manifest.id}" is not available`);
       }
-      const result = await target.peer!.request(method, params);
+      const result = await this.asking(target, target.peer!.request(method, params));
       return contract ? this.checkResult(target.manifest.id, contract, result) : result;
     }
 

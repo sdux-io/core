@@ -1,0 +1,103 @@
+# Lifecycle: starting, stopping and unloading idle extensions
+
+An extension is `registered`, then `loading`, then `active`. It ends up
+`unloaded` (stopped on purpose, and free to start again) or `failed` (it never
+finished starting, or stopped answering). Every change is a `status` event,
+with a `reason` where there is one.
+
+## Starting
+
+Nothing runs until something needs it. The host starts an extension when:
+
+- the portal navigates to a URL the extension owns;
+- a partial of its is embedded in a page or opened in an overlay;
+- another extension calls a method of its that the manifests permit;
+- the portal calls `host.load(id)`.
+
+`host.load` resolves once the extension has completed the handshake, and costs
+nothing when it is already running. `host.call` and `host.invoke` do not start
+anything: a portal that calls an extension which may have been unloaded does
+`await host.load(id)` first.
+
+An extension that is started again picks up where the portal is. If it owns
+the current route it is handed that route again, and its partials that are
+still embedded elsewhere are asked for again.
+
+## Stopping
+
+`host.unload(id, reason)` stops an extension and clears everything it had on
+screen: each surface gets a `dispose` event, its overlays close, its channels
+close, and its partials show as failed where others embedded them. The
+extension is told with `sdux.shutdown` and its frame is kept for
+`shutdownGraceMs` (250 ms by default) so it can react:
+
+```ts
+ext.onShutdown((reason) => saveDraft());
+```
+
+An extension that stops answering the heartbeat is removed at once, as
+`failed (unresponsive)`.
+
+## Unloading idle extensions
+
+A portal with many extensions does not want every one a person has ever
+opened to stay in memory. Give the host a time, and it unloads the extensions
+nobody is using:
+
+```ts
+const host = createHost({
+  surfaces: ['main'],
+  idle: { afterMs: 5 * 60_000 },
+});
+```
+
+The extension is told the reason is `idle`, and the `status` event reads
+`unloaded` with reason `idle`. It starts again by any of the routes above, so
+coming back to its page simply works; what it had in memory is gone, as after
+a page reload, so anything worth keeping belongs on its server or in what it
+saved on shutdown.
+
+An extension counts as in use, and its clock is held at zero, while:
+
+- it owns the current route, or a navigation is on its way to it;
+- a partial of its is on screen, in a page or in an overlay;
+- an overlay it opened is open;
+- a portal component is listening to one of its channels;
+- it has a request from the portal or another extension still to answer.
+
+Rendering does not count. An extension that redraws itself on a timer while
+nobody looks at it is exactly what this is for.
+
+### What the host cannot see
+
+The host knows about routes, partials, overlays and channels. It does not know
+what else the portal draws. A portal that shows an extension's surface outside
+the current route, in a side panel for instance, says so:
+
+```ts
+idle: {
+  afterMs: 5 * 60_000,
+  keep: (extensionId) => sidePanel.isShowing(extensionId),
+}
+```
+
+`keep` is asked about each unused extension a few times within `afterMs`, so
+keep it cheap. For a single moment of use, `host.touch(extensionId)` restarts
+that extension's clock.
+
+### Per extension
+
+A manifest can set its own time, or opt out:
+
+```ts
+host.register({ id: 'reports', entry, idleAfterMs: 30_000 }); // heavy: let go of it sooner
+host.register({ id: 'presence', entry, idleAfterMs: false }); // works in the background: keep it
+```
+
+`idleAfterMs` in a manifest applies whether or not the host has `idle.afterMs`.
+The manifest is the portal's, not the extension's: an extension cannot keep
+itself alive against the portal's wishes.
+
+The time is not exact. The host looks four times within `afterMs`, and at
+least every five seconds, so an extension goes at most a quarter of `afterMs`
+late, and never more than five seconds.
