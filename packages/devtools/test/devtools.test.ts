@@ -285,7 +285,10 @@ describe('the panel', () => {
     start({ billing: () => {} });
     devtools = mountDevtools(host, { open: true });
     const { element, inspector } = devtools;
+    // Reachable from the browser console and from browser tests while mounted.
+    expect((globalThis as { __SDUX_DEVTOOLS__?: unknown }).__SDUX_DEVTOOLS__).toBe(devtools);
     devtools.destroy();
+    expect((globalThis as { __SDUX_DEVTOOLS__?: unknown }).__SDUX_DEVTOOLS__).toBeUndefined();
     expect(document.body.contains(element)).toBe(false);
     await load('billing');
     expect(inspector.entries()).toEqual([]);

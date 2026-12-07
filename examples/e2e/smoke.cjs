@@ -153,7 +153,15 @@ async function walk(browser, portal, url) {
     if (process.env.SDUX_E2E_CONSOLE) page.on('console', (message) => console.log(`   [${message.type()}] ${message.text().slice(0, 300)}`));
     await page.goto(server.url);
     const main = page.locator('#main');
-    const log = page.locator('#log');
+    // What the host did, as the developer tools recorded it. The portals keep no log of their own.
+    const hostEvent = (text, timeout = 5_000) =>
+      page.waitForFunction((part) => window.__SDUX_DEVTOOLS__.inspector.entries().some((entry) => entry.kind === 'event' && entry.summary.includes(part)), text, { timeout });
+    /** Changes whenever the host emits an event: the newest one, and how often it has repeated. */
+    const lastEvent = () =>
+      page.evaluate(() => {
+        const last = window.__SDUX_DEVTOOLS__.inspector.entries().filter((entry) => entry.kind === 'event').at(-1);
+        return last ? `${last.seq}x${last.repeats ?? 1}` : 'none';
+      });
     const open = (id) => page.locator(`[data-extension="${id}"] button`, { hasText: 'Open' }).click();
     const status = (id) => page.locator(`[data-extension="${id}"] .ext-status`);
     const shot = (name) => SHOTS && page.screenshot({ path: `${SHOTS}/${portal}-${name}.png` });
@@ -263,7 +271,7 @@ async function walk(browser, portal, url) {
       await shot('aside');
       // Only one aside at a time in this portal.
       await main.getByRole('button', { name: 'Customer details' }).click();
-      await page.locator('#log li', { hasText: 'sdux.open refused: Too many open' }).first().waitFor();
+      await hostEvent('sdux.open refused: Too many open');
       await aside.getByRole('button', { name: 'Close' }).click();
       await aside.waitFor({ state: 'detached' });
     });
@@ -280,12 +288,11 @@ async function walk(browser, portal, url) {
     await step('form validates in the portal before the extension is asked', async () => {
       await main.getByRole('tab', { name: 'Settings' }).click();
       await main.getByLabel('Name').waitFor();
-      const renders = () => log.locator('li').count();
-      const before = await renders();
+      const before = await lastEvent();
       await main.getByRole('button', { name: 'Save' }).click();
       await main.locator('.field', { hasText: 'Name' }).getByText('This field is required').waitFor();
       await main.locator('.field', { hasText: 'Email' }).getByText('This field is required').waitFor();
-      assert.equal(await renders(), before, 'an invalid submit must not reach the extension');
+      assert.equal(await lastEvent(), before, 'an invalid submit must not reach the extension');
 
       await main.getByLabel('Name').fill('A');
       await main.locator('.field', { hasText: 'Name' }).getByText('Must be at least 2 characters').waitFor();
@@ -299,10 +306,10 @@ async function walk(browser, portal, url) {
     await step('conditional section follows the values without a round trip', async () => {
       const team = main.locator('[data-sdux-id="team-options"]');
       assert.equal(await team.isVisible(), false);
-      const before = await log.locator('li').count();
+      const before = await lastEvent();
       await main.getByLabel('Plan').selectOption('team');
       await team.waitFor();
-      assert.equal(await log.locator('li').count(), before);
+      assert.equal(await lastEvent(), before);
       await main.getByRole('button', { name: 'Save' }).click();
       await team.getByText('This field is required').waitFor(); // required only while "team"
       await main.getByLabel('Seats').fill('1');
@@ -376,7 +383,7 @@ async function walk(browser, portal, url) {
     await step('a hung extension is unloaded and the portal stays responsive', async () => {
       await open('rogue');
       await main.getByRole('button', { name: 'Hang', exact: true }).click();
-      await log.getByText('rogue: failed (unresponsive)').waitFor({ timeout: 15_000 });
+      await hostEvent('rogue: failed (unresponsive)', 15_000);
       assert.equal(await status('rogue').textContent(), 'failed');
       assert.equal(await page.locator('iframe[data-sdux-extension="rogue"]').count(), 0);
       await main.getByText('“rogue” has nothing on screen.').waitFor();
