@@ -456,6 +456,8 @@ async function walk(browser, portal, url) {
       const taller = await box();
       assert.equal(Math.round(taller.height - bottom.height), 100);
       assert.equal(taller.width, bottom.width);
+      // Room is made below the page too: it can be scrolled clear of the panel.
+      assert.equal(await page.evaluate(() => document.documentElement.style.paddingBottom), `${Math.round(taller.height)}px`);
       await shot('devtools-bottom');
 
       await tools.getByRole('button', { name: 'Dock to right' }).click();
@@ -465,7 +467,15 @@ async function walk(browser, portal, url) {
       const wider = await box();
       assert.equal(Math.round(wider.width - right.width), 120);
       assert.equal(wider.height, right.height);
+      // The page makes room: it ends where the panel begins, until that is turned off.
+      const pageRight = async () => { const box = await page.locator('.shell').boundingBox(); return Math.round(box.x + box.width); };
+      assert.equal(await pageRight(), Math.round(wider.x));
       await shot('devtools-right');
+      await tools.getByRole('button', { name: 'Make room for the panel' }).click();
+      assert.equal(await pageRight(), page.viewportSize().width);
+      await shot('devtools-right-over');
+      await tools.getByRole('button', { name: 'Make room for the panel' }).click();
+      assert.equal(await pageRight(), Math.round(wider.x));
       await tools.locator('.resizer').dblclick();
       assert.equal((await box()).width, right.width);
 
@@ -475,6 +485,7 @@ async function walk(browser, portal, url) {
       await tools.locator('.resizer').dblclick();
       await tools.getByRole('button', { name: 'Close developer tools' }).click();
       await tools.locator('.launcher').waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.style.paddingBottom), '');
     });
 
     await step('a deep link loads the owning extension and only that one', async () => {

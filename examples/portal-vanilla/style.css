@@ -33,7 +33,7 @@
 body { margin: 0; font: 14px/1.5 system-ui, sans-serif; background: var(--bg); color: var(--text); }
 .topbar { display: flex; gap: 16px; align-items: center; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--border); }
 .location { font-family: ui-monospace, monospace; color: var(--muted); }
-.shell { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: calc(100vh - 43px); }
+.shell { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: calc(100vh - 43px - var(--sdux-devtools-bottom, 0px)); }
 .nav { background: var(--panel); padding: 12px; }
 .nav { border-right: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
 .surface { padding: 20px; min-width: 0; }
@@ -89,7 +89,8 @@ a { color: var(--accent); }
 .partial { border-left: 3px solid var(--accent); padding-left: 12px; }
 .unsupported { border: 1px dashed var(--border); border-radius: 6px; padding: 8px 12px; color: var(--muted); font-family: ui-monospace, monospace; font-size: 12px; }
 
-.toasts { position: fixed; right: 16px; bottom: 16px; display: grid; gap: 8px; max-height: 50vh; overflow: hidden; }
+/* The developer tools say how much of each edge they take, for what is pinned to the window. */
+.toasts { position: fixed; right: calc(16px + var(--sdux-devtools-right, 0px)); bottom: calc(16px + var(--sdux-devtools-bottom, 0px)); display: grid; gap: 8px; max-height: 50vh; overflow: hidden; }
 .toast { padding: 10px 14px; border-radius: 6px; border: 1px solid var(--border); background: var(--panel); box-shadow: 0 4px 14px rgb(0 0 0 / 0.15); }
 
 @media (max-width: 900px) {
