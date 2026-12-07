@@ -264,6 +264,7 @@ describe('the panel', () => {
     // Icons drawn by the package itself, each button named for what it does.
     const buttons = [...root().querySelectorAll<HTMLElement>('header button.icon')];
     expect(buttons.map((button) => [button.getAttribute('aria-label'), button.querySelector('svg')?.getAttribute('data-icon'), button.getAttribute('aria-pressed')])).toEqual([
+      ['Make room for the panel', 'push', 'true'],
       ['Dock to bottom', 'dock-bottom', 'true'],
       ['Dock to right', 'dock-right', 'false'],
       ['Close developer tools', 'close', null],
@@ -333,6 +334,53 @@ describe('the panel', () => {
     expect(again.style.height).toBe(`${window.innerHeight - 56}px`);
     root().querySelector<HTMLElement>('.resizer')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
     expect(again.style.height).toBe(''); // back to the size it comes with
+  });
+
+  it('makes room for itself on the docked edge of the page, and gives it back', async () => {
+    start({ billing: () => {} });
+    const page = document.documentElement;
+    page.style.paddingBottom = '10px'; // the page's own
+    devtools = mountDevtools(host, { size: { bottom: 300, right: 500 } });
+    const panel = root().querySelector<HTMLElement>('.panel')!;
+    // jsdom lays nothing out: answer for the panel from the size it was given.
+    panel.getBoundingClientRect = () => ({ height: parseFloat(panel.style.height) || 0, width: parseFloat(panel.style.width) || 0 }) as DOMRect;
+    const room = () => [page.style.paddingBottom, page.style.paddingRight, page.style.getPropertyValue('--sdux-devtools-bottom'), page.style.getPropertyValue('--sdux-devtools-right')];
+    expect(room()).toEqual(['10px', '', '', '']); // closed: nothing taken
+
+    devtools.open();
+    await drawn();
+    expect(room()).toEqual(['310px', '', '300px', '']); // added to what the page had
+    await click('header [data-dock="right"]');
+    expect(room()).toEqual(['10px', '500px', '', '500px']);
+    root().querySelector<HTMLElement>('.resizer')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    expect(room()).toEqual(['10px', '516px', '', '516px']); // follows the panel as it is resized
+
+    await click('header [data-push]');
+    expect(root().querySelector('[data-push]')!.getAttribute('aria-pressed')).toBe('false');
+    expect(room()).toEqual(['10px', '', '', '']); // off: the panel covers the page again
+    await click('header [data-push]');
+    expect(room()).toEqual(['10px', '516px', '', '516px']);
+    devtools.close();
+    await drawn();
+    expect(room()).toEqual(['10px', '', '', '']);
+
+    devtools.open();
+    await drawn();
+    devtools.destroy();
+    expect(room()).toEqual(['10px', '', '', '']);
+
+    // Off is remembered; and a portal can set it from the start.
+    devtools = mountDevtools(host);
+    await click('header [data-push]');
+    devtools.destroy();
+    devtools = mountDevtools(host, { open: true });
+    await drawn();
+    expect(root().querySelector('[data-push]')!.getAttribute('aria-pressed')).toBe('false');
+    devtools.destroy();
+    devtools = mountDevtools(host, { open: true, push: true, storageKey: false });
+    await drawn();
+    expect(root().querySelector('[data-push]')!.getAttribute('aria-pressed')).toBe('true');
+    page.style.paddingBottom = '';
   });
 
   it('leaves nothing behind when destroyed', async () => {

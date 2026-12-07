@@ -20,13 +20,20 @@ export interface DevtoolsOptions extends InspectorOptions {
    * or about 45% of the window's height and 480 wide.
    */
   size?: { bottom?: number; right?: number };
+  /**
+   * Make room for the panel instead of covering the page: while it is open,
+   * the page is given padding on the docked edge, as much as the panel takes.
+   * Default: as last time, or true. The button in the panel's header turns
+   * it off for a layout it does not suit.
+   */
+  push?: boolean;
   /** The tab to start on. Default: as last time, or `extensions`. */
   tab?: DevtoolsTab;
   /** Show the small button that opens the panel. Default true; without it, call `open()` yourself. */
   launcher?: boolean;
   /** Toggle the panel with Alt+Shift+D. Default true. */
   hotkey?: boolean;
-  /** Remember open, position, size and tab in `localStorage` under this key. Default `sdux-devtools`; `false` to remember nothing. */
+  /** Remember open, position, size, push and tab in `localStorage` under this key. Default `sdux-devtools`; `false` to remember nothing. */
   storageKey?: string | false;
 }
 
@@ -101,7 +108,7 @@ const GLOBAL = '__SDUX_DEVTOOLS__';
 export function mountDevtools(host: SduxHost, options: DevtoolsOptions = {}): Devtools {
   const inspector = createInspector(host, options);
   const storageKey = options.storageKey === undefined ? 'sdux-devtools' : options.storageKey;
-  const remembered = ((): { open?: boolean; position?: DevtoolsPosition; tab?: DevtoolsTab; size?: { bottom?: unknown; right?: unknown } } => {
+  const remembered = ((): { open?: boolean; position?: DevtoolsPosition; tab?: DevtoolsTab; push?: unknown; size?: { bottom?: unknown; right?: unknown } } => {
     if (storageKey === false) return {};
     try {
       const stored: unknown = JSON.parse(localStorage.getItem(storageKey) ?? '{}');
@@ -122,11 +129,12 @@ export function mountDevtools(host: SduxHost, options: DevtoolsOptions = {}): De
     bottom: pixels(options.size?.bottom) ?? pixels(storedSize.bottom),
     right: pixels(options.size?.right) ?? pixels(storedSize.right),
   };
+  let push = options.push ?? (typeof remembered.push === 'boolean' ? remembered.push : true);
   let destroyed = false;
   const remember = () => {
     if (storageKey === false) return;
     try {
-      localStorage.setItem(storageKey, JSON.stringify({ open: isOpen, position, tab, size }));
+      localStorage.setItem(storageKey, JSON.stringify({ open: isOpen, position, tab, size, push }));
     } catch {
       // nowhere to keep it
     }
@@ -159,6 +167,12 @@ export function mountDevtools(host: SduxHost, options: DevtoolsOptions = {}): De
     return button;
   };
   const docks: Record<DevtoolsPosition, HTMLButtonElement> = { bottom: dock('bottom', 'Dock to bottom'), right: dock('right', 'Dock to right') };
+  const pusher = el('button', { type: 'button', class: 'icon', 'data-push': true, 'aria-label': 'Make room for the panel', title: 'Make room for the panel: the page is pushed aside, not covered' }, [icon('push')]);
+  pusher.addEventListener('click', () => {
+    push = !push;
+    remember();
+    draw();
+  });
   const closer = el('button', { type: 'button', class: 'icon', 'aria-label': 'Close developer tools', title: 'Close' }, [icon('close')]);
   // The edge facing the page: drag it, or focus it and use the arrow keys.
   const resizer = el('div', { class: 'resizer', role: 'separator', tabindex: '0', 'aria-label': 'Resize developer tools', title: 'Drag to resize; double-click to reset' });
@@ -169,10 +183,38 @@ export function mountDevtools(host: SduxHost, options: DevtoolsOptions = {}): De
     panel.style.width = position === 'right' && set !== undefined ? `${set}px` : '';
     resizer.setAttribute('aria-orientation', position === 'bottom' ? 'horizontal' : 'vertical');
   };
+  // ---- making room: the page gets padding where the panel is ---------------
+  const page = document.documentElement;
+  const EDGES = ['bottom', 'right'] as const;
+  /** The page's own padding on each edge, read when room is first made, and what its inline style said. */
+  let before: Record<DevtoolsPosition, { inline: string; own: number }> | undefined;
+  let reserved = '';
+  const reserve = () => {
+    const box = isOpen && push && !destroyed ? panel.getBoundingClientRect() : undefined;
+    const room = { bottom: box && position === 'bottom' ? Math.round(box.height) : 0, right: box && position === 'right' ? Math.round(box.width) : 0 };
+    const key = `${room.bottom}/${room.right}`;
+    if (key === reserved) return;
+    reserved = key;
+    if (!before) {
+      const style = getComputedStyle(page);
+      before = {
+        bottom: { inline: page.style.paddingBottom, own: parseFloat(style.paddingBottom) || 0 },
+        right: { inline: page.style.paddingRight, own: parseFloat(style.paddingRight) || 0 },
+      };
+    }
+    for (const edge of EDGES) {
+      const property = edge === 'bottom' ? 'paddingBottom' : 'paddingRight';
+      page.style[property] = room[edge] > 0 ? `${before[edge].own + room[edge]}px` : before[edge].inline;
+      // For what padding cannot move, such as fixed elements: `bottom: var(--sdux-devtools-bottom, 0px)`.
+      if (room[edge] > 0) page.style.setProperty(`--sdux-devtools-${edge}`, `${room[edge]}px`);
+      else page.style.removeProperty(`--sdux-devtools-${edge}`);
+    }
+    if (room.bottom === 0 && room.right === 0) before = undefined;
+  };
   const toolbar = el('div', { class: 'toolbar' });
   const content = el('div', { class: 'content', role: 'tabpanel' });
   const panel = el('section', { class: 'panel', 'aria-label': 'SDUX developer tools' }, [
-    el('header', {}, [el('span', { class: 'brand', text: 'SDUX' }), tablist, el('span', { class: 'spacer' }), docks.bottom, docks.right, closer]),
+    el('header', {}, [el('span', { class: 'brand', text: 'SDUX' }), tablist, el('span', { class: 'spacer' }), pusher, docks.bottom, docks.right, closer]),
     resizer,
     toolbar,
     content,
@@ -397,10 +439,12 @@ export function mountDevtools(host: SduxHost, options: DevtoolsOptions = {}): De
     count.textContent = String(problems);
     launcher.hidden = options.launcher === false || isOpen;
     panel.hidden = !isOpen;
-    if (!isOpen) return;
+    if (!isOpen) return reserve();
     panel.dataset.position = position;
+    pusher.setAttribute('aria-pressed', String(push));
     for (const [to, button] of Object.entries(docks)) button.setAttribute('aria-pressed', String(to === position));
     applySize();
+    reserve();
     for (const [id, button] of tabButtons) button.setAttribute('aria-selected', String(id === tab));
     // The toolbar is left alone between redraws, so typing in it is not interrupted.
     if (toolbarFor !== tab) {
@@ -449,6 +493,8 @@ export function mountDevtools(host: SduxHost, options: DevtoolsOptions = {}): De
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      reserve(); // gives the page its edge back
+      window.removeEventListener('resize', reserve);
       inspector.destroy();
       document.removeEventListener('keydown', onKey);
       element.remove();
@@ -456,6 +502,8 @@ export function mountDevtools(host: SduxHost, options: DevtoolsOptions = {}): De
     },
   };
 
+  // The panel's default size follows the window's.
+  window.addEventListener('resize', reserve);
   launcher.addEventListener('click', () => api.open());
   closer.addEventListener('click', () => api.close());
 
@@ -467,6 +515,7 @@ export function mountDevtools(host: SduxHost, options: DevtoolsOptions = {}): De
     // Never so small it cannot be grabbed again, never so large it covers the page's last strip.
     size[position] = to === undefined ? undefined : Math.round(Math.min(Math.max(to, MIN_SIZE), Math.max(MIN_SIZE, viewport() - 40)));
     applySize();
+    reserve();
   };
   resizer.addEventListener('pointerdown', (down) => {
     if (down.button !== 0) return;

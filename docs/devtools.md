@@ -31,6 +31,30 @@ same (Shift for larger steps), and a double-click puts it back. Each edge
 keeps its own size. The icons are drawn by the package: it loads no images or
 fonts.
 
+### Making room for the panel
+
+By default the panel does not cover the page: while it is open, the page is
+given padding on the docked edge, as much as the panel takes, so everything
+stays reachable. The first button in the panel's header turns that off, and
+the panel then lies over the page; the choice is remembered.
+
+The padding goes on the `<html>` element, added to whatever padding it has,
+and is taken away when the panel closes. That moves anything laid out in the
+page's flow. It cannot move what is pinned to the window: `position: fixed`
+elements, or a layout sized in `vh`/`vw`. For those the panel also sets two
+custom properties on `<html>` while it is making room, which a portal can use
+if it cares to:
+
+```css
+.toasts {
+  bottom: calc(16px + var(--sdux-devtools-bottom, 0px));
+  right: calc(16px + var(--sdux-devtools-right, 0px));
+}
+```
+
+If a layout does not take to the padding at all, turn it off with the button
+or with `push: false`.
+
 ## What it shows
 
 | Tab | Shows |
@@ -53,11 +77,12 @@ mountDevtools(host, {
   container: document.body, // where the tools' element goes
   open: false,              // start open; default is how it was left
   position: 'bottom',       // or 'right'
+  push: true,               // make room for the panel instead of covering the page; default is how it was left
   size: { bottom: 320, right: 520 }, // starting height or width in pixels; default is how it was left
   tab: 'extensions',        // the tab to start on
   launcher: true,           // the corner button; without it, call open() yourself
   hotkey: true,             // Alt+Shift+D
-  storageKey: 'sdux-devtools', // where open, position, size and tab are remembered; false for nowhere
+  storageKey: 'sdux-devtools', // where open, position, size, push and tab are remembered; false for nowhere
   maxEntries: 500,          // how much of the record to keep
   messages: true,           // record wire messages as well as events
 });
