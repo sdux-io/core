@@ -1,4 +1,5 @@
 import { SDUX_NAMESPACE } from '../protocol/messages';
+import { defineMethod, type AnyMethodDefinition } from '../schema/method';
 import { validateGrants, type Permits, type Requires } from './grants';
 import { MOUNT_PATTERN } from './routing';
 import { isTokenResourceName, validateTokenResource, type TokenResource } from './tokens';
@@ -23,6 +24,13 @@ export interface ExtensionManifest {
   requires?: Requires;
   /** What this extension offers to others, and to whom. */
   permits?: Permits;
+  /**
+   * Contracts for methods this extension exposes, each named `<id>.<method>`.
+   * The host checks every call to one, from the portal or from another
+   * extension, and what comes back, so neither side has to trust the other's
+   * data. A method without a contract is passed through unchecked.
+   */
+  methods?: readonly AnyMethodDefinition[];
   /** Token settings particular to this extension. */
   tokens?: {
     /** Its own backend. With this, the extension can ask the portal for a `self` token. */
@@ -46,6 +54,15 @@ export function validateManifest(manifest: ExtensionManifest, reserved: Iterable
     throw new Error(`Extension "${manifest.id}" mount must look like "/segment/segment"`);
   }
   validateGrants(manifest);
+  const seen = new Set<string>();
+  for (const definition of manifest.methods ?? []) {
+    defineMethod(definition);
+    if (!definition.name.startsWith(`${manifest.id}.`)) {
+      throw new Error(`Extension "${manifest.id}": method contract "${definition.name}" must be named "${manifest.id}.<method>"`);
+    }
+    if (seen.has(definition.name)) throw new Error(`Extension "${manifest.id}": method contract "${definition.name}" is listed more than once`);
+    seen.add(definition.name);
+  }
   if (manifest.tokens?.self !== undefined) validateTokenResource(`Extension "${manifest.id}" tokens.self`, manifest.tokens.self);
   for (const name of manifest.requires?.tokens ?? []) {
     if (!isTokenResourceName(name)) throw new Error(`Extension "${manifest.id}": requires.tokens entry "${String(name)}" is not a resource name`);

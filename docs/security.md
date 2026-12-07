@@ -13,6 +13,7 @@ take the portal down.
 | Impersonating another extension | Identity is the `MessageChannel` the message arrived on, never a field in it |
 | Triggering another extension's code | Actions must be in the sender's namespace, checked at render and again at invoke |
 | Calling another extension | Denied unless the caller's manifest `requires` the method and the provider's `permits` that caller |
+| Malformed data passing between extensions, or between an extension and the portal, in a call | Where the method has a contract, params are checked before the provider sees them and the result before the caller does |
 | Embedding another extension's UI | Denied unless both manifests agree, per partial; the embedder cannot read the partial, update it, receive its actions or pass it context |
 | Eavesdropping or joining a channel | One private port per extension; the bootstrap is accepted only from the iframe's own window, once |
 | Using another extension's channel | A channel reference must be in the sender's namespace, checked at render, when the portal asks for it and on every message |

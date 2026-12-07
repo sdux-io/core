@@ -36,7 +36,7 @@ The first request must be `sdux.handshake`; everything else is refused until it 
 
 | Method | Params | Result |
 | --- | --- | --- |
-| `sdux.handshake` | `{ protocolVersion, sdk? }` | `{ protocolVersion, extensionId, components, componentVersions, formats, surfaces, metadata, overlays, channels, tokens }` |
+| `sdux.handshake` | `{ protocolVersion, sdk? }` | `{ protocolVersion, extensionId, components, componentVersions, formats, surfaces, metadata, overlays, channels, methods, tokens }` |
 | `sdux.render` | `{ surface, tree }` | `null` |
 | `sdux.update` | `{ surface, id, props?, context? }` | `null` |
 | `sdux.dispose` | `{ surface }` | `null` |
@@ -72,6 +72,10 @@ The first request must be `sdux.handshake`; everything else is refused until it 
 - Calls to another extension are forwarded only if the caller's manifest lists
   the method in `requires.call` and the target's manifest `permits.call` names the caller. The target is
   loaded on demand.
+- Where a method has a contract (a portal method exposed with a definition, or an extension method listed
+  in its manifest's `methods`), the host checks the params before forwarding and the result before
+  returning it. The handshake's `methods` maps each method the extension could call when it connected to
+  its contract version. See [methods.md](methods.md).
 
 ## 4. Host → extension
 
@@ -163,3 +167,4 @@ Standard JSON-RPC codes, plus:
 | -32006 | Unavailable | Target extension is not running |
 | -32007 | IncompatibleVersion | Protocol majors differ |
 | -32008 | TokenUnavailable | The portal could not get the token; no detail is given |
+| -32009 | InvalidResult | A method's provider returned something its contract does not allow; no detail is given |

@@ -2,6 +2,7 @@ import { standardDefinitions } from '@sdux/components';
 import type { AnyComponentDefinition } from '@sdux/core';
 import { createHost, type ExtensionManifest, type SduxHost, type TokenGrant, type TokenRequest } from '@sdux/core/host';
 import { badge } from './components';
+import { getUser } from './methods';
 
 /** Injected by the dev server: the (different) site the example extensions are served from. */
 declare const __EXTENSION_ORIGIN__: string;
@@ -69,8 +70,8 @@ export function createExampleHost(extra: AnyComponentDefinition[] = []): SduxHos
     },
   });
 
-  // A portal-specific API, available to every extension as `portal.getUser`.
-  host.expose('portal.getUser', () => ({ name: 'Ada Lovelace' }));
+  // A portal-specific API, available to every extension as `portal.getUser`. The host checks it against its contract.
+  host.expose(getUser, () => ({ name: 'Ada Lovelace' }));
 
   for (const manifest of manifests) host.register(manifest);
 

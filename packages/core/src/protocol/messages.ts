@@ -75,6 +75,12 @@ export type HandshakeResult = {
   overlays: OverlayKind[];
   /** The channel protocols the portal's components speak. Empty means none. */
   channels: string[];
+  /**
+   * What this extension could call when it connected, each with its contract
+   * version (1 where there is no contract): the portal's own methods, and
+   * methods of other extensions that its manifest requires and theirs permits.
+   */
+  methods: Record<string, number>;
   /** The token resources this extension may ask for with `sdux.getToken`. */
   tokens: {
     /** By resource name. `origins`, if given, is where that token is meant to be sent. */
