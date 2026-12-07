@@ -14,7 +14,7 @@ defend itself against the other's data.
 ```ts
 import { defineMethod } from '@sdux/core';
 
-export const total = defineMethod<{ year: number }, { total: number }>({
+export const total = defineMethod({
   name: 'billing.total',
   params: { type: 'object', required: ['year'], properties: { year: { type: 'integer' } } },
   result: { type: 'object', required: ['total'], properties: { total: { type: 'number' } } },
@@ -24,7 +24,10 @@ export const total = defineMethod<{ year: number }, { total: number }>({
 - `name` is the full method name: `<extension id>.<method>` for an
   extension's method, any other namespace for a portal's.
 - `params` and `result` are JSON Schema, the same dialect as component props.
-  The type arguments are what authors see; the schemas are what is checked.
+  The types authors see are read from them, as for
+  [component props](components.md#the-props-type): here
+  `{ year: number }` and `{ total: number }`. To state them yourself, give
+  type arguments: `defineMethod<Params, Result>({ … })`.
 - Leave out `params` and the method takes none: a call that sends any is
   refused. Leave out `result` and it returns nothing: whatever the provider
   returns is dropped, and the caller gets `null`.

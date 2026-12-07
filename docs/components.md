@@ -19,12 +19,13 @@ and it cannot find out.
 ## Definitions
 
 A contract is written down as a **definition**: plain data, checked at run
-time, with a TypeScript type for authors.
+time. The TypeScript type authors see is read from the same schemas, so the
+two cannot drift apart.
 
 ```ts
-import { defineComponent, type SduxAction } from '@sdux/core';
+import { defineComponent, type PropsOf } from '@sdux/core';
 
-export const chart = defineComponent<{ points: number[]; kind?: 'line' | 'bar'; onSelect?: SduxAction }>({
+export const chart = defineComponent({
   type: 'acme.chart',
   version: 1,
   description: 'A small chart of one series.',
@@ -36,6 +37,9 @@ export const chart = defineComponent<{ points: number[]; kind?: 'line' | 'bar'; 
   events: { onSelect: { type: 'object', required: ['index'], properties: { index: { type: 'number' } } } },
   children: 'none',
 });
+
+type ChartProps = PropsOf<typeof chart>;
+// { points: number[]; kind?: 'line' | 'bar'; onSelect?: SduxAction }
 ```
 
 | Field | Meaning |
@@ -47,6 +51,30 @@ export const chart = defineComponent<{ points: number[]; kind?: 'line' | 'bar'; 
 | `channels` | The props that are channels, each with the protocol the component speaks. See [channels.md](channels.md) |
 | `children` | `any` (the default), `none`, or a list of allowed child types |
 | `field` | For a form input: which prop holds its value. See [Form fields](#form-fields) |
+
+### The props type
+
+`PropsOf<typeof definition>` is worked out from the definition:
+
+- The `props` schema gives the data props. The keywords that shape a value
+  are read: `type`, `properties` and `required`, `items`, `enum`, `const`,
+  `anyOf` and `oneOf`. Keywords that only narrow a value, such as `minLength`
+  or `format`, are checked at run time and leave the type alone.
+- Each entry in `events` is an `SduxAction` prop and each entry in `channels`
+  an `SduxChannel` prop. They are optional unless the props schema lists
+  them in `required`, which the host then enforces too.
+- An object with no `properties` is a record of JSON values; a `$ref`, or
+  anything else whose shape cannot be read, is `Json`.
+
+Write the definition inline, or build it from pieces declared `as const`, so
+that TypeScript sees the literal schema. A schema typed as plain
+`JsonSchema` has lost its shape and gives `JsonObject` props.
+
+Where the schema cannot say what you mean, state the type yourself and the
+schema is checked only at run time, as before:
+`defineComponent<{ points: number[] }>({ … })`. `FromSchema<S>` is exported
+for the same reading of any other schema, an event payload for instance.
+
 
 The schemas are read by the same interpreter as form schemas: no code is
 generated and nothing is fetched.
@@ -145,7 +173,7 @@ By default a field's starting value is its `value` prop, and it is unset when
 there is none. A component that holds its value differently says so:
 
 ```ts
-export const toggle = defineComponent<{ name: string; on?: boolean }>({
+export const toggle = defineComponent({
   type: 'acme.toggle',
   props: { type: 'object', required: ['name'], properties: { name: { type: 'string' }, on: { type: 'boolean' } } },
   field: { value: 'on', default: false }, // read `on`; off is `false`, not unset

@@ -1,6 +1,7 @@
 import { ErrorCode, RpcError } from '../protocol/errors';
 import type { Json, JsonObject } from '../protocol/jsonrpc';
 import { compileSchema, findSchemaProblem, type CompiledSchema, type JsonSchema, type SchemaIssue } from './json-schema';
+import type { InferProps, SchemaLiteral } from './infer';
 import { CHANNEL_PROTOCOL_PATTERN, isAction, isChannel, type SduxNode } from './node';
 
 /**
@@ -72,22 +73,34 @@ export type PropsOf<D> = D extends ComponentDefinition<infer Props> ? Props : ne
 
 const TYPE_PATTERN = /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$/;
 
+/** A definition as written in source, for its props type to be read from. */
+export type ComponentDefinitionLiteral = Omit<ComponentDefinition, 'props' | 'events' | '__props'> & {
+  readonly props?: SchemaLiteral;
+  readonly events?: Readonly<Record<string, SchemaLiteral>>;
+};
+
 /**
- * Declare a component contract. Give the props type explicitly; the schema
- * is what is checked at run time, the type is what extension authors see:
+ * Declare a component contract. The schema is what is checked at run time,
+ * and the props type extension authors see is read from it:
  *
- *     export const chart = defineComponent<{ points: number[]; onSelect?: SduxAction }>({
+ *     export const chart = defineComponent({
  *       type: 'acme.chart',
  *       props: { type: 'object', required: ['points'], properties: { points: { type: 'array', items: { type: 'number' } } } },
  *       events: { onSelect: { type: 'object', properties: { index: { type: 'number' } } } },
  *       children: 'none',
  *     });
+ *     // PropsOf<typeof chart> is { points: number[]; onSelect?: SduxAction }
+ *
+ * An event or channel is optional unless the props schema lists it in
+ * `required`. To state the type yourself, where the schema cannot say it or
+ * is not written out here, give it as a type argument:
+ * `defineComponent<{ points: number[] }>({ … })`.
  *
  * Throws if the definition itself is malformed.
  */
-export function defineComponent<Props extends object = JsonObject>(
-  definition: Omit<ComponentDefinition<Props>, '__props'>,
-): ComponentDefinition<Props> {
+export function defineComponent<const D extends ComponentDefinitionLiteral>(definition: D): ComponentDefinition<InferProps<D>>;
+export function defineComponent<Props extends object = JsonObject>(definition: Omit<ComponentDefinition<Props>, '__props'>): ComponentDefinition<Props>;
+export function defineComponent(definition: Omit<ComponentDefinition<object>, '__props'>): ComponentDefinition<object> {
   const { type, version, props, events, channels, children, field } = definition;
   const bad = (message: string): never => {
     throw new Error(`Component definition "${String(type)}": ${message}`);
@@ -114,7 +127,7 @@ export function defineComponent<Props extends object = JsonObject>(
   if (field !== undefined && (typeof field !== 'object' || field === null || (field.value !== undefined && (typeof field.value !== 'string' || field.value.length === 0)))) {
     bad('field must be an object, and field.value the name of a prop');
   }
-  return definition as ComponentDefinition<Props>;
+  return definition as ComponentDefinition<object>;
 }
 
 interface Compiled {

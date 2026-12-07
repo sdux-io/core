@@ -83,13 +83,16 @@ A definition lists the props that are channels, with the protocol the
 component speaks:
 
 ```ts
-export const editor = defineComponent<{ content: SduxChannel; placeholder?: string }>({
+export const editor = defineComponent({
   type: 'acme.editor',
-  props: { type: 'object', properties: { placeholder: { type: 'string' } } },
+  props: { type: 'object', required: ['content'], properties: { placeholder: { type: 'string' } } },
   channels: { content: { protocol: 'yjs' } },
   children: 'none',
 });
 ```
+
+The props type is `{ content: SduxChannel; placeholder?: string }`: a channel
+prop is optional unless the props schema lists it in `required`.
 
 The host then refuses a node whose `content` is not a channel, or is a
 channel of another protocol. In any tree, a channel reference must be in the

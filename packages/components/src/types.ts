@@ -1,80 +1,45 @@
-import type { CoreComponents, Json, SduxAction } from '@sdux/core';
+import type { PropsOf } from '@sdux/core';
+import type { standard } from './definitions';
 
 /**
- * The standard component vocabulary: the props of each type. These are
- * contracts, not components: a portal implements each one with whatever UI
- * framework it uses.
+ * The standard component vocabulary: the props of each type, read from the
+ * definitions in `standard`. These are contracts, not components: a portal
+ * implements each one with whatever UI framework it uses.
  *
- * Where a prop is an action, the comment gives the `event` payload the portal
- * must pass to `host.invoke`.
+ * Where a prop is an action, the definition's `events` gives the `event`
+ * payload the portal must pass to `host.invoke`.
  *
  * `sdux.form` and `sdux.partial` come from the core, which gives them their
  * meaning; they are part of the vocabulary all the same.
  */
-export type StandardComponents = CoreComponents & {
+export type StandardComponents = {
+  'sdux.form': PropsOf<typeof standard.form>;
+  'sdux.partial': PropsOf<typeof standard.partial>;
   /** Lays children out in a row or column. */
-  'sdux.stack': {
-    direction?: 'vertical' | 'horizontal';
-    gap?: 'none' | 'sm' | 'md' | 'lg';
-    align?: 'start' | 'center' | 'end' | 'stretch';
-  };
-  'sdux.heading': { text: string; level?: 1 | 2 | 3 };
-  'sdux.text': { text: string; variant?: 'body' | 'muted' | 'code' };
-  /**
-   * `onClick` event: `null`, or inside an `sdux.form` `{ values }`: the form's
-   * current values, not validated.
-   */
-  'sdux.button': {
-    label: string;
-    variant?: 'primary' | 'secondary' | 'danger';
-    disabled?: boolean;
-    onClick?: SduxAction;
-  };
+  'sdux.stack': PropsOf<typeof standard.stack>;
+  'sdux.heading': PropsOf<typeof standard.heading>;
+  'sdux.text': PropsOf<typeof standard.text>;
+  /** `onClick` event: `null`, or inside an `sdux.form` `{ values }`: the form's current values, not validated. */
+  'sdux.button': PropsOf<typeof standard.button>;
   /** Children must be `sdux.tab` nodes with ids. `onSelect` event: `{ tab: string }`. */
-  'sdux.tabs': { active?: string; onSelect?: SduxAction };
+  'sdux.tabs': PropsOf<typeof standard.tabs>;
   /** A tab; its children are the tab's content. */
-  'sdux.tab': { label: string; disabled?: boolean };
-  'sdux.card': { title?: string };
+  'sdux.tab': PropsOf<typeof standard.tab>;
+  'sdux.card': PropsOf<typeof standard.card>;
   /** `onChange` event: `{ value: string }`. */
-  'sdux.text-input': {
-    name: string;
-    label?: string;
-    value?: string;
-    placeholder?: string;
-    kind?: 'text' | 'email' | 'password' | 'multiline';
-    onChange?: SduxAction;
-  };
+  'sdux.text-input': PropsOf<typeof standard.textInput>;
   /** Produces a number, or nothing when empty. `onChange` event: `{ value: number | null }`. */
-  'sdux.number-input': {
-    name: string;
-    label?: string;
-    value?: number;
-    placeholder?: string;
-    min?: number;
-    max?: number;
-    step?: number;
-    onChange?: SduxAction;
-  };
+  'sdux.number-input': PropsOf<typeof standard.numberInput>;
   /** `onChange` event: `{ value: string }`. */
-  'sdux.select': {
-    name: string;
-    label?: string;
-    value?: string;
-    options: { value: string; label: string }[];
-    onChange?: SduxAction;
-  };
+  'sdux.select': PropsOf<typeof standard.select>;
   /** `onChange` event: `{ checked: boolean }`. */
-  'sdux.checkbox': { name: string; label: string; checked?: boolean; onChange?: SduxAction };
+  'sdux.checkbox': PropsOf<typeof standard.checkbox>;
   /** `onRowSelect` event: `{ index: number; row: object }`. */
-  'sdux.table': {
-    columns: { key: string; label: string }[];
-    rows: { [key: string]: Json | undefined }[];
-    onRowSelect?: SduxAction;
-  };
+  'sdux.table': PropsOf<typeof standard.table>;
   /** Either navigates to `href` or fires `onClick` (event: `null`, or `{ values }` inside an `sdux.form`). */
-  'sdux.link': { text: string; href?: string; onClick?: SduxAction };
-  'sdux.alert': { text: string; title?: string; level?: 'info' | 'success' | 'warning' | 'error' };
-  'sdux.divider': Record<string, never>;
+  'sdux.link': PropsOf<typeof standard.link>;
+  'sdux.alert': PropsOf<typeof standard.alert>;
+  'sdux.divider': PropsOf<typeof standard.divider>;
 };
 
 export type StandardComponentType = keyof StandardComponents;
