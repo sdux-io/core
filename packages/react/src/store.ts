@@ -1,4 +1,4 @@
-import type { ExtensionManifest, ExtensionStatus, OverlayState, SduxHost } from '@sdux/core/host';
+import type { ExtensionManifest, ExtensionStatus, OverlayState, RouteCrumb, SduxHost } from '@sdux/core/host';
 
 /** Where the portal is, as the host last reported it. */
 export interface SduxRouteState {
@@ -12,6 +12,8 @@ export interface SduxRouteState {
   notFound: boolean;
   /** The title the owner gave the page. */
   title?: string;
+  /** The owner's trail to the page, outermost first, each step with the portal URL it links to if any. */
+  breadcrumbs?: RouteCrumb[];
   /** The owner failed to handle the route. */
   error?: string;
 }
@@ -44,14 +46,15 @@ export class HostStore {
     host.on('render', emit);
     host.on('dispose', emit);
     host.on('status', emit);
+    host.on('unregistered', emit);
     host.on('route', ({ url, extensionId }) => {
       this.routeState = { url, pending: extensionId !== undefined, notFound: false, ...(extensionId === undefined ? {} : { extensionId }) };
       emit();
     });
-    host.on('routed', ({ url, title, notFound, error }) => {
+    host.on('routed', ({ url, title, notFound, error, breadcrumbs }) => {
       if (url !== this.routeState.url) return;
-      const { title: _title, error: _error, ...rest } = this.routeState;
-      this.routeState = { ...rest, pending: false, notFound, ...(title === undefined ? {} : { title }), ...(error === undefined ? {} : { error }) };
+      const { title: _title, error: _error, breadcrumbs: _breadcrumbs, ...rest } = this.routeState;
+      this.routeState = { ...rest, pending: false, notFound, ...(title === undefined ? {} : { title }), ...(error === undefined ? {} : { error }), ...(breadcrumbs === undefined ? {} : { breadcrumbs }) };
       emit();
     });
     host.on('overlay', (overlay) => {

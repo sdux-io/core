@@ -35,7 +35,28 @@ body { margin: 0; font: 14px/1.5 system-ui, sans-serif; background: var(--bg); c
 .location { font-family: ui-monospace, monospace; color: var(--muted); }
 .shell { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: calc(100vh - 43px - var(--sdux-devtools-bottom, 0px)); }
 .nav { background: var(--panel); padding: 12px; }
-.nav { border-right: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+.nav { border-right: 1px solid var(--border); display: flex; flex-direction: column; gap: 16px; }
+.ext-list { display: flex; flex-direction: column; gap: 8px; }
+.catalogue { display: grid; gap: 6px; }
+.catalogue h2 { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.catalogue-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.breadcrumbs { flex: 1; min-width: 0; }
+.breadcrumbs ol { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.breadcrumbs li + li::before { content: '›'; margin-right: 6px; color: var(--muted); }
+.breadcrumbs [aria-current='page'] { font-weight: 600; }
+.page { display: grid; gap: 16px; }
+.page-header { border-bottom: 1px solid var(--border); padding-bottom: 12px; }
+.page-title { margin: 0; font-size: 22px; }
+.page-subtitle { margin: 2px 0 0; color: var(--muted); }
+.page-body { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 20px; align-items: start; }
+.page-menu { display: grid; gap: 2px; }
+.page-menu ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.page-menu-heading { margin: 10px 0 2px; padding: 0 10px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.page-menu a { display: block; padding: 6px 10px; border-radius: 6px; color: inherit; text-decoration: none; border-left: 3px solid transparent; }
+.page-menu a:hover { background: var(--panel); }
+.page-menu a[aria-current='page'] { background: var(--panel); border-left-color: var(--accent); font-weight: 600; }
+.page-content { min-width: 0; display: grid; gap: 12px; }
+@media (max-width: 700px) { .page-body { grid-template-columns: 1fr; } }
 .surface { padding: 20px; min-width: 0; }
 .empty { color: var(--muted); }
 

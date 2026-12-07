@@ -488,6 +488,73 @@ async function walk(browser, portal, url) {
       assert.equal(await page.evaluate(() => document.documentElement.style.paddingBottom), '');
     });
 
+    await step('an application is added from the catalogue while the portal runs', async () => {
+      const crumbs = () => page.locator('#breadcrumbs li').allTextContents();
+      // Nobody owns this address yet.
+      await page.goto(`${server.url}storage/instances/media`);
+      await main.getByText('Nothing lives at /storage/instances/media.').waitFor();
+      assert.equal(await page.locator('[data-extension="storage"]').count(), 0);
+      // Adding its owner is enough: the page the portal is already on is delivered to it.
+      await page.getByRole('button', { name: 'Add Storage accounts' }).click();
+      await main.getByRole('heading', { name: 'media', level: 1 }).waitFor();
+      await main.getByText('Replication: GRS').waitFor();
+      await page.waitForFunction(() => document.title.startsWith('media'));
+      assert.deepEqual(await crumbs(), ['Home', 'Storage accounts', 'media']);
+      await shot('page');
+    });
+
+    await step('a side menu is links: each item is a page with its own address and trail', async () => {
+      const item = (name) => main.getByRole('navigation', { name: 'Storage account' }).getByRole('link', { name });
+      assert.equal(await item('Overview').getAttribute('aria-current'), 'page');
+      await item('Configuration').click();
+      await main.getByLabel('Replication').waitFor();
+      assert.equal(await page.locator('#location').textContent(), '/storage/instances/media/configuration');
+      assert.equal(await item('Configuration').getAttribute('aria-current'), 'page');
+      assert.equal(await item('Overview').getAttribute('aria-current'), null);
+      assert.deepEqual(await page.locator('#breadcrumbs li').allTextContents(), ['Home', 'Storage accounts', 'media', 'Configuration']);
+
+      // Configuration is saved for this instance and no other.
+      await main.getByLabel('Replication').selectOption('LRS');
+      await main.getByLabel('Allow public access').uncheck();
+      await main.getByRole('button', { name: 'Save' }).click();
+      await page.locator('.toast', { hasText: 'Saved configuration for media' }).waitFor();
+      await page.goBack();
+      await main.getByText('Replication: LRS').waitFor();
+      // The trail is links too, up to the application's first page.
+      await page.locator('#breadcrumbs').getByRole('link', { name: 'Storage accounts' }).click();
+      await main.getByRole('cell', { name: 'backups' }).click();
+      await main.getByText('Replication: ZRS').waitFor();
+      assert.deepEqual(await page.locator('#breadcrumbs li').allTextContents(), ['Home', 'Storage accounts', 'backups']);
+    });
+
+    await step('a menu item can be another application\'s partial, once that application is there', async () => {
+      const item = (name) => main.getByRole('navigation', { name: 'Storage account' }).getByRole('link', { name });
+      await item('Access control').click();
+      await main.getByText('Access control is not available').waitFor();
+      await page.getByRole('button', { name: 'Add Access control' }).click();
+      await status('access').waitFor();
+      await item('Overview').click();
+      await main.getByText('Replication: ZRS').waitFor();
+      await item('Access control').click();
+      await main.getByText('Scope storage.backups, shown inside “storage”.').waitFor();
+      await main.getByRole('button', { name: 'Add a reader' }).click();
+      await main.getByRole('cell', { name: 'Grace Hopper' }).waitFor();
+      assert.equal(await status('access').textContent(), 'active');
+      await shot('page-partial');
+    });
+
+    await step('what was added survives a reload, and can be taken away again', async () => {
+      await page.reload();
+      await main.getByText('Scope storage.backups, shown inside “storage”.').waitFor();
+      await page.getByRole('button', { name: 'Remove Storage accounts' }).click();
+      await main.getByText('Nothing lives at /storage/instances/backups/access.').waitFor();
+      assert.equal(await page.locator('[data-extension="storage"]').count(), 0);
+      await page.waitForFunction(() => !document.querySelector('iframe[data-sdux-extension="storage"]'));
+      assert.deepEqual(await page.locator('#breadcrumbs li').allTextContents(), ['Home']);
+      await page.getByRole('button', { name: 'Remove Access control' }).click();
+      await page.getByRole('button', { name: 'Add Access control' }).waitFor();
+    });
+
     await step('a deep link loads the owning extension and only that one', async () => {
       const fresh = await browser.newPage();
       await fresh.goto(`${server.url}hello/invoices/INV-1003`);

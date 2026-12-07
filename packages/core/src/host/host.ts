@@ -55,7 +55,9 @@ export type HostEvents = {
   /** The portal is now at `url`. `extensionId` is its owner; absent means no extension is mounted there. */
   route: { url: string; extensionId?: string; path?: string };
   /** The owner has handled the route (or failed to). Not emitted for navigations that were superseded. */
-  routed: { url: string; extensionId?: string; title?: string; notFound: boolean; error?: string };
+  routed: { url: string; extensionId?: string; title?: string; notFound: boolean; error?: string; breadcrumbs?: RouteCrumb[] };
+  /** An extension was taken out of the registry. (One being added is a `status` event: `registered`.) */
+  unregistered: { extensionId: string };
   notify: { extensionId: string; message: string; level: NotifyLevel; title?: string };
   status: { extensionId: string; status: ExtensionStatus; reason?: string };
   /**
@@ -251,11 +253,23 @@ export interface HostOptions {
   tokens?: TokenOptions;
 }
 
+/**
+ * One step of the trail an extension gave for its page. `url` is the portal
+ * URL its link points to, already resolved; absent for a step that is not a
+ * link, or whose link does not stay inside the portal.
+ */
+export interface RouteCrumb {
+  label: string;
+  url?: string;
+}
+
 /** How one navigation ended. */
 export interface RouteOutcome {
   url: string;
   extensionId?: string;
   title?: string;
+  /** The owner's trail to this page, outermost first. Absent when it gave none. */
+  breadcrumbs?: RouteCrumb[];
   notFound: boolean;
   error?: string;
   /** A later navigation started before this one finished. */
@@ -405,6 +419,8 @@ export class SduxHost {
       busy: 0,
     });
     this.emitter.emit('status', { extensionId: manifest.id, status: 'registered' });
+    // The portal may already be at a URL this extension owns: registered a moment after the page opened on it, say.
+    if (this.current && this.resolve(this.current.url)?.extensionId === manifest.id) void this.deliverRoute(this.current.url, { state: null });
   }
 
   unregister(extensionId: string): void {
@@ -412,6 +428,9 @@ export class SduxHost {
     this.unload(extensionId, 'unregistered');
     for (const definition of this.extensions.get(extensionId)!.manifest.methods ?? []) this.contracts.delete(definition.name);
     this.extensions.delete(extensionId);
+    this.emitter.emit('unregistered', { extensionId });
+    // The page it owned is nobody's now, or another extension's whose mount lies above it.
+    if (this.current?.extensionId === extensionId) void this.deliverRoute(this.current.url, { state: null });
   }
 
   list(): { manifest: ExtensionManifest; status: ExtensionStatus }[] {
@@ -557,6 +576,7 @@ export class SduxHost {
           ...base,
           notFound: reply.notFound === true,
           ...(typeof reply.title === 'string' ? { title: reply.title.slice(0, 200) } : {}),
+          ...this.crumbs(target.extensionId, reply.breadcrumbs),
         };
       } catch (error) {
         outcome = { ...base, notFound: false, error: error instanceof Error ? error.message : String(error) };
@@ -566,6 +586,18 @@ export class SduxHost {
     this.routing = undefined;
     this.emitter.emit('routed', outcome);
     return outcome;
+  }
+
+  /** An extension's trail, cut to size, with each link resolved to the portal URL it means. */
+  private crumbs(extensionId: string, given: Json | undefined): { breadcrumbs?: RouteCrumb[] } {
+    if (!Array.isArray(given)) return {};
+    const breadcrumbs: RouteCrumb[] = [];
+    for (const item of given.slice(0, 12)) {
+      if (typeof item !== 'object' || item === null || Array.isArray(item) || typeof item.label !== 'string' || item.label === '') continue;
+      const target = typeof item.href === 'string' ? this.resolveLink(extensionId, item.href.slice(0, 2_000)) : undefined;
+      breadcrumbs.push({ label: item.label.slice(0, 200), ...(target?.kind === 'internal' ? { url: target.url } : {}) });
+    }
+    return breadcrumbs.length > 0 ? { breadcrumbs } : {};
   }
 
   // ---- lifecycle --------------------------------------------------------

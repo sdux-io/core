@@ -24,6 +24,11 @@ An extension that is started again picks up where the portal is. If it owns
 the current route it is handed that route again, and its partials that are
 still embedded elsewhere are asked for again.
 
+`host.register(manifest)` can be called at any time, not only at startup: a
+portal that reads its extensions from a registry adds them as it learns of
+them. The `status` event with `registered` announces a new one, and if the
+portal is already at a URL it owns, it is loaded and given that route.
+
 ## Stopping
 
 `host.unload(id, reason)` stops an extension and clears everything it had on
@@ -35,6 +40,10 @@ extension is told with `sdux.shutdown` and its frame is kept for
 ```ts
 ext.onShutdown((reason) => saveDraft());
 ```
+
+`host.unregister(id)` unloads it and forgets it: its mount and methods are
+free again, an `unregistered` event fires, and if it owned the current URL
+the route is delivered again so the portal can show that nothing lives there.
 
 An extension that stops answering the heartbeat is removed at once, as
 `failed (unresponsive)`.

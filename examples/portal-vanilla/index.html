@@ -9,10 +9,14 @@
   <body>
     <header class="topbar">
       <strong>SDUX reference portal</strong>
+      <nav id="breadcrumbs" class="breadcrumbs" aria-label="Breadcrumb"></nav>
       <span id="location" class="location">/</span>
     </header>
     <div class="shell">
-      <nav id="nav" class="nav" aria-label="Extensions"></nav>
+      <div class="nav">
+        <nav id="nav" class="ext-list" aria-label="Extensions"></nav>
+        <section id="catalogue" class="catalogue" aria-label="Catalogue"></section>
+      </div>
       <main id="main" class="surface"></main>
     </div>
     <div id="overlays"></div>

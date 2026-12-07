@@ -78,6 +78,11 @@ type Written = CoreComponents & {
   'sdux.link': { text: string; href?: string; onClick?: SduxAction };
   'sdux.alert': { text: string; title?: string; level?: 'info' | 'success' | 'warning' | 'error' };
   'sdux.divider': {};
+  'sdux.page': {
+    title: string;
+    subtitle?: string;
+    menu?: { label?: string; active?: string; items: { id: string; label: string; href: string; group?: string }[] };
+  };
 };
 
 

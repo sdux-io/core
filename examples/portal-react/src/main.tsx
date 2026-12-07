@@ -1,4 +1,4 @@
-import type { OverlayState } from '@sdux/core/host';
+import type { OverlayState, RouteCrumb } from '@sdux/core/host';
 import {
   SduxOverlayContent,
   SduxProvider,
@@ -17,7 +17,7 @@ import { SduxDevtools } from '@sdux/devtools/react';
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { richText } from '../../portal-shared/components';
-import { createExampleHost } from '../../portal-shared/host';
+import { addApplication, catalogue, createExampleHost, removeApplication } from '../../portal-shared/host';
 import { RichText } from './editor';
 
 /**
@@ -43,7 +43,7 @@ function App() {
   const router = useSduxHistory(host);
   return (
     <SduxProvider host={host} components={components} router={router} onActionError={({ error }) => console.error(`action failed: ${error.message}`)}>
-      <Topbar />
+      <Topbar href={(url) => router?.href(url) ?? url} />
       <div className="shell">
         <Nav />
         <Main />
@@ -56,14 +56,47 @@ function App() {
   );
 }
 
-function Topbar() {
-  const { url, title } = useSduxRoute();
+/**
+ * Where the user is: the portal, then the application, then whatever trail
+ * the application gave for this page. The first two are the portal's own.
+ */
+function Topbar({ href }: { href: (url: string) => string }) {
+  const { url, title, extensionId, breadcrumbs = [] } = useSduxRoute();
+  const navigate = useSduxNavigate();
+  const owner = useSduxExtensions().find(({ manifest }) => manifest.id === extensionId)?.manifest;
+  const crumbs: RouteCrumb[] = [{ label: 'Home', url: '/' }, ...(owner ? [{ label: owner.name ?? owner.id, url: owner.mount }] : []), ...breadcrumbs];
   useEffect(() => {
     document.title = title ? `${title} · SDUX reference portal` : 'SDUX reference portal';
   }, [title]);
   return (
     <header className="topbar">
       <strong>SDUX reference portal</strong>
+      <nav id="breadcrumbs" className="breadcrumbs" aria-label="Breadcrumb">
+        <ol>
+          {crumbs.map(({ label, url: to }, index) => {
+            // The last one is where the user already is.
+            const last = index === crumbs.length - 1;
+            return (
+              <li key={index} aria-current={last ? 'page' : undefined}>
+                {to === undefined || last ? (
+                  label
+                ) : (
+                  <a
+                    href={href(to)}
+                    onClick={(event) => {
+                      if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+                      event.preventDefault();
+                      navigate(to);
+                    }}
+                  >
+                    {label}
+                  </a>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      </nav>
       <span id="location" className="location">
         {url ?? '/'}
       </span>
@@ -77,8 +110,9 @@ function Nav() {
   const { extensionId } = useSduxRoute();
   const navigate = useSduxNavigate();
   return (
-    <nav id="nav" className="nav" aria-label="Extensions">
-      {extensions.map(({ manifest, status }) => (
+    <div className="nav">
+      <nav id="nav" className="ext-list" aria-label="Extensions">
+        {extensions.map(({ manifest, status }) => (
         <div key={manifest.id} className="ext" data-extension={manifest.id} aria-current={manifest.id === extensionId}>
           <div className="ext-name">{manifest.name ?? manifest.id}</div>
           <div className="ext-status">{status}</div>
@@ -92,7 +126,28 @@ function Nav() {
           </div>
         </div>
       ))}
-    </nav>
+      </nav>
+      {/* Applications that can be added to the portal, or taken away again, while it runs. */}
+      <section id="catalogue" className="catalogue" aria-label="Catalogue">
+        <h2>Catalogue</h2>
+        {catalogue.map((manifest) => {
+          const here = extensions.some((item) => item.manifest.id === manifest.id);
+          const name = manifest.name ?? manifest.id;
+          return (
+            <div key={manifest.id} className="catalogue-item" data-catalogue={manifest.id}>
+              <span>{name}</span>
+              <button
+                type="button"
+                aria-label={`${here ? 'Remove' : 'Add'} ${name}`}
+                onClick={() => (here ? removeApplication(host, manifest.id) : addApplication(host, manifest.id))}
+              >
+                {here ? 'Remove' : 'Add'}
+              </button>
+            </div>
+          );
+        })}
+      </section>
+    </div>
   );
 }
 

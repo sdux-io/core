@@ -172,7 +172,14 @@ export function isBytes(value: unknown): value is Uint8Array {
 }
 export type PartialResult = { notFound?: boolean };
 /** What a route handler may tell the portal. */
-export type RouteResult = { title?: string; notFound?: boolean };
+/** One step of the trail to a page, outermost first. `href` is a link as `sdux.link` takes one; the last usually has none. */
+export type Breadcrumb = { label: string; href?: string };
+export type RouteResult = {
+  title?: string;
+  notFound?: boolean;
+  /** Where this page sits within the extension, for the portal to show after its own trail to the extension. */
+  breadcrumbs?: Breadcrumb[];
+};
 export type NotifyLevel = 'info' | 'success' | 'warning' | 'error';
 export type NotifyParams = { message: string; level?: NotifyLevel; title?: string };
 

@@ -87,6 +87,10 @@ portal uses for its own types, and with no access to anything else. If it can
 be written that way, so can yours. Read it in
 [`packages/components/src/definitions.ts`](../packages/components/src/definitions.ts).
 
+Besides the usual controls it has `sdux.page`: a titled page with an optional
+side menu of links, for a resource with several pages. See
+[routing.md](routing.md#a-page-with-a-side-menu).
+
 It gives you `standardDefinitions` (or one by one, `standard.button`) for a
 portal, and the `ui` builders for extensions.
 

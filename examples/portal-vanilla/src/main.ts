@@ -1,6 +1,6 @@
-import { bindHistory, type OverlayState } from '@sdux/core/host';
+import { bindHistory, type OverlayState, type RouteCrumb } from '@sdux/core/host';
 import { mountDevtools } from '@sdux/devtools';
-import { createExampleHost } from '../../portal-shared/host';
+import { addApplication, catalogue, createExampleHost, removeApplication } from '../../portal-shared/host';
 import { createSurfaceRenderer, type RenderHandlers, type SurfaceRenderer } from './renderer';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -9,6 +9,8 @@ const nav = $('nav');
 const toasts = $('toasts');
 const overlayRoot = $('overlays');
 const locationLabel = $('location');
+const breadcrumbs = $('breadcrumbs');
+const catalogueList = $('catalogue');
 
 const host = createExampleHost();
 
@@ -110,6 +112,55 @@ function renderNav(): void {
       return item;
     }),
   );
+  renderCatalogue();
+}
+
+/** Applications that can be added to the portal, or taken away again, while it runs. */
+function renderCatalogue(): void {
+  const registered = new Set(host.list().map(({ manifest }) => manifest.id));
+  catalogueList.replaceChildren(
+    Object.assign(document.createElement('h2'), { textContent: 'Catalogue' }),
+    ...catalogue.map((manifest) => {
+      const item = document.createElement('div');
+      item.className = 'catalogue-item';
+      item.dataset.catalogue = manifest.id;
+      const here = registered.has(manifest.id);
+      const button = Object.assign(document.createElement('button'), { type: 'button', textContent: here ? 'Remove' : 'Add' });
+      button.setAttribute('aria-label', `${here ? 'Remove' : 'Add'} ${manifest.name ?? manifest.id}`);
+      button.addEventListener('click', () => (here ? removeApplication(host, manifest.id) : addApplication(host, manifest.id)));
+      item.append(Object.assign(document.createElement('span'), { textContent: manifest.name ?? manifest.id }), button);
+      return item;
+    }),
+  );
+}
+
+/**
+ * Where the user is: the portal, then the application, then whatever trail
+ * the application gave for this page. The first two are the portal's own.
+ */
+let trail: RouteCrumb[] = [];
+function renderBreadcrumbs(): void {
+  const mount = current ? host.list().find(({ manifest }) => manifest.id === current)?.manifest.mount : undefined;
+  const crumbs: RouteCrumb[] = [{ label: 'Home', url: '/' }, ...(current ? [{ label: nameOf(current), url: mount }] : []), ...trail];
+  const list = document.createElement('ol');
+  crumbs.forEach(({ label, url }, index) => {
+    const item = document.createElement('li');
+    // The last one is where the user already is.
+    if (url === undefined || index === crumbs.length - 1) {
+      item.textContent = label;
+      if (index === crumbs.length - 1) item.setAttribute('aria-current', 'page');
+    } else {
+      const link = Object.assign(document.createElement('a'), { href: router.href(url), textContent: label });
+      link.addEventListener('click', (event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+        event.preventDefault();
+        void router.navigate(url);
+      });
+      item.append(link);
+    }
+    list.append(item);
+  });
+  breadcrumbs.replaceChildren(list);
 }
 
 // ---- overlays -------------------------------------------------------------
@@ -180,14 +231,23 @@ host.on('dispose', ({ extensionId }) => {
   if (extensionId === current) show();
 });
 host.on('status', () => renderNav());
+// An application was taken out of the portal. One being added is a `status` event.
+host.on('unregistered', ({ extensionId }) => {
+  renderers.delete(extensionId);
+  renderNav();
+});
 // The URL decides which extension is on screen.
 host.on('route', ({ url, extensionId }) => {
   current = extensionId;
   notFound = extensionId === undefined && url !== '/';
   locationLabel.textContent = url;
+  trail = [];
+  renderBreadcrumbs();
   show();
 });
-host.on('routed', ({ extensionId, title, notFound: missing }) => {
+host.on('routed', ({ extensionId, title, breadcrumbs: crumbs, notFound: missing }) => {
+  trail = crumbs ?? [];
+  renderBreadcrumbs();
   document.title = title ? `${title} · SDUX reference portal` : 'SDUX reference portal';
   if (extensionId !== undefined && missing !== notFound) {
     notFound = missing;

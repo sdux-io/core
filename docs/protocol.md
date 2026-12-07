@@ -96,7 +96,7 @@ The first request must be `sdux.handshake`; everything else is refused until it 
 | --- | --- | --- |
 | `sdux.ping` | request | none; any result counts as alive |
 | `sdux.shutdown` | notification | `{ reason? }` |
-| `sdux.route` | request | `{ path, query, state }`; result `{ title?, notFound? }` |
+| `sdux.route` | request | `{ path, query, state }`; result `{ title?, notFound?, breadcrumbs? }`, where a breadcrumb is `{ label, href? }` |
 | `sdux.partial` | request | `{ surface, pattern?, path, query, embedder, overlay? }`; result `{ notFound? }`. `pattern` is absent when the extension asked for its own partial. See [partials.md](partials.md) |
 | `sdux.partialDisposed` | notification | `{ surface }` |
 | `sdux.closed` | notification | `{ overlay, dismissed, value? }`, to the extension that opened the overlay |

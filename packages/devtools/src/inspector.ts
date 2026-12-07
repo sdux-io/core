@@ -103,6 +103,8 @@ function describeEvent<K extends keyof HostEvents>(name: K, payload: HostEvents[
   switch (name) {
     case 'render':
       return { extensionId, level: 'info', summary: `${who}${p.updatedId ? `update #${p.updatedId}` : p.patchedIds ? `patch ${(p.patchedIds as string[]).map((id) => `#${id}`).join(' ')}` : 'render'} → ${p.surface}` };
+    case 'unregistered':
+      return { extensionId, level: 'info', summary: `${who}unregistered` };
     case 'dispose':
       return { extensionId, level: 'info', summary: `${who}dispose ${p.surface}` };
     case 'status':
@@ -126,7 +128,7 @@ function describeEvent<K extends keyof HostEvents>(name: K, payload: HostEvents[
   }
 }
 
-const EVENTS = ['render', 'dispose', 'status', 'violation', 'route', 'routed', 'navigate', 'notify', 'overlay', 'overlayClosed'] as const satisfies readonly (keyof HostEvents)[];
+const EVENTS = ['render', 'dispose', 'status', 'violation', 'route', 'routed', 'navigate', 'notify', 'overlay', 'overlayClosed', 'unregistered'] as const satisfies readonly (keyof HostEvents)[];
 
 /** Start recording what `host` does. */
 export function createInspector(host: SduxHost, options: InspectorOptions = {}): Inspector {

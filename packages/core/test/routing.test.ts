@@ -195,4 +195,59 @@ describe('host routing', () => {
     expect(host.resolveLink('billing', '')).toMatchObject({ kind: 'internal', url: '/billing' });
     expect(host.resolveLink('billing', '?page=2')).toMatchObject({ url: '/billing?page=2', extensionId: 'billing' });
   });
+
+  it('passes on the trail an extension gives for its page, with each link resolved', async () => {
+    start({ billing: undefined, crm: undefined });
+    await host.navigate('/billing');
+    extensions.billing!.route('/accounts/:id/keys', ({ params }) => ({
+      title: 'Access keys',
+      breadcrumbs: [
+        { label: 'Accounts', href: '' },
+        { label: `Account ${params.id}`, href: `accounts/${params.id}` },
+        { label: 'In another extension', href: '../crm/people' },
+        { label: 'Elsewhere', href: 'https://example.com/' }, // not a place in the portal: shown, not linked
+        { label: 'Access keys' },
+        { label: '' }, // nothing to show
+        'not a step' as never,
+      ],
+    }));
+    const routed = events('routed');
+    const outcome = await host.navigate('/billing/accounts/42/keys');
+    const trail = [
+      { label: 'Accounts', url: '/billing' },
+      { label: 'Account 42', url: '/billing/accounts/42' },
+      { label: 'In another extension', url: '/crm/people' },
+      { label: 'Elsewhere' },
+      { label: 'Access keys' },
+    ];
+    expect(outcome).toMatchObject({ title: 'Access keys', breadcrumbs: trail });
+    expect(routed.at(-1)).toMatchObject({ url: '/billing/accounts/42/keys', breadcrumbs: trail });
+    expect(await host.navigate('/billing/invoices/7')).not.toHaveProperty('breadcrumbs');
+  });
+
+  it('routes the page again when its owner is registered or unregistered while the portal is on it', async () => {
+    start({ home: '/' });
+    const route = events('route');
+    const routed = events('routed');
+    expect(await host.navigate('/billing/invoices/7')).toMatchObject({ extensionId: 'home', notFound: true });
+
+    // Added while the portal is already at one of its URLs: it is handed the route at once.
+    host.register({ id: 'billing', entry: 'https://billing.example.com/' });
+    await expect.poll(() => routed.at(-1)).toMatchObject({ extensionId: 'billing', title: 'Invoice 7', notFound: false });
+    expect(routes.at(-1)).toBe('billing:invoice 7 {} null');
+    expect(host.location).toMatchObject({ extensionId: 'billing', path: '/invoices/7' });
+
+    // Registered elsewhere: nothing to do with this page.
+    const count = route.length;
+    host.register({ id: 'crm', entry: 'https://crm.example.com/' });
+    expect(route).toHaveLength(count);
+
+    // Taken away: the page goes back to whoever owns the URL now.
+    const gone = events('unregistered');
+    host.unregister('billing');
+    expect(gone).toEqual([{ extensionId: 'billing' }]);
+    await expect.poll(() => routed.at(-1)).toMatchObject({ extensionId: 'home', notFound: true });
+    expect(host.location).toMatchObject({ extensionId: 'home' });
+    expect(host.list().map(({ manifest }) => manifest.id)).toEqual(['home', 'crm']);
+  });
 });

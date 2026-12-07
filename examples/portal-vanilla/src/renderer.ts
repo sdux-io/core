@@ -182,6 +182,54 @@ export const components = createComponentRegistry<Component>({
     return root;
   },
 
+  'sdux.page': (node, context) => {
+    const root = el('section', 'page');
+    const header = el('header', 'page-header');
+    header.append(el('h1', 'page-title', str(node.props?.title)));
+    if (node.props?.subtitle) header.append(el('p', 'page-subtitle', str(node.props.subtitle)));
+    const body = el('div', 'page-body');
+    const menu = node.props?.menu;
+    const items = typeof menu === 'object' && menu !== null && !Array.isArray(menu) && Array.isArray(menu.items) ? menu.items : [];
+    if (items.length > 0) {
+      const nav = el('nav', 'page-menu');
+      nav.setAttribute('aria-label', str((menu as { label?: unknown }).label, 'Page menu'));
+      let group: string | undefined;
+      let list: HTMLElement | undefined;
+      for (const item of items) {
+        if (typeof item !== 'object' || item === null || Array.isArray(item) || typeof item.href !== 'string') continue;
+        // Consecutive items of one group share a heading.
+        if (!list || str(item.group) !== group) {
+          group = str(item.group);
+          const section = el('div', 'page-menu-group');
+          if (group) section.append(el('div', 'page-menu-heading', group));
+          section.append((list = el('ul')));
+          nav.append(section);
+        }
+        const link = el('a', undefined, str(item.label));
+        const resolved = context.link(item.href);
+        link.href = resolved && isSafeUrl(resolved.href) ? resolved.href : '#';
+        link.rel = 'noopener noreferrer';
+        link.dataset.item = str(item.id);
+        if (resolved && !resolved.internal) link.target = '_blank';
+        if (item.id === (menu as { active?: unknown }).active) link.setAttribute('aria-current', 'page');
+        link.addEventListener('click', (event) => {
+          if (!resolved?.internal || event.metaKey || event.ctrlKey || event.shiftKey) return;
+          event.preventDefault();
+          context.navigate(resolved.href);
+        });
+        const entry = el('li');
+        entry.append(link);
+        list.append(entry);
+      }
+      body.append(nav);
+    }
+    const content = el('div', 'page-content');
+    content.append(...renderChildren(node, context));
+    body.append(content);
+    root.append(header, body);
+    return root;
+  },
+
   'sdux.form': (node, context) => {
     const key = context.scope + (node.id ?? `form-${context.forms.anonymous++}`);
     let binding = context.forms.active.get(key);

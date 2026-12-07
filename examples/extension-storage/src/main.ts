@@ -1,0 +1,147 @@
+import { ui } from '@sdux/components';
+import { asJsonSchema, type JsonSchema, type SduxNode } from '@sdux/core';
+import { connect, type SduxExtension } from '@sdux/core/extension';
+
+// One extension for a kind of application; each instance of it is a URL. The portal learns about
+// the kind once, when it is added from the catalogue, and never has to hear about an instance.
+interface Settings {
+  replication: 'LRS' | 'ZRS' | 'GRS';
+  tier: 'hot' | 'cool';
+  minimumTls: '1.2' | '1.3';
+  publicAccess: boolean;
+}
+interface Instance {
+  name: string;
+  region: string;
+  settings: Settings;
+}
+
+// What the backend holds. In a real extension this is a service call per instance.
+const instances: Record<string, Instance> = {
+  media: { name: 'media', region: 'West Europe', settings: { replication: 'GRS', tier: 'hot', minimumTls: '1.2', publicAccess: true } },
+  backups: { name: 'backups', region: 'North Europe', settings: { replication: 'ZRS', tier: 'cool', minimumTls: '1.3', publicAccess: false } },
+  logs: { name: 'logs', region: 'East US', settings: { replication: 'LRS', tier: 'cool', minimumTls: '1.2', publicAccess: false } },
+};
+
+// The side menu is data: one entry per page of an instance. Each is a URL of its own, so the
+// browser's back button, a reload and a pasted link all land on the same place.
+const sections = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'configuration', label: 'Configuration', group: 'Settings' },
+  { id: 'access', label: 'Access control', group: 'Settings' },
+] as const;
+type SectionId = (typeof sections)[number]['id'];
+
+const settingsSchema: JsonSchema = asJsonSchema({
+  type: 'object',
+  required: ['replication', 'tier', 'minimumTls'],
+  properties: {
+    replication: { enum: ['LRS', 'ZRS', 'GRS'] },
+    tier: { enum: ['hot', 'cool'] },
+    minimumTls: { enum: ['1.2', '1.3'] },
+    publicAccess: { type: 'boolean' },
+  },
+});
+
+const href = (id: string, section: SectionId = 'overview') => (section === 'overview' ? `instances/${id}` : `instances/${id}/${section}`);
+
+async function main(ext: SduxExtension) {
+  // One handler for every instance's form: which instance comes from the form's own context.
+  const save = async ({ values }: { values: Settings }, _params: null, context: { instance: string }) => {
+    const instance = instances[context.instance];
+    if (!instance) return { errors: { replication: 'This account no longer exists' } };
+    if (values.publicAccess && values.minimumTls !== '1.3') return { errors: { minimumTls: 'Public accounts need TLS 1.3' } };
+    instance.settings = { ...values, publicAccess: values.publicAccess === true };
+    await ext.notify(`Saved configuration for ${instance.name}`, { level: 'success' });
+    return { ok: true };
+  };
+
+  const overview = ({ region, settings }: Instance): SduxNode =>
+    ui.card({ title: 'Essentials' }, [
+      ui.text({ text: `Region: ${region}` }),
+      ui.text({ id: 'summary-replication', text: `Replication: ${settings.replication}` }),
+      ui.text({ text: `Access tier: ${settings.tier}` }),
+      ui.text({ text: `Minimum TLS version: ${settings.minimumTls}` }),
+      ui.text({ text: `Public access: ${settings.publicAccess ? 'allowed' : 'blocked'}` }),
+    ]);
+
+  const configuration = (id: string, { settings }: Instance): SduxNode =>
+    ui.form({ id: 'configuration', submitLabel: 'Save', schema: settingsSchema, context: { instance: id }, onSubmit: ext.action(save) }, [
+      ui.select({
+        name: 'replication',
+        label: 'Replication',
+        value: settings.replication,
+        options: [
+          { value: 'LRS', label: 'Locally redundant (LRS)' },
+          { value: 'ZRS', label: 'Zone redundant (ZRS)' },
+          { value: 'GRS', label: 'Geo redundant (GRS)' },
+        ],
+      }),
+      ui.select({ name: 'tier', label: 'Access tier', value: settings.tier, options: [{ value: 'hot', label: 'Hot' }, { value: 'cool', label: 'Cool' }] }),
+      ui.select({ name: 'minimumTls', label: 'Minimum TLS version', value: settings.minimumTls, options: [{ value: '1.2', label: 'TLS 1.2' }, { value: '1.3', label: 'TLS 1.3' }] }),
+      ui.checkbox({ name: 'publicAccess', label: 'Allow public access', checked: settings.publicAccess }),
+    ]);
+
+  // This page belongs to somebody else. Who may do what is the access application's business, so
+  // its own card is placed here: its data, its actions, its sandbox. Storage never sees inside it.
+  const access = (id: string): SduxNode => ui.partial({ id: 'assignments', extension: 'access', route: `/scopes/storage.${id}/assignments` });
+
+  /** Every page of an instance: the same frame and menu, with one section inside. */
+  const show = async (id: string, section: SectionId) => {
+    const instance = instances[id];
+    const entry = sections.find((item) => item.id === section);
+    if (!instance || !entry) return { notFound: true };
+
+    const page = (content: SduxNode) =>
+      ui.page(
+        {
+          title: instance.name,
+          subtitle: `Storage account · ${instance.region}`,
+          menu: { label: 'Storage account', active: section, items: sections.map((item) => ({ ...item, href: href(id, item.id) })) },
+        },
+        [content],
+      );
+
+    if (section === 'access') {
+      // Applications come and go while the portal runs. If the one this section leans on is not
+      // there, the portal refuses the partial, and the page says so instead of failing.
+      await ext.render('main', page(access(id))).catch(() =>
+        ext.render('main', page(ui.alert({ id: 'no-access', level: 'info', title: 'Access control is not available', text: 'Add the Access control application to this portal to manage who can use this account.' }))),
+      );
+    } else {
+      await ext.render('main', page(section === 'overview' ? overview(instance) : configuration(id, instance)));
+    }
+
+    return {
+      title: section === 'overview' ? instance.name : `${entry.label} · ${instance.name}`,
+      // The trail below this application's own name, which the portal already shows.
+      breadcrumbs: [{ label: instance.name, href: href(id) }, ...(section === 'overview' ? [] : [{ label: entry.label }])],
+    };
+  };
+
+  const openInstance = ({ row }: { row: { name: string } }) => ext.navigate(href(row.name));
+
+  ext.route('/', async () => {
+    await ext.render(
+      'main',
+      ui.stack({ gap: 'md' }, [
+        ui.heading({ text: 'Storage accounts', level: 1 }),
+        ui.table({
+          id: 'instances',
+          columns: [
+            { key: 'name', label: 'Name' },
+            { key: 'region', label: 'Region' },
+            { key: 'replication', label: 'Replication' },
+          ],
+          rows: Object.values(instances).map(({ name, region, settings }) => ({ name, region, replication: settings.replication })),
+          onRowSelect: ext.action(openInstance),
+        }),
+      ]),
+    );
+    return { title: 'Storage accounts' };
+  });
+  ext.route('/instances/:id', ({ params }) => show(params.id, 'overview'));
+  ext.route('/instances/:id/:section', ({ params }) => show(params.id, params.section as SectionId));
+}
+
+connect().then(main, (error) => console.error('storage extension failed to start', error));

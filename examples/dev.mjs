@@ -54,6 +54,8 @@ const options = {
     'extension-hello/dist/extension': join(root, 'extension-hello/src/main.ts'),
     'extension-customers/dist/extension': join(root, 'extension-customers/src/main.ts'),
     'extension-notes/dist/extension': join(root, 'extension-notes/src/main.ts'),
+    'extension-storage/dist/extension': join(root, 'extension-storage/src/main.ts'),
+    'extension-access/dist/extension': join(root, 'extension-access/src/main.ts'),
     'extension-rogue/dist/extension': join(root, 'extension-rogue/src/main.ts'),
     'extension-rogue/dist/boot': join(root, 'extension-rogue/src/boot.ts'),
   },
