@@ -9,8 +9,29 @@ import { isTokenResourceName, validateTokenResource, type TokenResource } from '
 export interface ExtensionManifest {
   /** Unique id and the extension's method namespace. Lowercase letters, digits and dashes. */
   id: string;
-  /** URL of the extension's HTML entry page. Loaded client-side into a sandboxed iframe. */
-  entry: string;
+  /**
+   * URL of the extension's HTML entry page, loaded client-side into a
+   * sandboxed iframe. What the page does there is up to the extension. Give
+   * this or `script`, not both.
+   */
+  entry?: string;
+  /**
+   * URL of the extension's script, instead of `entry`. The portal starts it
+   * in a worker from a page of its own, so the extension never runs on a
+   * main thread and cannot stall the portal in any browser. The script must
+   * be one bundled file, served with `Access-Control-Allow-Origin`, and
+   * calls `connect()` as usual. It has no DOM.
+   */
+  script?: string;
+  /** With `script`: its subresource-integrity hash, e.g. `sha384-…`. The script is not started unless it matches. */
+  integrity?: string;
+  /**
+   * With `script`: the origins the extension may connect to with `fetch`,
+   * `WebSocket` and `EventSource`, besides the one its script came from:
+   * `['https://api.example.com', 'wss://live.example.com']`. The browser
+   * enforces it. `['*']` allows any.
+   */
+  network?: string[];
   name?: string;
   version?: string;
   /**
@@ -55,6 +76,9 @@ export interface ExtensionManifest {
 }
 
 const ID_PATTERN = /^[a-z][a-z0-9-]{0,63}$/;
+const INTEGRITY_PATTERN = /^sha(256|384|512)-[A-Za-z0-9+/]+={0,2}$/;
+// An origin and nothing more. These go into a content security policy, so nothing else may get in.
+const NETWORK_PATTERN = /^(https?|wss?):\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/;
 
 export function validateManifest(manifest: ExtensionManifest, reserved: Iterable<string> = []): void {
   if (!ID_PATTERN.test(manifest.id)) {
@@ -66,8 +90,19 @@ export function validateManifest(manifest: ExtensionManifest, reserved: Iterable
   if (manifest.idleAfterMs !== undefined && manifest.idleAfterMs !== false && !(Number.isFinite(manifest.idleAfterMs) && manifest.idleAfterMs > 0)) {
     throw new Error(`Extension "${manifest.id}": idleAfterMs must be a positive number of milliseconds, or false`);
   }
-  if (typeof manifest.entry !== 'string' || manifest.entry.length === 0) {
-    throw new Error(`Extension "${manifest.id}" has no entry URL`);
+  const source = manifest.script ?? manifest.entry;
+  if ((manifest.entry === undefined) === (manifest.script === undefined) || typeof source !== 'string' || source.length === 0) {
+    throw new Error(`Extension "${manifest.id}" needs an entry URL or a script URL, and not both`);
+  }
+  if (manifest.script === undefined && (manifest.integrity !== undefined || manifest.network !== undefined)) {
+    throw new Error(`Extension "${manifest.id}": integrity and network apply to a script, not an entry page`);
+  }
+  if (manifest.integrity !== undefined && !INTEGRITY_PATTERN.test(manifest.integrity)) {
+    throw new Error(`Extension "${manifest.id}": integrity must look like "sha384-…"`);
+  }
+  if (manifest.network !== undefined) {
+    const ok = Array.isArray(manifest.network) && manifest.network.every((item) => item === '*' || (typeof item === 'string' && NETWORK_PATTERN.test(item)));
+    if (!ok) throw new Error(`Extension "${manifest.id}": network entries must be origins such as "https://api.example.com", or "*"`);
   }
   if (manifest.mount !== undefined && !MOUNT_PATTERN.test(manifest.mount)) {
     throw new Error(`Extension "${manifest.id}" mount must look like "/segment/segment"`);
@@ -87,8 +122,8 @@ export function validateManifest(manifest: ExtensionManifest, reserved: Iterable
   for (const name of manifest.requires?.tokens ?? []) {
     if (!isTokenResourceName(name)) throw new Error(`Extension "${manifest.id}": requires.tokens entry "${String(name)}" is not a resource name`);
   }
-  const absolute = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(manifest.entry);
+  const absolute = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(source);
   if (absolute && !['http', 'https'].includes(absolute[1]!.toLowerCase())) {
-    throw new Error(`Extension "${manifest.id}" entry must be an http(s) URL`);
+    throw new Error(`Extension "${manifest.id}" ${manifest.script === undefined ? 'entry' : 'script'} must be an http(s) URL`);
   }
 }

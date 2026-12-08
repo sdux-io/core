@@ -367,6 +367,28 @@ async function walk(browser, portal, url) {
       assert.equal(await main.locator('a[href^="javascript"]').count(), 0);
     });
 
+    await step('an extension given as a script is started in a worker by the portal, under its network policy', async () => {
+      const frame = page.locator('iframe[data-sdux-extension="rogue"]');
+      // The page in the frame is the portal's own; the extension supplied only a script.
+      assert.equal(await frame.getAttribute('src'), null);
+      assert.equal(await frame.getAttribute('sandbox'), 'allow-scripts');
+      const bootstrap = await frame.getAttribute('srcdoc');
+      assert.match(bootstrap, /Content-Security-Policy/);
+      assert.match(bootstrap, /connect-src http:\/\/127\.0\.0\.1:\d+"/);
+      // The browser, not the host, stops it calling anywhere else.
+      await main.getByRole('button', { name: 'Call the portal’s site' }).click();
+      await main.getByText('Network: its own site answered; the portal\'s site was blocked').waitFor();
+      // A script that is not the one the portal was told to expect is never started.
+      const refused = await page.evaluate(async () => {
+        const script = window.sduxHost.list().find(({ manifest }) => manifest.id === 'rogue').manifest.script;
+        window.sduxHost.register({ id: 'tampered', script, integrity: 'sha384-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' });
+        const outcome = await window.sduxHost.load('tampered').then(() => 'started', (error) => error.message);
+        window.sduxHost.unregister('tampered');
+        return outcome;
+      });
+      assert.match(refused, /Extension "tampered" could not be started/);
+    });
+
     await step('flooding is rate-limited and other extensions keep working', async () => {
       await main.getByRole('button', { name: 'Flood', exact: true }).click();
       const result = main.locator('[data-sdux-id="result"]').filter({ hasText: /Flood: \d+ of 1000/ });

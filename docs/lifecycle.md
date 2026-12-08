@@ -29,6 +29,41 @@ portal that reads its extensions from a registry adds them as it learns of
 them. The `status` event with `registered` announces a new one, and if the
 portal is already at a URL it owns, it is loaded and given that route.
 
+### In a worker, started by the portal
+
+A manifest gives either an `entry` page or a `script`:
+
+```ts
+host.register({
+  id: 'billing',
+  script: 'https://cdn.example.com/billing/extension.js',
+  integrity: 'sha384-…',                      // optional: start only this exact file
+  network: ['https://api.example.com'],       // optional: what it may connect to, besides the script's own origin
+});
+```
+
+With an `entry`, the extension's own page is loaded into the sandboxed
+iframe, and what runs there is up to the extension. With a `script`, the
+page in the iframe is the portal's: a few lines that fetch the script, start
+it in a worker and hand it the portal's port. The extension's code calls
+`connect()` exactly as before, and:
+
+- it never runs on a main thread, so it cannot stall the portal in any
+  browser, whatever it does;
+- the browser lets it connect (`fetch`, `WebSocket`, `EventSource`) only to
+  the origin its script came from and the origins in `network`. `['*']`
+  lifts that;
+- with `integrity`, a script that is not the one the portal was told to
+  expect is never started, and loading fails with the reason.
+
+What the script has to be: one bundled file (relative imports and
+`importScripts` do not work), served with `Access-Control-Allow-Origin`
+because the page fetching it has no origin, and written without the DOM:
+there is no `window` or `document` in a worker. It cannot use `eval`.
+
+`createHost({ requireWorker: true })` refuses any manifest with an `entry`,
+so every extension the portal runs is one it started this way.
+
 ## Stopping
 
 `host.unload(id, reason)` stops an extension and clears everything it had on

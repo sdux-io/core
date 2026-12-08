@@ -133,10 +133,12 @@ await ext.render(
 }
 ```
 
-Register methods and routes straight after `connect()` resolves. To keep
-heavy work off the main thread, put the extension code in a worker and make
-the entry page just `startWorker('extension.js')`; `connect()` works the same
-in both places.
+Register methods and routes straight after `connect()` resolves. The same code
+runs in a worker: register the extension with a `script` URL instead of an
+`entry` page and the portal starts it in one itself, off every main thread and
+under a network policy the portal sets (see
+[lifecycle.md](docs/lifecycle.md#in-a-worker-started-by-the-portal)). An
+`entry` page can also choose a worker, with `startWorker('extension.js')`.
 
 ### Write a portal
 
@@ -386,7 +388,7 @@ The repository includes a reference portal, written twice, and six extensions:
 | [`examples/extension-storage`](examples/extension-storage) | One kind of application with many instances: a list, then a page per instance with a side menu of routes, a configuration form and breadcrumbs. Added from the portal's catalogue while it runs |
 | [`examples/extension-access`](examples/extension-access) | Role assignments for any resource, as a partial that `storage` shows under its “Access control” menu item. Links back to a resource by type and id, without knowing `storage`'s routes |
 | [`examples/extension-notes`](examples/extension-notes) | A page several people edit at once: a Yjs document synced through [Hocuspocus](https://hocuspocus.dev), edited in the React portal's TipTap editor over a channel, with a read-only summary that follows it |
-| [`examples/extension-rogue`](examples/extension-rogue) | A hostile extension that tries to break out, run in a worker |
+| [`examples/extension-rogue`](examples/extension-rogue) | A hostile extension that tries to break out. Registered as a script, so the portal starts it in a worker and limits where it can connect |
 
 Run them with:
 

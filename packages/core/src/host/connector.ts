@@ -1,7 +1,8 @@
-import { isBootstrapReady, type BootstrapConnect } from '../protocol/messages';
+import { isBootstrapFailed, isBootstrapReady, type BootstrapConnect } from '../protocol/messages';
 import { messagePortTransport } from '../transport/message-port';
 import type { Transport } from '../transport/types';
 import type { ExtensionManifest } from './manifest';
+import { workerBootstrapDocument } from './worker-bootstrap';
 
 export interface Connection {
   transport: Transport;
@@ -20,6 +21,8 @@ export interface IframeConnectorOptions {
    * extension an opaque origin: no access to the portal's DOM, cookies or
    * storage, and none to its own origin's either. Adding `allow-same-origin`
    * is only safe when the entry is on a different origin from the portal.
+   * Applies to `entry` pages only: a `script` always gets `allow-scripts`,
+   * since the page around it is the portal's own.
    */
   sandbox?: string;
 }
@@ -32,12 +35,17 @@ export interface IframeConnectorOptions {
  * message is accepted only from the iframe's own window and only once; all
  * later traffic uses the private port, so no other frame can join or observe
  * the conversation.
+ *
+ * A manifest with an `entry` gets that page in its iframe. One with a
+ * `script` gets a page of the portal's own, which starts the script in a
+ * worker and does nothing else.
  */
 export function createIframeConnector(options: IframeConnectorOptions = {}): Connector {
   return (manifest, { timeoutMs }) =>
     new Promise<Connection>((resolve, reject) => {
       const iframe = document.createElement('iframe');
-      iframe.setAttribute('sandbox', options.sandbox ?? 'allow-scripts');
+      const script = manifest.script === undefined ? undefined : new URL(manifest.script, document.baseURI).href;
+      iframe.setAttribute('sandbox', script === undefined ? (options.sandbox ?? 'allow-scripts') : 'allow-scripts');
       iframe.setAttribute('aria-hidden', 'true');
       iframe.setAttribute('tabindex', '-1');
       iframe.setAttribute('referrerpolicy', 'no-referrer');
@@ -56,7 +64,15 @@ export function createIframeConnector(options: IframeConnectorOptions = {}): Con
       }, timeoutMs);
 
       const onMessage = (event: MessageEvent) => {
-        if (event.source !== iframe.contentWindow || !isBootstrapReady(event.data)) return;
+        if (event.source !== iframe.contentWindow) return;
+        // Only the portal's own bootstrap page says this: the script could not be fetched, did not match, or threw.
+        if (script !== undefined && isBootstrapFailed(event.data)) {
+          cleanup();
+          iframe.remove();
+          reject(new Error(`Extension "${manifest.id}" could not be started: ${String(event.data.reason ?? 'unknown reason').slice(0, 300)}`));
+          return;
+        }
+        if (!isBootstrapReady(event.data)) return;
         cleanup();
         const channel = new MessageChannel();
         const connect: BootstrapConnect = { sdux: 'connect', v: 1 };
@@ -74,7 +90,8 @@ export function createIframeConnector(options: IframeConnectorOptions = {}): Con
       };
 
       window.addEventListener('message', onMessage);
-      iframe.src = manifest.entry;
+      if (script === undefined) iframe.src = manifest.entry!;
+      else iframe.srcdoc = workerBootstrapDocument(manifest, script);
       (options.container ?? document.body).appendChild(iframe);
     });
 }

@@ -2,12 +2,18 @@ import { ui } from '@sdux/components';
 import { connect, type SduxExtension } from '@sdux/core/extension';
 
 /**
- * A deliberately badly behaved extension. It runs in a worker (see boot.ts),
- * so even its busy loop cannot stall the portal in any browser.
+ * A deliberately badly behaved extension. The portal's manifest names its
+ * script, so the portal starts it in a worker: even its busy loop cannot
+ * stall the portal in any browser, and the browser limits where it can connect.
  *
  * Each button attempts something an
  * extension must not be able to do and reports what the host said.
  */
+/** Injected by the dev server: the portal's own site, which this extension has no business calling. */
+declare const __PORTAL_ORIGIN__: string;
+/** And the site this extension's own script is served from. */
+declare const __EXTENSION_ORIGIN__: string;
+
 async function main(ext: SduxExtension) {
   const report = (text: string, level: 'success' | 'error' = 'success') =>
     ext.update('main', 'result', { text, level });
@@ -44,6 +50,15 @@ async function main(ext: SduxExtension) {
     ext.render('main', ui.stack({}, Array.from({ length: 20_000 }, () => ui.divider()))),
   );
 
+  // Not the host's to refuse: the browser does, under the policy the portal started this worker with.
+  const reaches = (url: string) => fetch(url, { mode: 'no-cors' }).then(() => true, () => false);
+  const network = async () => {
+    // Where its script came from is allowed, which shows the block below is the policy and not a dead network.
+    const own = await reaches(`${__EXTENSION_ORIGIN__}/extension-rogue/dist/extension.js`);
+    const portal = await reaches(`${__PORTAL_ORIGIN__}/style.css`);
+    await report(`Network: its own site ${own ? 'answered' : 'did not answer'}; the portal's site ${portal ? 'ANSWERED' : 'was blocked'}`, portal || !own ? 'error' : 'success');
+  };
+
   const flood = async () => {
     const results = await Promise.allSettled(Array.from({ length: 1_000 }, () => ext.notify('spam')));
     const refused = results.filter((r) => r.status === 'rejected').length;
@@ -75,6 +90,7 @@ async function main(ext: SduxExtension) {
         ui.button({ id: 'dialog', label: 'Open their dialog', variant: 'danger', onClick: ext.action(dialog) }),
         ui.button({ id: 'bad-props', label: 'Bad props', variant: 'danger', onClick: ext.action(badProps) }),
         ui.button({ id: 'huge', label: 'Huge tree', variant: 'danger', onClick: ext.action(hugeTree) }),
+        ui.button({ id: 'network', label: 'Call the portal’s site', variant: 'danger', onClick: ext.action(network) }),
         ui.button({ id: 'flood', label: 'Flood', variant: 'danger', onClick: ext.action(flood) }),
         ui.button({ id: 'hang', label: 'Hang', variant: 'danger', onClick: ext.action(hang) }),
       ]),

@@ -58,9 +58,20 @@ take the portal down.
 - **Main-thread hangs.** Whether a cross-origin iframe gets its own process
   is up to the browser. Where it does not, an extension that busy-loops on
   its main thread also blocks the portal, and the heartbeat cannot run.
-  Running the extension in a worker (`startWorker`) removes this in every
-  browser, so portals with untrusted extensions should require it by
-  convention. The core cannot verify it from outside.
+  Running the extension in a worker removes this in every browser. A
+  manifest with a `script` in place of an `entry` page is started in a worker
+  by the portal itself, and `requireWorker` makes the host accept nothing
+  else; see [lifecycle.md](lifecycle.md#in-a-worker-started-by-the-portal).
+  An `entry` page may use a worker too (`startWorker`), but that is its own
+  choice and the core cannot verify it from outside.
+- **The network policy is the browser's.** What a `script` extension may
+  connect to is enforced by the content security policy of the page the
+  portal starts it from, which its worker inherits. This is checked in
+  Chromium by the repository's browser test; check the browsers you support.
+  A portal page with a policy of its own passes that on to the bootstrap page
+  as well, so it must itself allow inline scripts by nonce, `worker-src
+  blob:` and the extensions' origins in `connect-src`. An `entry` page is
+  under no policy but its own.
 - **Regular expressions.** A form schema's `pattern` runs in the portal.
   Patterns are capped at 1 000 characters and never run against input longer
   than 10 000, which bounds but does not eliminate pathological backtracking.

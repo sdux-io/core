@@ -253,8 +253,8 @@ export function mountDevtools(host: SduxHost, options: DevtoolsOptions = {}): De
       el('dl', {}, [
         el('dt', { text: 'mount' }),
         el('dd', { text: manifest.mount ?? `/${id}` }),
-        el('dt', { text: 'entry' }),
-        el('dd', { text: manifest.entry }),
+        el('dt', { text: manifest.script === undefined ? 'entry' : 'script (worker)' }),
+        el('dd', { text: manifest.script ?? manifest.entry ?? '' }),
         manifest.version !== undefined && el('dt', { text: 'version' }),
         manifest.version !== undefined && el('dd', { text: manifest.version }),
         el('dt', { text: 'surfaces' }),

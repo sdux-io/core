@@ -246,6 +246,12 @@ export interface HostOptions {
   /** Inbound message budget per extension. Default 100/s with a burst of 200; `false` disables it. */
   rateLimit?: { perSecond: number; burst: number } | false;
   treeLimits?: Partial<TreeLimits>;
+  /**
+   * Accept only extensions the portal starts in a worker itself: a manifest
+   * must give a `script`, and one with an `entry` page is refused. With it,
+   * no extension's code runs on a main thread.
+   */
+  requireWorker?: boolean;
   /** How deeply partials may embed further partials. Default 4. */
   maxPartialDepth?: number;
   /**
@@ -428,6 +434,9 @@ export class SduxHost {
     const portalNamespaces = [...this.exposed.keys()].map((method) => splitMethod(method)!.namespace);
     validateManifest(manifest, portalNamespaces);
     if (this.extensions.has(manifest.id)) throw new Error(`Extension "${manifest.id}" is already registered`);
+    if (this.options.requireWorker && manifest.script === undefined) {
+      throw new Error(`Extension "${manifest.id}" has an entry page; this portal only runs extensions from a script, in a worker`);
+    }
     const mount = manifest.mount ?? `/${manifest.id}`;
     for (const other of this.extensions.values()) {
       if (other.mount === mount) throw new Error(`Mount "${mount}" is already used by "${other.manifest.id}"`);
