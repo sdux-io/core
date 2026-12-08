@@ -148,10 +148,12 @@ if (target) router.navigate(target.url);   // { extensionId: 'storage', url: '/s
   lowercase words joined by dots. Each route has `:id` once and no other
   parameter. An id may be any non-empty string; it is URL-encoded into the
   path and the owner's route handler gets it back decoded.
-- A link to a type nobody has declared, or to a view the type does not have,
-  resolves as `invalid`: the link is drawn without a target and
-  `ext.navigate` rejects. Types come and go with their extension when it is
-  registered or unregistered.
+- A view the type does not have falls back to the resource's main page, so
+  links survive the owner renaming or dropping a view. `resolveResource`
+  returns `view` only when the one asked for was found.
+- A link to a type nobody has declared resolves as `invalid`: the link is
+  drawn without a target and `ext.navigate` rejects. Types come and go with
+  their extension when it is registered or unregistered.
 - Linking needs no grant, as with any other link into another extension: the
   owner still decides what its page shows. Embedding another extension's
   content is a different matter, covered by [partials](partials.md).

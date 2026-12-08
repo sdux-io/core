@@ -10,7 +10,10 @@ export interface ResourceType {
   route: string;
   /** What to call the type in the portal's own UI, e.g. "Storage account". */
   label?: string;
-  /** Other pages of a resource that can be linked to by name, each a route with `:id`: `{ access: '/instances/:id/access' }`. */
+  /**
+   * Other pages of a resource that can be linked to by name, each a route with `:id`:
+   * `{ access: '/instances/:id/access' }`. Asking for a view that is not here gives the main page.
+   */
   views?: Record<string, string>;
 }
 

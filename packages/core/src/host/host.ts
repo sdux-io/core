@@ -531,18 +531,21 @@ export class SduxHost {
 
   /**
    * Where the page for a resource lives: the extension that declared its
-   * type, and the portal URL to navigate to. Undefined if nobody has
-   * declared the type, or it has no such view.
+   * type, and the portal URL to navigate to. A view the type does not have
+   * falls back to the resource's main page, so a link survives the owner
+   * renaming or dropping a view; `view` in the result is set only when the
+   * one asked for was found. Undefined if nobody has declared the type.
    *
    *     const target = host.resolveResource({ type: 'storage.account', id: 'backups' });
    *     if (target) router.navigate(target.url);
    */
-  resolveResource(ref: ResourceRef): { extensionId: string; url: string } | undefined {
+  resolveResource(ref: ResourceRef): { extensionId: string; url: string; view?: string } | undefined {
     const owner = this.extensions.get(this.resourceOwners.get(ref.type) ?? '');
     const declared = owner?.manifest.resources?.[ref.type];
     if (!owner || !declared || typeof ref.id !== 'string' || ref.id === '') return undefined;
-    const route = ref.view === undefined ? declared.route : Object.hasOwn(declared.views ?? {}, ref.view) ? declared.views![ref.view] : undefined;
-    return route === undefined ? undefined : { extensionId: owner.manifest.id, url: resourceUrl(owner.mount, route, ref.id) };
+    const view = ref.view !== undefined && Object.hasOwn(declared.views ?? {}, ref.view) ? ref.view : undefined;
+    const url = resourceUrl(owner.mount, view === undefined ? declared.route : declared.views![view]!, ref.id);
+    return { extensionId: owner.manifest.id, url, ...(view === undefined ? {} : { view }) };
   }
 
   /** Every resource type an extension has declared, and who owns it. */

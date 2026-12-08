@@ -60,11 +60,16 @@ describe('resource types', () => {
     expect(host.resolveResource({ type: 'storage.account', id: 'a/b c', view: 'access' })).toEqual({
       extensionId: 'storage',
       url: '/apps/storage/instances/a%2Fb%20c/access',
+      view: 'access',
     });
     // The id comes back out of the URL as it went in.
     expect(host.resolve('/apps/storage/instances/a%2Fb%20c/access')).toMatchObject({ extensionId: 'storage', path: '/instances/a%2Fb%20c/access' });
-    expect(host.resolveResource({ type: 'storage.account', id: 'backups', view: 'nope' })).toBeUndefined();
-    expect(host.resolveResource({ type: 'storage.account', id: 'backups', view: 'constructor' })).toBeUndefined();
+    // A view the type does not have (any more) lands on the resource's main page.
+    const main = { extensionId: 'storage', url: '/apps/storage/instances/backups' };
+    expect(host.resolveResource({ type: 'storage.account', id: 'backups', view: 'nope' })).toEqual(main);
+    expect(host.resolveResource({ type: 'storage.account', id: 'backups', view: 'constructor' })).toEqual(main);
+    expect(host.resolveResource({ type: 'storage.container', id: 'backups', view: 'access' })).toEqual({ extensionId: 'storage', url: '/apps/storage/containers/backups' });
+    expect(host.resolveLink('access', resourceLink('storage.account', 'backups', 'gone'))).toMatchObject({ kind: 'internal', url: main.url, path: '/instances/backups' });
     expect(host.resolveResource({ type: 'storage.queue', id: 'backups' })).toBeUndefined();
     expect(host.resolveResource({ type: 'storage.account', id: '' })).toBeUndefined();
     expect(host.resourceTypes()).toEqual([

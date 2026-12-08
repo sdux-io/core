@@ -553,7 +553,7 @@ async function walk(browser, portal, url) {
       assert.equal(await page.locator('#location').textContent(), '/storage/instances/backups/access');
       // The portal can do the same from its own code.
       const found = await page.evaluate(() => window.sduxHost.resolveResource({ type: 'storage.account', id: 'media', view: 'configuration' }));
-      assert.deepEqual(found, { extensionId: 'storage', url: '/storage/instances/media/configuration' });
+      assert.deepEqual(found, { extensionId: 'storage', url: '/storage/instances/media/configuration', view: 'configuration' });
     });
 
     await step('what was added survives a reload, and can be taken away again', async () => {
