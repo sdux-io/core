@@ -35,8 +35,9 @@ function handlersFor(extensionId: string): RenderHandlers {
       link: (to) => {
         const target = host.resolveLink(extensionId, to);
         if (target.kind === 'invalid') return undefined;
-        return target.kind === 'internal'
-          ? { href: router.href(target.url), internal: true }
+        // A resource nobody manages is followed like any place in the portal: it ends on the not-found page.
+        return target.kind === 'internal' || target.kind === 'missing'
+          ? { href: router.href(target.url), internal: true, to: target.url }
           : { href: target.url, internal: false };
       },
       navigate: (href) => void router.navigate(href),

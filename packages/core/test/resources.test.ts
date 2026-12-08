@@ -86,8 +86,8 @@ describe('resource types', () => {
       extensionId: 'storage',
       path: '/instances/backups/access',
     });
-    // A type nobody has declared: its address, which nobody owns, so following it shows that it is missing.
-    expect(host.resolveLink('access', 'resource:storage.queue/x')).toEqual({ kind: 'internal', url: '/resource/storage.queue/x' });
+    // A type nobody has declared: following it shows that it is missing.
+    expect(host.resolveLink('access', 'resource:storage.queue/x')).toEqual({ kind: 'missing', url: 'resource:storage.queue/x', resource: { type: 'storage.queue', id: 'x' } });
     expect(host.resolveLink('access', 'resource:nonsense')).toMatchObject({ kind: 'invalid' });
   });
 
@@ -100,58 +100,34 @@ describe('resource types', () => {
     expect(asked.at(-1)).toMatchObject({ extensionId: 'access', target: { kind: 'internal', url: '/apps/storage/instances/backups', extensionId: 'storage' } });
     // Nobody owns the type: the portal is still asked, and is the one to say so.
     await extensions.access!.navigate(resourceLink('storage.queue', 'x'));
-    expect(asked.at(-1)!.target).toEqual({ kind: 'internal', url: '/resource/storage.queue/x' });
+    expect(asked.at(-1)!.target).toMatchObject({ kind: 'missing', url: 'resource:storage.queue/x' });
     await expect(extensions.access!.navigate('resource:nonsense')).rejects.toThrow(/Cannot navigate/);
   });
 
-  it('have an address that does not depend on who owns them', async () => {
+  it('can be navigated to by link, and one nobody manages is a place nobody owns', async () => {
     start();
-    expect(host.resourceUrl({ type: 'storage.account', id: 'a/b c', view: 'access' })).toBe('/resource/storage.account/a%2Fb%20c/access');
-    expect(host.resolve('/resource/storage.account/backups/access?tab=1#top')).toMatchObject({
-      url: '/apps/storage/instances/backups/access?tab=1#top',
-      extensionId: 'storage',
-      path: '/instances/backups/access',
-      query: { tab: '1' },
-    });
-    // Going there is going to the owner's page.
     const route = events('route');
-    expect(await host.navigate('/resource/storage.account/backups')).toMatchObject({ url: '/apps/storage/instances/backups', extensionId: 'storage' });
-    expect(route.at(-1)).toEqual({ url: '/apps/storage/instances/backups', extensionId: 'storage', path: '/instances/backups' });
+    const asked = events('navigate');
+    expect(await host.navigate(resourceLink('storage.account', 'backups'))).toMatchObject({ url: '/apps/storage/instances/backups', extensionId: 'storage' });
 
-    // One nobody owns is not found, and the outcome says which resource was meant.
+    // Not found, and the outcome says which resource was meant. The host stays at the link, as it would at a URL nobody owns.
     const missing = { type: 'storage.queue', id: 'jobs' };
-    expect(await host.navigate('/resource/storage.queue/jobs')).toEqual({ url: '/resource/storage.queue/jobs', notFound: true, status: 'notFound', resource: missing });
-    expect(route.at(-1)).toEqual({ url: '/resource/storage.queue/jobs', resource: missing });
-    expect(host.location).toEqual({ url: '/resource/storage.queue/jobs', resource: missing });
-    expect(await host.navigate('/resource/not a type')).toEqual({ url: '/resource/not%20a%20type', notFound: true, status: 'notFound' });
-    await host.navigate('/resource/storage.queue/jobs');
+    const link = 'resource:storage.queue/jobs';
+    expect(await host.navigate(link)).toEqual({ url: link, notFound: true, status: 'notFound', resource: missing });
+    expect(route.at(-1)).toEqual({ url: link, resource: missing });
+    expect(host.location).toEqual({ url: link, resource: missing });
+    // A URL nobody owns is the same thing, without a resource to name.
+    expect(await host.navigate('/nowhere/at/all')).toEqual({ url: '/nowhere/at/all', notFound: true, status: 'notFound' });
 
-    // When its owner arrives, the page the portal is on becomes that owner's.
+    // When its owner arrives while the portal is showing that it is missing, the portal is asked to go to it.
+    await host.navigate(link);
     host.register({ id: 'queues', entry: 'https://queues.example.com/', resources: { 'storage.queue': { route: '/q/:id' } } });
-    await expect.poll(() => host.location).toMatchObject({ url: '/queues/q/jobs', extensionId: 'queues' });
-  });
-
-  it('keep their address to themselves', () => {
-    start();
-    expect(() => host.register({ id: 'resource', entry: 'https://r.example.com/' })).toThrow(/keeps for resource addresses/);
-    expect(() => host.register({ id: 'r', entry: 'https://r.example.com/', mount: '/resource/mine' })).toThrow(/keeps for resource addresses/);
-    // Not even an extension mounted at the root answers for one.
-    host.register({ id: 'home', entry: 'https://home.example.com/', mount: '/' });
-    expect(host.resolve('/resource/storage.queue/jobs')).toBeUndefined();
-    expect(host.resolve('/anything-else')).toMatchObject({ extensionId: 'home' });
-
-    // A portal can move them, or do without.
-    const moved = createHost({ surfaces: ['main'], heartbeat: false, resourcePath: '/r' });
-    moved.register(storage);
-    expect(moved.resourceUrl({ type: 'storage.account', id: 'x' })).toBe('/r/storage.account/x');
-    expect(moved.resolve('/r/storage.account/x')).toMatchObject({ extensionId: 'storage' });
-    moved.destroy();
-    const off = createHost({ surfaces: ['main'], heartbeat: false, resourcePath: false });
-    off.register({ id: 'resource', entry: 'https://r.example.com/' });
-    expect(off.resourceUrl({ type: 'storage.account', id: 'x' })).toBeUndefined();
-    expect(off.resolveLink('resource', 'resource:storage.queue/x')).toEqual({ kind: 'invalid', url: 'resource:storage.queue/x' });
-    off.destroy();
-    expect(() => createHost({ surfaces: ['main'], resourcePath: 'nope' })).toThrow(/resourcePath/);
+    expect(asked.at(-1)).toEqual({
+      extensionId: 'queues',
+      to: link,
+      target: { kind: 'internal', url: '/queues/q/jobs', extensionId: 'queues', path: '/q/jobs' },
+      replace: true,
+    });
   });
 
   it('come and go with the extension that declared them, and have one owner', () => {

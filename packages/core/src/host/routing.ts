@@ -1,3 +1,4 @@
+import type { ResourceRef } from '../protocol/resource';
 import { isSafeUrl } from '../schema/validate';
 
 export const MOUNT_PATTERN = /^\/([A-Za-z0-9._~-]+(\/[A-Za-z0-9._~-]+)*)?$/;
@@ -16,6 +17,8 @@ export type LinkTarget =
   | { kind: 'internal'; url: string; extensionId?: string; path?: string }
   /** Somewhere else on the web. The portal decides whether and how to follow it. */
   | { kind: 'external'; url: string }
+  /** A resource of a type no extension has declared. `url` is the `resource:` link; navigating to it ends not found. */
+  | { kind: 'missing'; url: string; resource: ResourceRef }
   /** Not a usable URL. */
   | { kind: 'invalid'; url: string };
 

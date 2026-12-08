@@ -12,7 +12,8 @@ export interface RenderHandlers {
   /** Fire an action. Resolved by the portal to `host.invoke(extensionId, action, event)`. */
   invoke(action: SduxAction, event?: Json): Promise<Json>;
   /** Resolve an extension-written link to a real `href`, and say whether the portal should handle the click itself. */
-  link(to: string): { href: string; internal: boolean } | undefined;
+  /** `to`: what to hand `navigate` for an internal link, when that is not the `href`. */
+  link(to: string): { href: string; internal: boolean; to?: string } | undefined;
   /** Go to a portal URL returned by `link`. */
   navigate(href: string): void;
 }
@@ -215,7 +216,7 @@ export const components = createComponentRegistry<Component>({
         link.addEventListener('click', (event) => {
           if (!resolved?.internal || event.metaKey || event.ctrlKey || event.shiftKey) return;
           event.preventDefault();
-          context.navigate(resolved.href);
+          context.navigate(resolved.to ?? resolved.href);
         });
         const entry = el('li');
         entry.append(link);
@@ -374,7 +375,7 @@ export const components = createComponentRegistry<Component>({
         void context.invoke(target, context.form?.controller.actionEvent() ?? null).catch(() => {});
       } else if (resolved?.internal && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
         event.preventDefault();
-        context.navigate(resolved.href);
+        context.navigate(resolved.to ?? resolved.href);
       }
     });
     return link;

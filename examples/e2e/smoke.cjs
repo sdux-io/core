@@ -580,17 +580,19 @@ async function walk(browser, portal, url) {
       await main.locator('.partial [data-status="forbidden"]').getByText('Only an owner can see who has access to “logs”.').waitFor();
     });
 
-    await step('a resource nobody manages has an address too, and the portal says what is missing', async () => {
+    await step('a link to a resource nobody manages ends on the portal\'s not-found page', async () => {
       await open('access');
-      const link = main.getByRole('link', { name: 'An invoice from an application that is not installed' });
-      assert.equal(new URL(await link.getAttribute('href'), server.url).pathname, '/resource/billing.invoice/INV-7');
-      await link.click();
+      await main.getByRole('link', { name: 'An invoice from an application that is not installed' }).click();
       await main.locator('[data-outcome="notFound"]').getByText('billing.invoice “INV-7” is not available').waitFor();
       await shot('outcome-resource');
-      // The address of one that is managed lands on its owner's page, and the address bar follows.
-      await page.goto(`${server.url}resource/storage.account/media/configuration`);
-      await main.getByLabel('Replication').waitFor();
-      await page.waitForFunction(() => location.pathname === '/storage/instances/media/configuration');
+      // It has no URL of its own, so the address stays; it is still a step in history, and Back leaves it.
+      assert.equal(new URL(page.url()).pathname, '/access');
+      await page.goBack();
+      await main.getByRole('heading', { name: 'Access control' }).waitFor();
+      // A mistyped address is the same page, and keeps what was typed.
+      await page.goto(`${server.url}storage/instnaces/media`);
+      await main.locator('[data-outcome="notFound"]').getByText('Nothing lives at /storage/instnaces/media.').waitFor();
+      assert.equal(new URL(page.url()).pathname, '/storage/instnaces/media');
     });
 
     await step('what was added survives a reload, and can be taken away again', async () => {

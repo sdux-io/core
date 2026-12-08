@@ -151,17 +151,16 @@ if (target) router.navigate(target.url);   // { extensionId: 'storage', url: '/s
 - A view the type does not have falls back to the resource's main page, so
   links survive the owner renaming or dropping a view. `resolveResource`
   returns `view` only when the one asked for was found.
-- Every resource also has an address that does not depend on who owns it:
-  `/resource/<type>/<id>[/<view>]` (`host.resourceUrl(ref)`). Navigating
-  there lands on the owner's page, and `bindHistory` puts the owner's URL in
-  the address bar. Use it for links from outside the portal: an email, another
-  system. Move it with the `resourcePath` host option, or pass `false` to do
-  without; no extension can be mounted beneath it.
-- A link to a type nobody has declared resolves to that address, which
-  nobody owns. Following it is an ordinary navigation that ends `notFound`,
-  with `resource` naming the type and id, so the portal can say what is
-  missing (see below). If the owner is registered while the portal is there,
-  the page becomes the owner's. Types come and go with their extension.
+- A link to a type nobody has declared resolves as `missing`. Following it
+  ends `notFound` with `resource` naming the type and id, so the portal can
+  say what is missing (see below). It has no URL of its own: with
+  `bindHistory` the address stays where it was and a history entry is added,
+  so Back leaves the not-found page. If the owner is registered while the
+  portal is showing it, the portal is asked to go to the owner's page.
+- `host.navigate` takes a `resource:` link as well as a URL. For links from
+  outside the portal, add a route of your own that reads a type and id from
+  the URL in whatever shape suits you and navigates to
+  `host.resolveResource(...)?.url`.
 - Linking needs no grant, as with any other link into another extension: the
   owner still decides what its page shows. Embedding another extension's
   content is a different matter, covered by [partials](partials.md).
@@ -186,7 +185,7 @@ ext.route('/instances/:id', async ({ params }) => {
 
 | `status` | When | Also set |
 | --- | --- | --- |
-| `notFound` | Nobody owns the URL, no route matched, or the handler said so | `resource`, for a resource address nobody manages |
+| `notFound` | Nobody owns the URL, no route matched, or the handler said so | `resource`, for a link to a resource type nobody manages |
 | `forbidden` | The handler said the user may not see it | |
 | `error` | The handler said it could not load it, or it threw, or the extension failed to start | `error`: what was thrown, for developers |
 
