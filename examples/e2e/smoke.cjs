@@ -536,16 +536,29 @@ async function walk(browser, portal, url) {
       await item('Overview').click();
       await main.getByText('Replication: ZRS').waitFor();
       await item('Access control').click();
-      await main.getByText('Scope storage.backups, shown inside “storage”.').waitFor();
+      await main.getByText('For storage.account “backups”, shown inside “storage”.').waitFor();
       await main.getByRole('button', { name: 'Add a reader' }).click();
       await main.getByRole('cell', { name: 'Grace Hopper' }).waitFor();
       assert.equal(await status('access').textContent(), 'active');
       await shot('page-partial');
     });
 
+    await step('a resource is reached by type and id, with no knowledge of its owner\'s routes', async () => {
+      // Access control knows the account only as a type and an id. Its link names that, not a URL.
+      await open('access');
+      const link = main.getByRole('link', { name: 'storage.account “backups”: 2 assignments' });
+      assert.equal(new URL(await link.getAttribute('href'), server.url).pathname, '/storage/instances/backups/access');
+      await link.click();
+      await main.getByText('For storage.account “backups”, shown inside “storage”.').waitFor();
+      assert.equal(await page.locator('#location').textContent(), '/storage/instances/backups/access');
+      // The portal can do the same from its own code.
+      const found = await page.evaluate(() => window.sduxHost.resolveResource({ type: 'storage.account', id: 'media', view: 'configuration' }));
+      assert.deepEqual(found, { extensionId: 'storage', url: '/storage/instances/media/configuration' });
+    });
+
     await step('what was added survives a reload, and can be taken away again', async () => {
       await page.reload();
-      await main.getByText('Scope storage.backups, shown inside “storage”.').waitFor();
+      await main.getByText('For storage.account “backups”, shown inside “storage”.').waitFor();
       await page.getByRole('button', { name: 'Remove Storage accounts' }).click();
       await main.getByText('Nothing lives at /storage/instances/backups/access.').waitFor();
       assert.equal(await page.locator('[data-extension="storage"]').count(), 0);

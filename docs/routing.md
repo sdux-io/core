@@ -106,6 +106,58 @@ resource), put that extension's [partial](partials.md) in the content. The
 menu stays routes; the partial is only how one section gets its content.
 [`examples/extension-storage`](../examples/extension-storage) does both.
 
+## Resources: going somewhere by type and id
+
+Links between extensions would otherwise need each to know the other's URLs.
+An extension that manages a kind of thing can declare it instead, in its
+manifest:
+
+```ts
+host.register({
+  id: 'storage',
+  entry: '…',
+  resources: {
+    'storage.account': {
+      label: 'Storage account',
+      route: '/instances/:id',                       // its main page, below the mount
+      views: { access: '/instances/:id/access' },    // other pages that can be asked for by name
+    },
+  },
+});
+```
+
+Now anyone can point at an account by naming the type and the id, and only
+`storage` knows where its pages live:
+
+```ts
+import { resourceLink } from '@sdux/core';
+
+// in any extension: wherever a link can be written
+ui.link({ text: 'backups', href: resourceLink('storage.account', 'backups') });
+ext.navigate(resourceLink('storage.account', 'backups', 'access'));
+
+// in the portal
+const target = host.resolveResource({ type: 'storage.account', id: 'backups' });
+if (target) router.navigate(target.url);   // { extensionId: 'storage', url: '/storage/instances/backups' }
+```
+
+- `resourceLink` writes `resource:<type>/<id>[/<view>]`. The host turns it into
+  the owner's URL in `resolveLink`, so `sdux.link`, menu items, breadcrumbs
+  and `ext.navigate` all take one with no further work in the portal.
+- A type has one owner; registering a second is an error. Type names are
+  lowercase words joined by dots. Each route has `:id` once and no other
+  parameter. An id may be any non-empty string; it is URL-encoded into the
+  path and the owner's route handler gets it back decoded.
+- A link to a type nobody has declared, or to a view the type does not have,
+  resolves as `invalid`: the link is drawn without a target and
+  `ext.navigate` rejects. Types come and go with their extension when it is
+  registered or unregistered.
+- Linking needs no grant, as with any other link into another extension: the
+  owner still decides what its page shows. Embedding another extension's
+  content is a different matter, covered by [partials](partials.md).
+- `host.resourceTypes()` lists what is declared, for a portal that wants to
+  build its own menus or search from it.
+
 ## In the portal
 
 With no router of your own:
@@ -127,6 +179,7 @@ With your own router, keep it in charge and tell the host where you are:
 | `host.resolve(url)` | Which extension owns a URL, and the path below its mount |
 | `host.navigate(url, { state })` | "The portal is now here": loads the owner and hands it the route |
 | `host.resolveLink(extensionId, to)` | Turn an extension-written link into a portal URL or an external one |
+| `host.resolveResource({ type, id, view? })` | Which extension owns a resource, and the URL of its page |
 | `route` event | Fired at once: show this extension's surface (or your 404 if there is no owner) |
 | `routed` event | Fired when the owner answers: `title`, `breadcrumbs`, `notFound`, or `error` |
 | `navigate` event | An extension *asked* to go somewhere; nothing happens unless you act on it |

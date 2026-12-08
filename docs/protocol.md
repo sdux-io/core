@@ -163,7 +163,7 @@ A request for an action returns whatever the extension's handler returned.
 `sdux.form` uses this for the submit result: `{ ok?, errors?, formError? }`.
 
 Props must be plain JSON. String props whose key is `href`, `src`, `url` (or
-ends in `Href`/`Src`/`Url`) must be relative or use `http`, `https`, `mailto` or `tel`.
+ends in `Href`/`Src`/`Url`) must be relative or use `http`, `https`, `mailto`, `tel`, or `resource` (a [resource link](routing.md#resources-going-somewhere-by-type-and-id), which the host resolves).
 
 ## 6. Errors
 

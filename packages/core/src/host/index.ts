@@ -3,6 +3,7 @@ export * from './manifest';
 export * from './connector';
 export * from './registry';
 export * from './routing';
+export * from './resources';
 export * from './grants';
 export * from './tokens';
 export * from './history';

@@ -46,14 +46,18 @@ export const catalogue: ExtensionManifest[] = [
     id: 'storage',
     name: 'Storage accounts',
     entry: `${__EXTENSION_ORIGIN__}/extension-storage/`,
+    // The kind of thing it manages. Anyone can now go to an account by type and id; only storage knows its routes.
+    resources: {
+      'storage.account': { label: 'Storage account', route: '/instances/:id', views: { configuration: '/instances/:id/configuration', access: '/instances/:id/access' } },
+    },
     // One page of every account is the access application's card.
-    requires: { embed: ['access:/scopes/:scope/assignments'] },
+    requires: { embed: ['access:/resources/:type/:id/assignments'] },
   },
   {
     id: 'access',
     name: 'Access control',
     entry: `${__EXTENSION_ORIGIN__}/extension-access/`,
-    permits: { embed: { '/scopes/:scope/assignments': ['storage'] } },
+    permits: { embed: { '/resources/:type/:id/assignments': ['storage'] } },
   },
 ];
 

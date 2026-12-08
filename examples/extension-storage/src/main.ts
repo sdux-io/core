@@ -84,7 +84,7 @@ async function main(ext: SduxExtension) {
 
   // This page belongs to somebody else. Who may do what is the access application's business, so
   // its own card is placed here: its data, its actions, its sandbox. Storage never sees inside it.
-  const access = (id: string): SduxNode => ui.partial({ id: 'assignments', extension: 'access', route: `/scopes/storage.${id}/assignments` });
+  const access = (id: string): SduxNode => ui.partial({ id: 'assignments', extension: 'access', route: `/resources/storage.account/${id}/assignments` });
 
   /** Every page of an instance: the same frame and menu, with one section inside. */
   const show = async (id: string, section: SectionId) => {

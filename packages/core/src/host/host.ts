@@ -32,6 +32,8 @@ import { Emitter } from './emitter';
 import { decideCall, decideEmbed, findUnmetRequirements, type UnmetRequirement } from './grants';
 import { validateManifest, type ExtensionManifest } from './manifest';
 import { RateLimiter } from './rate-limit';
+import { isResourceLink, parseResourceLink, type ResourceRef } from '../protocol/resource';
+import { resourceUrl, type ResourceTypeInfo } from './resources';
 import { classifyLink, parsePortalUrl, pathWithin, type LinkTarget } from './routing';
 import { TokenBroker, type TokenOptions } from './tokens';
 
@@ -379,6 +381,8 @@ export class SduxHost {
   private routing: string | undefined;
   private navigation = 0;
   private partialSeq = 0;
+  /** Resource type → the extension that declared it. */
+  private readonly resourceOwners = new Map<string, string>();
   /** Open overlays, oldest first, by id. */
   private readonly openOverlays = new Map<string, PartialMount>();
 
@@ -402,6 +406,11 @@ export class SduxHost {
     for (const other of this.extensions.values()) {
       if (other.mount === mount) throw new Error(`Mount "${mount}" is already used by "${other.manifest.id}"`);
     }
+    for (const type of Object.keys(manifest.resources ?? {})) {
+      const owner = this.resourceOwners.get(type);
+      if (owner !== undefined) throw new Error(`Resource type "${type}" is already declared by "${owner}"`);
+    }
+    for (const type of Object.keys(manifest.resources ?? {})) this.resourceOwners.set(type, manifest.id);
     for (const definition of manifest.methods ?? []) this.contracts.set(definition.name, compileMethod(definition));
     this.extensions.set(manifest.id, {
       manifest: { ...structuredClone(manifest), mount },
@@ -427,6 +436,7 @@ export class SduxHost {
     if (!this.extensions.has(extensionId)) return;
     this.unload(extensionId, 'unregistered');
     for (const definition of this.extensions.get(extensionId)!.manifest.methods ?? []) this.contracts.delete(definition.name);
+    for (const type of Object.keys(this.extensions.get(extensionId)!.manifest.resources ?? {})) this.resourceOwners.delete(type);
     this.extensions.delete(extensionId);
     this.emitter.emit('unregistered', { extensionId });
     // The page it owned is nobody's now, or another extension's whose mount lies above it.
@@ -520,12 +530,44 @@ export class SduxHost {
   }
 
   /**
+   * Where the page for a resource lives: the extension that declared its
+   * type, and the portal URL to navigate to. Undefined if nobody has
+   * declared the type, or it has no such view.
+   *
+   *     const target = host.resolveResource({ type: 'storage.account', id: 'backups' });
+   *     if (target) router.navigate(target.url);
+   */
+  resolveResource(ref: ResourceRef): { extensionId: string; url: string } | undefined {
+    const owner = this.extensions.get(this.resourceOwners.get(ref.type) ?? '');
+    const declared = owner?.manifest.resources?.[ref.type];
+    if (!owner || !declared || typeof ref.id !== 'string' || ref.id === '') return undefined;
+    const route = ref.view === undefined ? declared.route : Object.hasOwn(declared.views ?? {}, ref.view) ? declared.views![ref.view] : undefined;
+    return route === undefined ? undefined : { extensionId: owner.manifest.id, url: resourceUrl(owner.mount, route, ref.id) };
+  }
+
+  /** Every resource type an extension has declared, and who owns it. */
+  resourceTypes(): ResourceTypeInfo[] {
+    return [...this.resourceOwners].map(([type, extensionId]) => {
+      const declared = this.extensions.get(extensionId)!.manifest.resources![type]!;
+      return { type, extensionId, ...(declared.label === undefined ? {} : { label: declared.label }), views: Object.keys(declared.views ?? {}) };
+    });
+  }
+
+  /**
    * Work out where a link written by an extension points: relative links are
-   * relative to its mount. Use it to give `sdux.link` a real `href`.
+   * relative to its mount, and a `resource:` link goes to whichever extension
+   * declared that type. Use it to give `sdux.link` a real `href`.
    */
   resolveLink(extensionId: string, to: string): LinkTarget {
     const record = this.extensions.get(extensionId);
     if (!record) return { kind: 'invalid', url: to };
+    if (isResourceLink(to)) {
+      const ref = parseResourceLink(to);
+      const found = ref && this.resolveResource(ref);
+      // A type nobody has declared goes nowhere, rather than somewhere wrong.
+      if (!found) return { kind: 'invalid', url: to };
+      return { kind: 'internal', url: found.url, extensionId: found.extensionId, path: pathWithin(this.extensions.get(found.extensionId)!.mount, found.url)! };
+    }
     const target = classifyLink(to, record.mount);
     if (target.kind !== 'internal') return target;
     const owner = this.resolve(target.url);

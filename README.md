@@ -384,7 +384,7 @@ The repository includes a reference portal, written twice, and six extensions:
 | [`examples/extension-hello`](examples/extension-hello) | A well-behaved extension: tabs, buttons, table, routes and a Zod-backed form |
 | [`examples/extension-customers`](examples/extension-customers) | Offers a live partial that `hello` embeds in its invoice page and opens in an aside |
 | [`examples/extension-storage`](examples/extension-storage) | One kind of application with many instances: a list, then a page per instance with a side menu of routes, a configuration form and breadcrumbs. Added from the portal's catalogue while it runs |
-| [`examples/extension-access`](examples/extension-access) | Role assignments for any scope, as a partial that `storage` shows under its “Access control” menu item |
+| [`examples/extension-access`](examples/extension-access) | Role assignments for any resource, as a partial that `storage` shows under its “Access control” menu item. Links back to a resource by type and id, without knowing `storage`'s routes |
 | [`examples/extension-notes`](examples/extension-notes) | A page several people edit at once: a Yjs document synced through [Hocuspocus](https://hocuspocus.dev), edited in the React portal's TipTap editor over a channel, with a read-only summary that follows it |
 | [`examples/extension-rogue`](examples/extension-rogue) | A hostile extension that tries to break out, run in a worker |
 
