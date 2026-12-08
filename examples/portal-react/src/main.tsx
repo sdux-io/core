@@ -163,7 +163,8 @@ function Main({ retry }: { retry: (url: string) => void }) {
   return (
     <main id="main" className="surface">
       {page ? (
-        <div className={`status ${page.kind}`} data-outcome={page.kind} role={page.kind === 'error' ? 'alert' : 'status'}>
+        <div className={`status outcome ${page.kind}`} data-outcome={page.kind} role={page.kind === 'error' ? 'alert' : 'status'}>
+          <div className="status-icon" aria-hidden="true" />
           <div className="status-title">{page.title}</div>
           <div className="status-text">{page.text}</div>
           {page.message === undefined ? null : <div className="status-message">{page.message}</div>}

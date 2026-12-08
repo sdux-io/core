@@ -44,14 +44,27 @@ body { margin: 0; font: 14px/1.5 system-ui, sans-serif; background: var(--bg); c
 .breadcrumbs ol { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .breadcrumbs li + li::before { content: '›'; margin-right: 6px; color: var(--muted); }
 .breadcrumbs [aria-current='page'] { font-weight: 600; }
-.status { display: grid; gap: 6px; justify-items: start; padding: 20px; border: 1px dashed var(--border); border-radius: 8px; background: var(--panel); border-left: 4px solid var(--border); }
-.status.notFound { border-left-color: var(--muted); }
-.status.forbidden { border-left-color: #c98a00; }
-.status.error { border-left-color: var(--danger); }
+/* Content that is not there: a whole page the portal draws (.outcome), or part of one an extension placed (sdux.status). */
+.status { --tone: var(--muted); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; padding: 40px 24px; min-height: 260px; border-radius: 12px; background: radial-gradient(ellipse at 50% 35%, color-mix(in srgb, var(--tone) 9%, transparent), transparent 70%); }
+.status.forbidden { --tone: #c98a00; }
+.status.error { --tone: var(--danger); }
+.status-icon { width: 56px; height: 56px; margin-bottom: 10px; padding: 14px; border-radius: 50%; background: color-mix(in srgb, var(--tone) 14%, transparent); }
+.status-icon::before { content: ''; display: block; width: 100%; height: 100%; background: var(--tone); -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat; }
+.status.empty { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 13l3-8h12l3 8v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z'/%3E%3Cpath d='M3 13h5l1 2h6l1-2h5'/%3E%3C/svg%3E"); }
+.status.notFound { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-4-4M9 9l4 4M13 9l-4 4'/%3E%3C/svg%3E"); }
+.status.forbidden { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='11' width='14' height='9' rx='2'/%3E%3Cpath d='M8 11V8a4 4 0 0 1 8 0v3M12 15v2'/%3E%3C/svg%3E"); }
+.status.error { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4L2.5 20h19z'/%3E%3Cpath d='M12 10v4M12 17v.01'/%3E%3C/svg%3E"); }
 .status-title { font-weight: 600; font-size: 16px; }
-.status-text { color: var(--muted); }
-.status-message { margin-top: 4px; }
-.status button { margin-top: 8px; }
+.status-text { color: var(--muted); max-width: 46ch; }
+.status-message { max-width: 52ch; margin-top: 8px; padding: 8px 12px; border-radius: 8px; background: color-mix(in srgb, var(--tone) 8%, var(--panel)); border: 1px solid color-mix(in srgb, var(--tone) 25%, var(--border)); }
+.status button { margin-top: 14px; }
+/* The whole page is missing: fill what the page would have filled. */
+.status.outcome { min-height: calc(100vh - 43px - 40px - var(--sdux-devtools-bottom, 0px)); padding-bottom: 12vh; }
+.status.outcome .status-icon { width: 88px; height: 88px; padding: 22px; margin-bottom: 16px; }
+.status.outcome .status-title { font-size: 22px; }
+.status.outcome .status-text { font-size: 15px; }
+/* The only thing in a page's content: take the room the content would have had. */
+.page-content > .status:only-child { min-height: calc(100vh - 43px - 190px - var(--sdux-devtools-bottom, 0px)); padding-bottom: 10vh; }
 .unsupported .status-text { margin-top: 4px; }
 .page { display: grid; gap: 16px; }
 .page-header { border-bottom: 1px solid var(--border); padding-bottom: 12px; }

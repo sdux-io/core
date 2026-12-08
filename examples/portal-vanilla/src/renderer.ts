@@ -394,7 +394,10 @@ export const components = createComponentRegistry<Component>({
     const root = el('div', `status ${kind}`);
     root.setAttribute('role', kind === 'error' ? 'alert' : 'status');
     root.dataset.kind = kind;
-    root.append(el('div', 'status-title', str(node.props?.title)));
+    // Empty: the stylesheet gives each kind its picture.
+    const icon = el('div', 'status-icon');
+    icon.setAttribute('aria-hidden', 'true');
+    root.append(icon, el('div', 'status-title', str(node.props?.title)));
     if (node.props?.text) root.append(el('div', 'status-text', str(node.props.text)));
     if (node.props?.actionLabel && node.props.onAction) {
       const button = el('button', undefined, str(node.props.actionLabel));

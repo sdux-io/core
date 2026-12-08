@@ -420,6 +420,8 @@ const Status: SduxComponent = ({ node, root }) => {
   const kind = str(node.props?.kind, 'empty');
   return (
     <div className={`status ${kind}`} role={kind === 'error' ? 'alert' : 'status'} data-kind={kind} {...root}>
+      {/* Empty: a stylesheet gives each kind its picture. */}
+      <div className="status-icon" aria-hidden="true" />
       <div className="status-title">{str(node.props?.title)}</div>
       {node.props?.text ? <div className="status-text">{str(node.props.text)}</div> : null}
       {node.props?.actionLabel && node.props.onAction ? (

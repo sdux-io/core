@@ -77,10 +77,13 @@ let outcome: { status?: OutcomeStatus; message?: string; resource?: ResourceRef 
  * contributes one sentence, shown as plain text.
  */
 function outcomePage(page: OutcomePage): HTMLElement {
-  const box = Object.assign(document.createElement('div'), { className: `status ${page.kind}` });
+  const box = Object.assign(document.createElement('div'), { className: `status outcome ${page.kind}` });
   box.dataset.outcome = page.kind;
   box.setAttribute('role', page.kind === 'error' ? 'alert' : 'status');
+  const icon = Object.assign(document.createElement('div'), { className: 'status-icon' });
+  icon.setAttribute('aria-hidden', 'true');
   box.append(
+    icon,
     Object.assign(document.createElement('div'), { className: 'status-title', textContent: page.title }),
     Object.assign(document.createElement('div'), { className: 'status-text', textContent: page.text }),
   );
