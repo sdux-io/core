@@ -19,7 +19,7 @@ describe('resource links', () => {
   });
 
   it('are allowed in a tree wherever a link is', () => {
-    expect(() => validateTree({ type: 'sdux.link', props: { text: 'Backups', href: resourceLink('storage.account', 'backups') } }, 'access')).not.toThrow();
+    expect(() => validateTree({ type: 'sdux.link', props: { text: 'Backups', href: resourceLink('storage.account', 'backups') } }, { extensionId: 'access' })).not.toThrow();
   });
 });
 
