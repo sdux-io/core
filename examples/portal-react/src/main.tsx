@@ -18,6 +18,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { richText } from '../../portal-shared/components';
 import { addApplication, catalogue, createExampleHost, removeApplication } from '../../portal-shared/host';
+import { describeOutcome } from '../../portal-shared/outcome';
 import { RichText } from './editor';
 
 /**
@@ -46,7 +47,7 @@ function App() {
       <Topbar href={(url) => router?.href(url) ?? url} />
       <div className="shell">
         <Nav />
-        <Main />
+        <Main retry={(url) => void router?.navigate(url, { replace: true })} />
       </div>
       <Overlays />
       <Toasts />
@@ -152,13 +153,27 @@ function Nav() {
 }
 
 /** The main surface shows whichever extension owns the current URL. */
-function Main() {
-  const { url, extensionId, notFound } = useSduxRoute();
-  const nowhere = notFound || (extensionId === undefined && url !== undefined && url !== '/');
+function Main({ retry }: { retry: (url: string) => void }) {
+  const host = useSduxHost();
+  const route = useSduxRoute();
+  const { url, extensionId } = route;
+  // A page that is missing, not allowed or failed is the portal's to draw, so it looks the same whichever
+  // extension it happened in. The extension contributes one sentence, shown as plain text.
+  const page = extensionId === undefined && (url === undefined || url === '/') ? undefined : describeOutcome(host, route);
   return (
     <main id="main" className="surface">
-      {nowhere ? (
-        <p className="empty">Nothing lives at {url ?? 'this address'}.</p>
+      {page ? (
+        <div className={`status ${page.kind}`} data-outcome={page.kind} role={page.kind === 'error' ? 'alert' : 'status'}>
+          <div className="status-title">{page.title}</div>
+          <div className="status-text">{page.text}</div>
+          {page.message === undefined ? null : <div className="status-message">{page.message}</div>}
+          {page.retry && url !== undefined ? (
+            // The same URL again: the owner is started if it has stopped, and handed the route afresh.
+            <button type="button" onClick={() => retry(url)}>
+              Try again
+            </button>
+          ) : null}
+        </div>
       ) : extensionId === undefined ? (
         <p className="empty">Open an extension from the left.</p>
       ) : (

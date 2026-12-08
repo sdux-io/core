@@ -44,6 +44,15 @@ body { margin: 0; font: 14px/1.5 system-ui, sans-serif; background: var(--bg); c
 .breadcrumbs ol { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .breadcrumbs li + li::before { content: '›'; margin-right: 6px; color: var(--muted); }
 .breadcrumbs [aria-current='page'] { font-weight: 600; }
+.status { display: grid; gap: 6px; justify-items: start; padding: 20px; border: 1px dashed var(--border); border-radius: 8px; background: var(--panel); border-left: 4px solid var(--border); }
+.status.notFound { border-left-color: var(--muted); }
+.status.forbidden { border-left-color: #c98a00; }
+.status.error { border-left-color: var(--danger); }
+.status-title { font-weight: 600; font-size: 16px; }
+.status-text { color: var(--muted); }
+.status-message { margin-top: 4px; }
+.status button { margin-top: 8px; }
+.unsupported .status-text { margin-top: 4px; }
 .page { display: grid; gap: 16px; }
 .page-header { border-bottom: 1px solid var(--border); padding-bottom: 12px; }
 .page-title { margin: 0; font-size: 22px; }

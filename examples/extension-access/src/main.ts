@@ -32,8 +32,10 @@ async function main(ext: SduxExtension) {
   };
 
   // The card other applications embed. `embedder` is filled in by the portal, so it can be trusted.
-  ext.partial('/resources/:type/:id/assignments', ({ params, embedder }) => () =>
-    ui.card({ title: 'Role assignments', context: { type: params.type, id: params.id } }, [
+  ext.partial('/resources/:type/:id/assignments', ({ params, embedder }) => {
+    // Nothing to show, and why. The portal draws it in the embedding page, in its own way.
+    if (params.id === 'logs') return { status: 'forbidden', message: 'Only an owner can see who has access to “logs”.' };
+    return () => ui.card({ title: 'Role assignments', context: { type: params.type, id: params.id } }, [
       ui.text({ variant: 'muted', text: `For ${params.type} “${params.id}”, shown inside “${embedder}”.` }),
       ui.table({
         id: 'assignments',
@@ -44,20 +46,23 @@ async function main(ext: SduxExtension) {
         rows: assignments.get(keyOf(params.type, params.id)),
       }),
       ui.button({ id: 'add-reader', label: 'Add a reader', onClick: ext.action(addReader) }),
-    ]),
-  );
+    ]);
+  });
 
   ext.route('/', async () => {
     await ext.view('main', () =>
       ui.stack({ gap: 'md' }, [
         ui.heading({ text: 'Access control', level: 1 }),
         ui.text({ text: 'Role assignments are managed where the thing they protect is managed: open a resource and choose “Access control”.' }),
-        ...(changed.get().length === 0 ? [ui.text({ variant: 'muted', text: 'Nothing has been changed yet.' })] : []),
+        ...(changed.get().length === 0 ? [ui.status({ id: 'nothing-yet', kind: 'empty', title: 'Nothing has been changed yet', text: 'Resources you change access to are listed here.' })] : []),
         // This extension knows a resource only by its type and id. Whose it is, and where its pages
         // live, is the portal's to work out: the link names the resource, not a URL.
         ...changed.get().map(({ type, id, count }, index) =>
           ui.link({ id: `open-${index}`, text: `${type} “${id}”: ${count} assignments`, href: resourceLink(type, id, 'access') }),
         ),
+        // A kind of resource no application in this portal manages. The link still goes somewhere: to the
+        // portal's own page saying so.
+        ui.link({ id: 'open-missing', text: 'An invoice from an application that is not installed', href: resourceLink('billing.invoice', 'INV-7') }),
       ]),
     );
     return { title: 'Access control' };

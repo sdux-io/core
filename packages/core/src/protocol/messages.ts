@@ -170,13 +170,20 @@ export type ChannelParams = { channel: string; data?: ChannelData };
 export function isBytes(value: unknown): value is Uint8Array {
   return ArrayBuffer.isView(value) && Object.prototype.toString.call(value) === '[object Uint8Array]';
 }
-export type PartialResult = { notFound?: boolean };
+/** Why a page or partial has nothing to show. The portal draws each in its own way. */
+export type OutcomeStatus = 'notFound' | 'forbidden' | 'error';
+/**
+ * What a route or partial handler says when it cannot show what was asked
+ * for. `message` is for the user: plain text, shown by the portal next to
+ * its own wording. `{ notFound: true }` is short for `{ status: 'notFound' }`.
+ */
+export type Outcome = { notFound?: boolean; status?: OutcomeStatus; message?: string };
+export type PartialResult = Outcome;
 /** What a route handler may tell the portal. */
 /** One step of the trail to a page, outermost first. `href` is a link as `sdux.link` takes one; the last usually has none. */
 export type Breadcrumb = { label: string; href?: string };
-export type RouteResult = {
+export type RouteResult = Outcome & {
   title?: string;
-  notFound?: boolean;
   /** Where this page sits within the extension, for the portal to show after its own trail to the extension. */
   breadcrumbs?: Breadcrumb[];
 };

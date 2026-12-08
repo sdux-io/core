@@ -101,7 +101,7 @@ down.
 
 | Hook | Gives you |
 | --- | --- |
-| `useSduxRoute()` | `{ url, extensionId, pending, notFound, title, breadcrumbs, error }` for where the portal is |
+| `useSduxRoute()` | `{ url, extensionId, pending, notFound, status, message, resource, title, breadcrumbs, error }` for where the portal is |
 | `useSduxExtensions()` | Every registered extension with its status |
 | `useSduxOverlays()` | The dialogs and asides that are open |
 | `useSduxEvent(name, listener)` | Any host event, such as `notify` for toasts or `violation` for diagnostics |

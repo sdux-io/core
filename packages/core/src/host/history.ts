@@ -47,6 +47,11 @@ export function bindHistory(host: SduxHost, options: HistoryOptions = {}): Histo
     const state = stored();
     void host.navigate(read(), state === undefined ? {} : { state });
   };
+  // A resource address stands for its owner's page. Once the host has worked out whose, show that URL.
+  const settle = host.on('route', ({ url, extensionId }) => {
+    const shown = host.resolve(read());
+    if (extensionId !== undefined && shown?.url === url && href(url) !== href(read())) history.replaceState(history.state, '', href(url));
+  });
   window.addEventListener('popstate', onPop);
 
   const stop = host.on('navigate', ({ extensionId, target, replace, state }) => {
@@ -62,6 +67,7 @@ export function bindHistory(host: SduxHost, options: HistoryOptions = {}): Histo
     dispose() {
       window.removeEventListener('popstate', onPop);
       stop();
+      settle();
     },
   };
 }

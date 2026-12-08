@@ -21,7 +21,12 @@ const instances: Record<string, Instance> = {
   media: { name: 'media', region: 'West Europe', settings: { replication: 'GRS', tier: 'hot', minimumTls: '1.2', publicAccess: true } },
   backups: { name: 'backups', region: 'North Europe', settings: { replication: 'ZRS', tier: 'cool', minimumTls: '1.3', publicAccess: false } },
   logs: { name: 'logs', region: 'East US', settings: { replication: 'LRS', tier: 'cool', minimumTls: '1.2', publicAccess: false } },
+  // Two that do not open, to show what the portal does when a page cannot be shown.
+  payroll: { name: 'payroll', region: 'West Europe', settings: { replication: 'GRS', tier: 'hot', minimumTls: '1.3', publicAccess: false } },
+  archive: { name: 'archive', region: 'Southeast Asia', settings: { replication: 'LRS', tier: 'cool', minimumTls: '1.2', publicAccess: false } },
 };
+// Stands in for a backend that does not answer the first time it is asked.
+let archiveAnswers = false;
 
 // The side menu is data: one entry per page of an instance. Each is a URL of its own, so the
 // browser's back button, a reload and a pasted link all land on the same place.
@@ -90,7 +95,15 @@ async function main(ext: SduxExtension) {
   const show = async (id: string, section: SectionId) => {
     const instance = instances[id];
     const entry = sections.find((item) => item.id === section);
-    if (!instance || !entry) return { notFound: true };
+    // When the whole page cannot be shown, say why and let the portal draw it: every application's
+    // missing pages then look alike. The message is the one thing only this extension knows.
+    if (!instance) return { notFound: true, message: `There is no storage account called “${id}”. It may have been deleted.` };
+    if (!entry) return { notFound: true };
+    if (id === 'payroll') return { status: 'forbidden' as const, message: 'Only the finance team can open “payroll”.' };
+    if (id === 'archive' && !archiveAnswers) {
+      archiveAnswers = true; // it answers when asked again
+      return { status: 'error' as const, message: 'The Southeast Asia region did not answer in time.' };
+    }
 
     const page = (content: SduxNode) =>
       ui.page(
@@ -106,7 +119,20 @@ async function main(ext: SduxExtension) {
       // Applications come and go while the portal runs. If the one this section leans on is not
       // there, the portal refuses the partial, and the page says so instead of failing.
       await ext.render('main', page(access(id))).catch(() =>
-        ext.render('main', page(ui.alert({ id: 'no-access', level: 'info', title: 'Access control is not available', text: 'Add the Access control application to this portal to manage who can use this account.' }))),
+        // Part of a page that is not there: the page stands, and this takes the missing part's place.
+        ext.render(
+          'main',
+          page(
+            ui.status({
+              id: 'no-access',
+              kind: 'notFound',
+              title: 'Access control is not available',
+              text: 'Add the Access control application to this portal to manage who can use this account.',
+              actionLabel: 'Check again',
+              onAction: ext.action(() => show(id, section).then(() => undefined)),
+            }),
+          ),
+        ),
       );
     } else {
       await ext.render('main', page(section === 'overview' ? overview(instance) : configuration(id, instance)));

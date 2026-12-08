@@ -151,14 +151,67 @@ if (target) router.navigate(target.url);   // { extensionId: 'storage', url: '/s
 - A view the type does not have falls back to the resource's main page, so
   links survive the owner renaming or dropping a view. `resolveResource`
   returns `view` only when the one asked for was found.
-- A link to a type nobody has declared resolves as `invalid`: the link is
-  drawn without a target and `ext.navigate` rejects. Types come and go with
-  their extension when it is registered or unregistered.
+- Every resource also has an address that does not depend on who owns it:
+  `/resource/<type>/<id>[/<view>]` (`host.resourceUrl(ref)`). Navigating
+  there lands on the owner's page, and `bindHistory` puts the owner's URL in
+  the address bar. Use it for links from outside the portal: an email, another
+  system. Move it with the `resourcePath` host option, or pass `false` to do
+  without; no extension can be mounted beneath it.
+- A link to a type nobody has declared resolves to that address, which
+  nobody owns. Following it is an ordinary navigation that ends `notFound`,
+  with `resource` naming the type and id, so the portal can say what is
+  missing (see below). If the owner is registered while the portal is there,
+  the page becomes the owner's. Types come and go with their extension.
 - Linking needs no grant, as with any other link into another extension: the
   owner still decides what its page shows. Embedding another extension's
   content is a different matter, covered by [partials](partials.md).
 - `host.resourceTypes()` lists what is declared, for a portal that wants to
   build its own menus or search from it.
+
+## When there is no page to show
+
+A whole page that is missing, not allowed or failed is the portal's to draw,
+so it looks the same whichever extension it happened in. The extension says
+which, and may add a sentence of its own:
+
+```ts
+ext.route('/instances/:id', async ({ params }) => {
+  const instance = await load(params.id);
+  if (!instance) return { notFound: true, message: `There is no account called “${params.id}”.` };
+  if (!instance.canRead) return { status: 'forbidden', message: 'Only the finance team can open this account.' };
+  if (instance.unreachable) return { status: 'error', message: 'The region did not answer in time.' };
+  // …render…
+});
+```
+
+| `status` | When | Also set |
+| --- | --- | --- |
+| `notFound` | Nobody owns the URL, no route matched, or the handler said so | `resource`, for a resource address nobody manages |
+| `forbidden` | The handler said the user may not see it | |
+| `error` | The handler said it could not load it, or it threw, or the extension failed to start | `error`: what was thrown, for developers |
+
+The portal gets `status` and `message` in the `routed` event and the result of
+`host.navigate` (`useSduxRoute()` in React). `message` is plain text, at most
+500 characters: show it as text beside your own wording. `error` is not
+written for users. To try again, navigate to the same URL: the owner is
+started again if it has stopped, and handed the route afresh. Both reference
+portals do this in a few lines; see
+[`portal-shared/outcome.ts`](../examples/portal-shared/outcome.ts).
+
+Partials and overlays work the same way: the handler returns the same shape,
+and the portal finds `status` and `message` on the partial node or the
+overlay.
+
+When only part of a page is missing (a section with nothing in it yet, a
+list that failed to load) the page still stands, and the extension puts
+`sdux.status` from the standard set where the content would be:
+
+```ts
+ui.status({ kind: 'error', title: 'Could not load the keys', text: 'The vault did not answer.', actionLabel: 'Try again', onAction: ext.action(reload) });
+```
+
+`kind` is `empty`, `notFound`, `forbidden` or `error`; the portal's design
+system decides how each looks.
 
 ## In the portal
 
@@ -183,7 +236,7 @@ With your own router, keep it in charge and tell the host where you are:
 | `host.resolveLink(extensionId, to)` | Turn an extension-written link into a portal URL or an external one |
 | `host.resolveResource({ type, id, view? })` | Which extension owns a resource, and the URL of its page |
 | `route` event | Fired at once: show this extension's surface (or your 404 if there is no owner) |
-| `routed` event | Fired when the owner answers: `title`, `breadcrumbs`, `notFound`, or `error` |
+| `routed` event | Fired when the owner answers: `title`, `breadcrumbs`, and `status` with `message` when there is no page to show |
 | `navigate` event | An extension *asked* to go somewhere; nothing happens unless you act on it |
 
 Extensions can be registered and unregistered while the portal runs. If the

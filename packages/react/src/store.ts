@@ -1,3 +1,4 @@
+import type { OutcomeStatus, ResourceRef } from '@sdux/core';
 import type { ExtensionManifest, ExtensionStatus, OverlayState, RouteCrumb, SduxHost } from '@sdux/core/host';
 
 /** Where the portal is, as the host last reported it. */
@@ -14,7 +15,17 @@ export interface SduxRouteState {
   title?: string;
   /** The owner's trail to the page, outermost first, each step with the portal URL it links to if any. */
   breadcrumbs?: RouteCrumb[];
-  /** The owner failed to handle the route. */
+  /**
+   * Set when there is no page to show: `notFound`, `forbidden` (the owner
+   * says the user may not see it) or `error` (the owner failed, or said it
+   * could not load it). Draw your own page for each.
+   */
+  status?: OutcomeStatus;
+  /** What the owner said about that, for the user. Plain text. */
+  message?: string;
+  /** The resource the URL named, when it is a resource address nobody could be found for. */
+  resource?: ResourceRef;
+  /** What went wrong when the owner failed, for a developer. Not for showing to users. */
   error?: string;
 }
 
@@ -47,14 +58,29 @@ export class HostStore {
     host.on('dispose', emit);
     host.on('status', emit);
     host.on('unregistered', emit);
-    host.on('route', ({ url, extensionId }) => {
-      this.routeState = { url, pending: extensionId !== undefined, notFound: false, ...(extensionId === undefined ? {} : { extensionId }) };
+    host.on('route', ({ url, extensionId, resource }) => {
+      this.routeState = {
+        url,
+        pending: extensionId !== undefined,
+        notFound: false,
+        ...(extensionId === undefined ? {} : { extensionId }),
+        ...(resource === undefined ? {} : { resource }),
+      };
       emit();
     });
-    host.on('routed', ({ url, title, notFound, error, breadcrumbs }) => {
+    host.on('routed', ({ url, title, notFound, status, message, error, breadcrumbs }) => {
       if (url !== this.routeState.url) return;
-      const { title: _title, error: _error, breadcrumbs: _breadcrumbs, ...rest } = this.routeState;
-      this.routeState = { ...rest, pending: false, notFound, ...(title === undefined ? {} : { title }), ...(error === undefined ? {} : { error }), ...(breadcrumbs === undefined ? {} : { breadcrumbs }) };
+      const { title: _title, error: _error, breadcrumbs: _breadcrumbs, status: _status, message: _message, ...rest } = this.routeState;
+      this.routeState = {
+        ...rest,
+        pending: false,
+        notFound,
+        ...(title === undefined ? {} : { title }),
+        ...(status === undefined ? {} : { status }),
+        ...(message === undefined ? {} : { message }),
+        ...(error === undefined ? {} : { error }),
+        ...(breadcrumbs === undefined ? {} : { breadcrumbs }),
+      };
       emit();
     });
     host.on('overlay', (overlay) => {

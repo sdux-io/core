@@ -88,7 +88,12 @@ The host fills the slot before the portal sees the tree:
   "children": [ { "type": "sdux.card", "…": "the owner's tree" } ] }
 ```
 
-`status` is `loading`, `ready`, `notFound` or `error` (with `error` text).
+`status` is `loading`, `ready`, `notFound`, `forbidden` or `error`. A handler
+that has nothing to show returns `{ notFound: true }` or
+`{ status: 'forbidden' | 'error' | 'notFound', message }`; `message` is plain
+text for the user and arrives as a prop beside `status`. `error` text, set
+when the owner failed, is for developers. See
+[routing.md](routing.md#when-there-is-no-page-to-show).
 When the owner updates its partial, the host re-emits the embedding page's
 tree, so the portal needs no extra subscription.
 

@@ -77,6 +77,7 @@ type Written = CoreComponents & {
   /** Either navigates to `href` or fires `onClick` (event: `null`, or `{ values }` inside an `sdux.form`). */
   'sdux.link': { text: string; href?: string; onClick?: SduxAction };
   'sdux.alert': { text: string; title?: string; level?: 'info' | 'success' | 'warning' | 'error' };
+  'sdux.status': { title: string; kind?: 'empty' | 'notFound' | 'forbidden' | 'error'; text?: string; actionLabel?: string; onAction?: SduxAction };
   'sdux.divider': {};
   'sdux.page': {
     title: string;

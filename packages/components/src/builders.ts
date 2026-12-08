@@ -30,6 +30,7 @@ export const ui = {
   table: builder(standard.table),
   link: builder(standard.link),
   alert: builder(standard.alert),
+  status: builder(standard.status),
   /** Embed another extension's partial. Give it an `id` so it survives re-renders. */
   partial: builder(standard.partial),
   divider: (): SduxNode => ({ type: standard.divider.type }),

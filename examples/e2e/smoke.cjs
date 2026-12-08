@@ -533,9 +533,8 @@ async function walk(browser, portal, url) {
       await main.getByText('Access control is not available').waitFor();
       await page.getByRole('button', { name: 'Add Access control' }).click();
       await status('access').waitFor();
-      await item('Overview').click();
-      await main.getByText('Replication: ZRS').waitFor();
-      await item('Access control').click();
+      // The missing part offers the one thing to do about it.
+      await main.getByRole('button', { name: 'Check again' }).click();
       await main.getByText('For storage.account “backups”, shown inside “storage”.').waitFor();
       await main.getByRole('button', { name: 'Add a reader' }).click();
       await main.getByRole('cell', { name: 'Grace Hopper' }).waitFor();
@@ -556,7 +555,46 @@ async function walk(browser, portal, url) {
       assert.deepEqual(found, { extensionId: 'storage', url: '/storage/instances/media/configuration', view: 'configuration' });
     });
 
+    await step('the portal draws pages that are missing, not allowed or failed, with the owner\'s own words', async () => {
+      const outcome = (kind) => main.locator(`[data-outcome="${kind}"]`);
+      // Not found, with a reason only the extension knows.
+      await page.goto(`${server.url}storage/instances/nope`);
+      await outcome('notFound').getByText('Page not found').waitFor();
+      await outcome('notFound').getByText('There is no storage account called “nope”. It may have been deleted.').waitFor();
+      // Not allowed.
+      await open('storage');
+      await main.getByRole('cell', { name: 'payroll' }).click();
+      await outcome('forbidden').getByText('You do not have access to this page').waitFor();
+      await outcome('forbidden').getByText('Only the finance team can open “payroll”.').waitFor();
+      // Failed: the portal offers to try again, and the second time it works.
+      await page.goBack();
+      await main.getByRole('cell', { name: 'archive' }).click();
+      await outcome('error').getByText('The Southeast Asia region did not answer in time.').waitFor();
+      await shot('outcome-error');
+      await outcome('error').getByRole('button', { name: 'Try again' }).click();
+      await main.getByRole('heading', { name: 'archive', level: 1 }).waitFor();
+      assert.equal(await outcome('error').count(), 0);
+      // A partial that may not be seen says so in place, and the page around it stands.
+      await page.goto(`${server.url}storage/instances/logs/access`);
+      await main.getByRole('heading', { name: 'logs', level: 1 }).waitFor();
+      await main.locator('.partial [data-status="forbidden"]').getByText('Only an owner can see who has access to “logs”.').waitFor();
+    });
+
+    await step('a resource nobody manages has an address too, and the portal says what is missing', async () => {
+      await open('access');
+      const link = main.getByRole('link', { name: 'An invoice from an application that is not installed' });
+      assert.equal(new URL(await link.getAttribute('href'), server.url).pathname, '/resource/billing.invoice/INV-7');
+      await link.click();
+      await main.locator('[data-outcome="notFound"]').getByText('billing.invoice “INV-7” is not available').waitFor();
+      await shot('outcome-resource');
+      // The address of one that is managed lands on its owner's page, and the address bar follows.
+      await page.goto(`${server.url}resource/storage.account/media/configuration`);
+      await main.getByLabel('Replication').waitFor();
+      await page.waitForFunction(() => location.pathname === '/storage/instances/media/configuration');
+    });
+
     await step('what was added survives a reload, and can be taken away again', async () => {
+      await page.goto(`${server.url}storage/instances/backups/access`);
       await page.reload();
       await main.getByText('For storage.account “backups”, shown inside “storage”.').waitFor();
       await page.getByRole('button', { name: 'Remove Storage accounts' }).click();

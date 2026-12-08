@@ -121,6 +121,15 @@ export const standard = {
     props: object({ text: string, title: string, level: { enum: ['info', 'success', 'warning', 'error'] } }, ['text']),
     children: 'none',
   }),
+  status: defineComponent({
+    type: 'sdux.status',
+    description:
+      'Stands in for content that is not there: nothing yet, not found, not allowed, or failed to load. For part of a page; when the whole page is missing, say so in the route reply and the portal draws it.',
+    props: object({ kind: { enum: ['empty', 'notFound', 'forbidden', 'error'] }, title: string, text: string, actionLabel: string }, ['title']),
+    // The one thing the user can do about it: try again, create the first one, ask for access.
+    events: { onAction: { type: 'null' } },
+    children: 'none',
+  }),
   divider: defineComponent({ type: 'sdux.divider', children: 'none' }),
   // Defined by the core, which fills partials.
   partial: partialDefinition,

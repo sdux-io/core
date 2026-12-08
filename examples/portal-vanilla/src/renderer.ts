@@ -388,6 +388,23 @@ export const components = createComponentRegistry<Component>({
     return root;
   },
 
+  // Content that is not there. The words are the extension's; how each kind looks is the portal's.
+  'sdux.status': (node, context) => {
+    const kind = str(node.props?.kind, 'empty');
+    const root = el('div', `status ${kind}`);
+    root.setAttribute('role', kind === 'error' ? 'alert' : 'status');
+    root.dataset.kind = kind;
+    root.append(el('div', 'status-title', str(node.props?.title)));
+    if (node.props?.text) root.append(el('div', 'status-text', str(node.props.text)));
+    if (node.props?.actionLabel && node.props.onAction) {
+      const button = el('button', undefined, str(node.props.actionLabel));
+      button.type = 'button';
+      on(button, 'click', node.props.onAction, context, () => null);
+      root.append(button);
+    }
+    return root;
+  },
+
   'sdux.divider': () => el('hr'),
 
   // A slot filled by another extension. Below this node everything belongs to
@@ -408,8 +425,12 @@ export const components = createComponentRegistry<Component>({
     } else if (status === 'loading') {
       root.append(el('p', 'muted', 'Loading…'));
     } else {
-      const reason = status === 'notFound' ? 'has nothing to show here' : 'could not be shown';
-      root.append(el('div', 'unsupported', `“${owner}” ${reason}.`));
+      const reason = status === 'notFound' ? 'has nothing to show here' : status === 'forbidden' ? 'does not let you see this' : 'could not be shown';
+      const box = el('div', 'unsupported', `“${owner}” ${reason}.`);
+      box.dataset.status = str(status);
+      // What the owner wants the user told, as plain text.
+      if (node.props?.message) box.append(el('div', 'status-text', str(node.props.message)));
+      root.append(box);
     }
     return root;
   },

@@ -414,6 +414,23 @@ const Alert: SduxComponent = ({ node, root }) => (
   </div>
 );
 
+// Content that is not there. The words are the extension's; how each kind looks is the portal's.
+const Status: SduxComponent = ({ node, root }) => {
+  const invoke = useSduxAction();
+  const kind = str(node.props?.kind, 'empty');
+  return (
+    <div className={`status ${kind}`} role={kind === 'error' ? 'alert' : 'status'} data-kind={kind} {...root}>
+      <div className="status-title">{str(node.props?.title)}</div>
+      {node.props?.text ? <div className="status-text">{str(node.props.text)}</div> : null}
+      {node.props?.actionLabel && node.props.onAction ? (
+        <button type="button" onClick={() => void invoke(node.props?.onAction, null).catch(() => {})}>
+          {str(node.props.actionLabel)}
+        </button>
+      ) : null}
+    </div>
+  );
+};
+
 const Divider: SduxComponent = ({ root }) => <hr {...root} />;
 
 // A slot filled by another extension. Below this node everything belongs to
@@ -430,8 +447,10 @@ const Partial: SduxComponent = ({ node, root, children }) => {
       ) : status === 'loading' ? (
         <p className="muted">Loading…</p>
       ) : (
-        <div className="unsupported">
-          “{owner}” {status === 'notFound' ? 'has nothing to show here' : 'could not be shown'}.
+        <div className="unsupported" data-status={str(status)}>
+          “{owner}” {status === 'notFound' ? 'has nothing to show here' : status === 'forbidden' ? 'does not let you see this' : 'could not be shown'}.
+          {/* What the owner wants the user told, as plain text. */}
+          {node.props?.message ? <div className="status-text">{str(node.props.message)}</div> : null}
         </div>
       )}
     </div>
@@ -456,6 +475,7 @@ export const standardComponents: SduxComponents = {
   'sdux.table': Table,
   'sdux.link': Link,
   'sdux.alert': Alert,
+  'sdux.status': Status,
   'sdux.divider': Divider,
   'sdux.partial': Partial,
 };

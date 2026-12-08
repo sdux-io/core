@@ -12,6 +12,7 @@ import {
   type ChannelParams,
   type ClosedParams,
   type HandshakeResult,
+  type OutcomeStatus,
   type OverlayKind,
   type OverlaySize,
   type NotifyLevel,
@@ -34,7 +35,7 @@ import { validateManifest, type ExtensionManifest } from './manifest';
 import { RateLimiter } from './rate-limit';
 import { isResourceLink, parseResourceLink, type ResourceRef } from '../protocol/resource';
 import { resourceUrl, type ResourceTypeInfo } from './resources';
-import { classifyLink, parsePortalUrl, pathWithin, type LinkTarget } from './routing';
+import { MOUNT_PATTERN, classifyLink, parsePortalUrl, pathWithin, type LinkTarget } from './routing';
 import { TokenBroker, type TokenOptions } from './tokens';
 
 export type ExtensionStatus = 'registered' | 'loading' | 'active' | 'failed' | 'unloaded';
@@ -55,9 +56,9 @@ export type HostEvents = {
    */
   navigate: { extensionId: string; to: string; target: LinkTarget; replace: boolean; state?: Json };
   /** The portal is now at `url`. `extensionId` is its owner; absent means no extension is mounted there. */
-  route: { url: string; extensionId?: string; path?: string };
+  route: { url: string; extensionId?: string; path?: string; resource?: ResourceRef };
   /** The owner has handled the route (or failed to). Not emitted for navigations that were superseded. */
-  routed: { url: string; extensionId?: string; title?: string; notFound: boolean; error?: string; breadcrumbs?: RouteCrumb[] };
+  routed: RouteOutcome;
   /** An extension was taken out of the registry. (One being added is a `status` event: `registered`.) */
   unregistered: { extensionId: string };
   notify: { extensionId: string; message: string; level: NotifyLevel; title?: string };
@@ -112,6 +113,9 @@ export interface OverlayState {
   title?: string;
   size?: OverlaySize;
   status: PartialStatus;
+  /** What the content's owner said about a `notFound`, `forbidden` or `error` status, for the user. Plain text. */
+  message?: string;
+  /** What went wrong, for a developer. Not for showing to users. */
   error?: string;
   /** Present once `status` is `ready`. */
   tree?: SduxNode;
@@ -242,6 +246,12 @@ export interface HostOptions {
   /** Inbound message budget per extension. Default 100/s with a burst of 200; `false` disables it. */
   rateLimit?: { perSecond: number; burst: number } | false;
   treeLimits?: Partial<TreeLimits>;
+  /**
+   * Where resource addresses live: `/resource/<type>/<id>[/<view>]` stands
+   * for the page of whichever extension declared the type. Default
+   * `/resource`. No extension can be mounted there. `false` turns them off.
+   */
+  resourcePath?: string | false;
   /** How deeply partials may embed further partials. Default 4. */
   maxPartialDepth?: number;
   /**
@@ -273,7 +283,18 @@ export interface RouteOutcome {
   /** The owner's trail to this page, outermost first. Absent when it gave none. */
   breadcrumbs?: RouteCrumb[];
   notFound: boolean;
+  /**
+   * Set when there is no page to show: nobody owns the URL or the owner said
+   * it does not exist (`notFound`), the owner said the user may not see it
+   * (`forbidden`), or the owner failed or said it could not load it (`error`).
+   */
+  status?: OutcomeStatus;
+  /** What the owner said about that, for the user. Plain text; show it as text. */
+  message?: string;
+  /** What went wrong when the owner failed, for a developer. Not for showing to users. */
   error?: string;
+  /** The resource the URL named, when it is a resource address nobody could be found for. */
+  resource?: ResourceRef;
   /** A later navigation started before this one finished. */
   superseded?: boolean;
 }
@@ -290,10 +311,21 @@ interface PartialMount {
   pattern?: string;
   depth: number;
   status: PartialStatus;
+  message?: string;
   error?: string;
   disposed: boolean;
   /** Set when this partial is the content of an overlay; then there is no embedding surface. */
   overlay?: { kind: OverlayKind; title?: string; size?: OverlaySize; release?: () => void };
+}
+
+const OUTCOMES: readonly unknown[] = ['notFound', 'forbidden', 'error'];
+
+/** What a route or partial reply says about having nothing to show, cut to size. */
+function readOutcome(reply: Json | undefined): { status?: OutcomeStatus; message?: string } {
+  if (typeof reply !== 'object' || reply === null || Array.isArray(reply)) return {};
+  const status = OUTCOMES.includes(reply.status) ? (reply.status as OutcomeStatus) : reply.notFound === true ? 'notFound' : undefined;
+  if (status === undefined) return {};
+  return { status, ...(typeof reply.message === 'string' && reply.message.trim() !== '' ? { message: reply.message.slice(0, 500) } : {}) };
 }
 
 const OVERLAY_KINDS: readonly OverlayKind[] = ['dialog', 'aside'];
@@ -374,7 +406,7 @@ export class SduxHost {
   private readonly emitter = new Emitter<HostEvents>();
   private readonly connector: Connector;
   private destroyed = false;
-  private current: { url: string; extensionId?: string; path?: string } | undefined;
+  private current: { url: string; extensionId?: string; path?: string; resource?: ResourceRef } | undefined;
   /** State handed over with the current route, kept so the route can be delivered again after a reload. */
   private currentState: Json = null;
   /** The extension a navigation in flight is about to hand its route to. */
@@ -383,6 +415,8 @@ export class SduxHost {
   private partialSeq = 0;
   /** Resource type → the extension that declared it. */
   private readonly resourceOwners = new Map<string, string>();
+  /** Where resource addresses live, e.g. `/resource`. Undefined when turned off. */
+  private readonly resourceBase: string | undefined;
   /** Open overlays, oldest first, by id. */
   private readonly openOverlays = new Map<string, PartialMount>();
 
@@ -394,6 +428,9 @@ export class SduxHost {
     this.connector = options.connector ?? createIframeConnector();
     this.components = new ComponentCatalog(options.components);
     this.tokens = new TokenBroker(options.tokens);
+    const base = options.resourcePath ?? '/resource';
+    if (base !== false && (!MOUNT_PATTERN.test(base) || base === '/')) throw new Error('resourcePath must look like "/resource", or be false');
+    this.resourceBase = base === false ? undefined : base;
   }
 
   // ---- registry ---------------------------------------------------------
@@ -405,6 +442,9 @@ export class SduxHost {
     const mount = manifest.mount ?? `/${manifest.id}`;
     for (const other of this.extensions.values()) {
       if (other.mount === mount) throw new Error(`Mount "${mount}" is already used by "${other.manifest.id}"`);
+    }
+    if (this.resourceBase !== undefined && pathWithin(this.resourceBase, mount) !== undefined) {
+      throw new Error(`Mount "${mount}" is under "${this.resourceBase}", which the host keeps for resource addresses (see the resourcePath option)`);
     }
     for (const type of Object.keys(manifest.resources ?? {})) {
       const owner = this.resourceOwners.get(type);
@@ -521,6 +561,12 @@ export class SduxHost {
   resolve(url: string): { url: string; extensionId: string; path: string; query: Record<string, string> } | undefined {
     const parsed = parsePortalUrl(url);
     if (!parsed) return undefined;
+    // A resource address stands for its owner's page; one that names nothing belongs to nobody.
+    if (this.resourceBase !== undefined && pathWithin(this.resourceBase, parsed.path) !== undefined) {
+      const ref = this.resourceAt(parsed.path);
+      const found = ref && this.resolveResource(ref);
+      return found ? this.resolve(found.url + parsed.url.slice(parsed.path.length)) : undefined;
+    }
     let best: { record: ExtensionRecord; path: string } | undefined;
     for (const record of this.extensions.values()) {
       const path = pathWithin(record.mount, parsed.path);
@@ -548,6 +594,24 @@ export class SduxHost {
     return { extensionId: owner.manifest.id, url, ...(view === undefined ? {} : { view }) };
   }
 
+  /**
+   * The address of a resource that does not depend on who owns it:
+   * `/resource/<type>/<id>[/<view>]`. Give it to anything outside the portal
+   * that needs to link in. Navigating to it lands on the owner's page, or on
+   * a not-found outcome that names the resource. Undefined when the host was
+   * created with `resourcePath: false`.
+   */
+  resourceUrl(ref: ResourceRef): string | undefined {
+    if (this.resourceBase === undefined) return undefined;
+    return `${this.resourceBase}/${ref.type}/${encodeURIComponent(ref.id)}${ref.view === undefined ? '' : `/${ref.view}`}`;
+  }
+
+  /** The resource a path under the resource address names, if it is well formed. */
+  private resourceAt(path: string): ResourceRef | undefined {
+    const within = this.resourceBase === undefined ? undefined : pathWithin(this.resourceBase, path);
+    return within === undefined ? undefined : parseResourceLink(`resource:${within.slice(1)}`);
+  }
+
   /** Every resource type an extension has declared, and who owns it. */
   resourceTypes(): ResourceTypeInfo[] {
     return [...this.resourceOwners].map(([type, extensionId]) => {
@@ -567,8 +631,11 @@ export class SduxHost {
     if (isResourceLink(to)) {
       const ref = parseResourceLink(to);
       const found = ref && this.resolveResource(ref);
-      // A type nobody has declared goes nowhere, rather than somewhere wrong.
-      if (!found) return { kind: 'invalid', url: to };
+      // A type nobody has declared: its address, which belongs to nobody, so the portal shows that it is missing.
+      if (!found) {
+        const address = ref && this.resourceUrl(ref);
+        return address === undefined ? { kind: 'invalid', url: to } : { kind: 'internal', url: address };
+      }
       return { kind: 'internal', url: found.url, extensionId: found.extensionId, path: pathWithin(this.extensions.get(found.extensionId)!.mount, found.url)! };
     }
     const target = classifyLink(to, record.mount);
@@ -578,7 +645,7 @@ export class SduxHost {
   }
 
   /** The URL the host was last told the portal is at. */
-  get location(): { url: string; extensionId?: string; path?: string } | undefined {
+  get location(): { url: string; extensionId?: string; path?: string; resource?: ResourceRef } | undefined {
     return this.current;
   }
 
@@ -597,8 +664,11 @@ export class SduxHost {
     const target = this.resolve(url);
     const token = ++this.navigation;
     const previous = this.current;
-    const normalised = target?.url ?? parsePortalUrl(url)?.url ?? url;
-    this.current = target ? { url: normalised, extensionId: target.extensionId, path: target.path } : { url: normalised };
+    const parsed = parsePortalUrl(url);
+    const normalised = target?.url ?? parsed?.url ?? url;
+    // A resource address that led nowhere: say which resource, so the portal can.
+    const resource = target || !parsed ? undefined : this.resourceAt(parsed.path);
+    this.current = target ? { url: normalised, extensionId: target.extensionId, path: target.path } : { url: normalised, ...(resource ? { resource } : {}) };
     this.currentState = options.state ?? null;
     this.routing = target?.extensionId;
 
@@ -609,7 +679,7 @@ export class SduxHost {
     this.emitter.emit('route', { ...this.current });
 
     let outcome: RouteOutcome;
-    if (!target) outcome = { url: normalised, notFound: true };
+    if (!target) outcome = { url: normalised, notFound: true, status: 'notFound', ...(resource ? { resource } : {}) };
     else {
       const base = { url: normalised, extensionId: target.extensionId };
       try {
@@ -617,14 +687,16 @@ export class SduxHost {
         const request: RouteRequest = { path: target.path, query: target.query, state: options.state ?? null };
         const result = await this.extensions.get(target.extensionId)!.peer!.request(ExtensionMethod.Route, request);
         const reply = typeof result === 'object' && result !== null && !Array.isArray(result) ? result : {};
+        const said = readOutcome(reply);
         outcome = {
           ...base,
-          notFound: reply.notFound === true,
+          notFound: said.status === 'notFound',
+          ...said,
           ...(typeof reply.title === 'string' ? { title: reply.title.slice(0, 200) } : {}),
           ...this.crumbs(target.extensionId, reply.breadcrumbs),
         };
       } catch (error) {
-        outcome = { ...base, notFound: false, error: error instanceof Error ? error.message : String(error) };
+        outcome = { ...base, notFound: false, status: 'error', error: error instanceof Error ? error.message : String(error) };
       }
     }
     if (token !== this.navigation) return { ...outcome, superseded: true };
@@ -1431,6 +1503,7 @@ export class SduxHost {
       ...(mount.overlay!.title === undefined ? {} : { title: mount.overlay!.title }),
       ...(mount.overlay!.size === undefined ? {} : { size: mount.overlay!.size }),
       status: mount.status,
+      ...(mount.message === undefined ? {} : { message: mount.message }),
       ...(mount.error === undefined ? {} : { error: mount.error }),
       ...(source && owner ? { tree: this.compose(owner, mount.surface, source) } : {}),
     };
@@ -1534,8 +1607,9 @@ export class SduxHost {
         ...(mount.overlay ? { overlay: mount.overlay.kind } : {}),
       };
       const result = await this.extensions.get(mount.owner)!.peer!.request(ExtensionMethod.Partial, request);
-      const missing = typeof result === 'object' && result !== null && !Array.isArray(result) && result.notFound === true;
-      mount.status = missing ? 'notFound' : 'ready';
+      const said = readOutcome(result);
+      mount.status = said.status ?? 'ready';
+      if (said.message !== undefined) mount.message = said.message;
     } catch (error) {
       mount.status = 'error';
       mount.error = error instanceof Error ? error.message : String(error);
@@ -1584,6 +1658,7 @@ export class SduxHost {
           extension: node.props?.extension,
           route: node.props?.route,
           status: mount?.status ?? 'error',
+          ...(mount?.message === undefined ? {} : { message: mount.message }),
           ...(mount?.error === undefined ? {} : { error: mount.error }),
         },
         children: inner ? [this.compose(owner!, mount!.surface, inner)] : [],

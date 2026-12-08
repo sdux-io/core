@@ -137,14 +137,20 @@ export function SduxSurface({ extension, surface = 'main', empty = null }: SduxS
 
 export interface SduxOverlayContentProps {
   overlay: OverlayState;
-  /** Shown instead of the content while it is `loading`, `notFound` or in `error`. */
-  placeholder?: (status: Exclude<OverlayState['status'], 'ready'>) => ReactNode;
+  /** Shown instead of the content while it is `loading`, `notFound`, `forbidden` or in `error`. `message` is what the owner wants the user told. */
+  placeholder?: (status: Exclude<OverlayState['status'], 'ready'>, message?: string) => ReactNode;
 }
 
 /** The inside of a dialog or aside. The frame around it, the title and who it is from are yours to draw. */
 export function SduxOverlayContent({ overlay, placeholder }: SduxOverlayContentProps) {
   if (overlay.tree) return <SduxTree extension={overlay.extensionId} tree={overlay.tree} />;
   const status = overlay.status === 'ready' ? 'loading' : overlay.status;
-  if (placeholder) return <>{placeholder(status)}</>;
-  return <p className="empty">{status === 'loading' ? 'Loading…' : status === 'notFound' ? 'Nothing to show.' : 'This could not be loaded.'}</p>;
+  if (placeholder) return <>{placeholder(status, overlay.message)}</>;
+  const words = status === 'loading' ? 'Loading…' : status === 'notFound' ? 'Nothing to show.' : status === 'forbidden' ? 'You do not have access to this.' : 'This could not be loaded.';
+  return (
+    <p className="empty" data-status={status}>
+      {words}
+      {overlay.message ? ` ${overlay.message}` : ''}
+    </p>
+  );
 }

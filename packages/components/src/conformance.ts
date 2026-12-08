@@ -38,6 +38,7 @@ const texts: [type: string, node: (text: string) => SduxNode, extra?: string[]][
   ['sdux.button', (label) => ui.button({ id: 'node', label })],
   ['sdux.link', (text) => ui.link({ id: 'node', text, href: 'https://example.com/' })],
   ['sdux.alert', (text) => ui.alert({ id: 'node', text, title: `Title ${text}` })],
+  ['sdux.status', (title) => ui.status({ id: 'node', kind: 'notFound', title, text: `About ${title}` })],
   ['sdux.card', (title) => ui.card({ id: 'node', title }, [ui.text({ text: `Inside ${title}` })])],
   [
     'sdux.page',
@@ -55,7 +56,7 @@ const texts: [type: string, node: (text: string) => SduxNode, extra?: string[]][
   ],
 ];
 const expected = (type: string, text: string, extra: string[] = []) => {
-  const also = type === 'sdux.page' ? ['About', 'Item', 'Group'].map((word) => `${word} ${text}`) : [];
+  const also = (type === 'sdux.page' ? ['About', 'Item', 'Group'] : type === 'sdux.status' ? ['About'] : []).map((word) => `${word} ${text}`);
   const prefix = { 'sdux.alert': 'Title', 'sdux.card': 'Inside', 'sdux.page': 'Inside', 'sdux.select': 'Option', 'sdux.tabs': 'Inside', 'sdux.table': 'Column' }[type];
   return [text, ...(prefix ? [`${prefix} ${text}`] : []), ...also, ...extra];
 };

@@ -41,6 +41,8 @@ export type StandardComponents = {
   /** Either navigates to `href` or fires `onClick` (event: `null`, or `{ values }` inside an `sdux.form`). */
   'sdux.link': PropsOf<typeof standard.link>;
   'sdux.alert': PropsOf<typeof standard.alert>;
+  /** `onAction` event: `null`. Shown as a button labelled `actionLabel`. */
+  'sdux.status': PropsOf<typeof standard.status>;
   'sdux.divider': PropsOf<typeof standard.divider>;
 };
 

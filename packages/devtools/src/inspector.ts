@@ -114,7 +114,7 @@ function describeEvent<K extends keyof HostEvents>(name: K, payload: HostEvents[
     case 'route':
       return { extensionId, level: 'info', summary: `route ${p.url} → ${extensionId ?? 'nobody'}` };
     case 'routed':
-      return { extensionId, level: p.error ? 'error' : p.notFound ? 'warning' : 'info', summary: p.error ? `route failed: ${p.error}` : `routed ${p.url}${p.notFound ? ' (not found)' : ''}${p.title ? ` “${p.title}”` : ''}` };
+      return { extensionId, level: p.status === 'error' ? 'error' : p.status ? 'warning' : 'info', summary: p.error ? `route failed: ${p.error}` : `routed ${p.url}${p.status ? ` (${p.status === 'notFound' ? 'not found' : p.status}${p.message ? `: ${p.message}` : ''})` : ''}${p.title ? ` “${p.title}”` : ''}` };
     case 'navigate':
       return { extensionId, level: 'info', summary: `${who}navigate ${p.to}${p.target?.kind === 'external' ? ' (external)' : ''}` };
     case 'notify':

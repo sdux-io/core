@@ -42,7 +42,7 @@ const embedsCrm = {
   billing: { requires: { embed: ['crm:*'] } },
   crm: {
     permits: {
-      embed: { '/customers/:id/card': ['billing'], '/fine': ['billing'], '/broken': ['billing'], '/unimplemented': ['billing'] },
+      embed: { '/customers/:id/card': ['billing'], '/fine': ['billing'], '/broken': ['billing'], '/unimplemented': ['billing'], '/secret': ['billing'], '/gone': ['billing'] },
     },
   },
 };
@@ -239,6 +239,8 @@ describe('partials', () => {
               ui.partial({ id: 'missing', extension: 'crm', route: '/unimplemented' }),
               ui.partial({ id: 'broken', extension: 'crm', route: '/broken' }),
               ui.partial({ id: 'fine', extension: 'crm', route: '/fine' }),
+              ui.partial({ id: 'secret', extension: 'crm', route: '/secret' }),
+              ui.partial({ id: 'gone', extension: 'crm', route: '/gone' }),
             ]),
           ),
         crm: (ext) => {
@@ -246,14 +248,20 @@ describe('partials', () => {
           ext.partial('/broken', () => {
             throw new Error('boom');
           });
+          // It can say why there is nothing to show, and what to tell the user.
+          ext.partial('/secret', () => ({ status: 'forbidden', message: 'Ask an owner for access.' }));
+          ext.partial('/gone', () => ({ notFound: true, message: 'This customer was merged into another.' }));
         },
       },
       embedsCrm,
     );
-    const done = rendered((tree) => ['missing', 'broken', 'fine'].every((id) => status(tree, id) !== 'loading'));
+    const done = rendered((tree) => ['missing', 'broken', 'fine', 'secret', 'gone'].every((id) => status(tree, id) !== 'loading'));
     await host.load('billing');
     const tree = await done;
     expect([status(tree, 'missing'), status(tree, 'broken'), status(tree, 'fine')]).toEqual(['notFound', 'error', 'ready']);
+    expect(findNode(tree, 'secret')!.props).toMatchObject({ status: 'forbidden', message: 'Ask an owner for access.' });
+    expect(findNode(tree, 'gone')!.props).toMatchObject({ status: 'notFound', message: 'This customer was merged into another.' });
+    expect(findNode(tree, 'missing')!.props).not.toHaveProperty('message');
     expect(findNode(tree, 'own')!.props!.text).toBe('billing content');
 
     // The serving extension dies: its slots fail in place and the page survives.
