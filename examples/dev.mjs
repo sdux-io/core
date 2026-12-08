@@ -46,6 +46,7 @@ const options = {
   define: {
     __EXTENSION_ORIGIN__: JSON.stringify(`http://127.0.0.1:${EXTENSION_PORT}`),
     __SYNC_URL__: JSON.stringify(`ws://127.0.0.1:${SYNC_PORT}`),
+    __PORTAL_ORIGIN__: JSON.stringify(`http://localhost:${PORTAL_PORT}`),
     'process.env.NODE_ENV': JSON.stringify(process.env.NODE_ENV ?? 'development'),
   },
   entryPoints: {
@@ -57,7 +58,6 @@ const options = {
     'extension-storage/dist/extension': join(root, 'extension-storage/src/main.ts'),
     'extension-access/dist/extension': join(root, 'extension-access/src/main.ts'),
     'extension-rogue/dist/extension': join(root, 'extension-rogue/src/main.ts'),
-    'extension-rogue/dist/boot': join(root, 'extension-rogue/src/boot.ts'),
   },
   outdir: root,
 };
@@ -80,7 +80,7 @@ function serve(dir, port, host, spa = false, shared) {
       res.writeHead(200, {
         'content-type': `${TYPES[extname(file)] ?? 'application/octet-stream'}; charset=utf-8`,
         'cache-control': 'no-store',
-        // Sandboxed extension pages have an opaque origin; they need this to fetch their own worker script.
+        // Extensions start in a sandboxed page with an opaque origin, which needs this to fetch their script.
         'access-control-allow-origin': '*',
       });
       res.end(body);

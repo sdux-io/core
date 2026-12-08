@@ -33,7 +33,9 @@ const manifests: ExtensionManifest[] = [
     // A token for its own sync server.
     tokens: { self: { audience: 'api://notes' } },
   },
-  { id: 'rogue', name: 'Rogue', entry: `${__EXTENSION_ORIGIN__}/extension-rogue/` },
+  // A script, not a page: the portal starts it in a worker itself, so it cannot run on a main thread,
+  // and it may connect only to where its script came from. Nothing about that is up to the extension.
+  { id: 'rogue', name: 'Rogue', script: `${__EXTENSION_ORIGIN__}/extension-rogue/dist/extension.js` },
 ];
 
 /**
@@ -45,7 +47,7 @@ export const catalogue: ExtensionManifest[] = [
   {
     id: 'storage',
     name: 'Storage accounts',
-    entry: `${__EXTENSION_ORIGIN__}/extension-storage/`,
+    script: `${__EXTENSION_ORIGIN__}/extension-storage/dist/extension.js`,
     // The kind of thing it manages. Anyone can now go to an account by type and id; only storage knows its routes.
     resources: {
       'storage.account': { label: 'Storage account', route: '/instances/:id', views: { configuration: '/instances/:id/configuration', access: '/instances/:id/access' } },
@@ -56,7 +58,7 @@ export const catalogue: ExtensionManifest[] = [
   {
     id: 'access',
     name: 'Access control',
-    entry: `${__EXTENSION_ORIGIN__}/extension-access/`,
+    script: `${__EXTENSION_ORIGIN__}/extension-access/dist/extension.js`,
     permits: { embed: { '/resources/:type/:id/assignments': ['storage'] } },
   },
 ];

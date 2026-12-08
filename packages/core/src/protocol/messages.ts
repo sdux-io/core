@@ -207,6 +207,8 @@ export type ActionInvocation = {
  */
 export type BootstrapReady = { sdux: 'ready'; v: 1 };
 export type BootstrapConnect = { sdux: 'connect'; v: 1 };
+/** Sent by the portal's own bootstrap page when it could not start an extension's script. */
+export type BootstrapFailed = { sdux: 'failed'; v: 1; reason?: string };
 
 function isBootstrap(value: unknown, kind: string): boolean {
   return (
@@ -217,6 +219,7 @@ function isBootstrap(value: unknown, kind: string): boolean {
   );
 }
 export const isBootstrapReady = (value: unknown): value is BootstrapReady => isBootstrap(value, 'ready');
+export const isBootstrapFailed = (value: unknown): value is BootstrapFailed => isBootstrap(value, 'failed');
 export const isBootstrapConnect = (value: unknown): value is BootstrapConnect => isBootstrap(value, 'connect');
 
 export function isCompatibleVersion(theirs: string, ours: string = PROTOCOL_VERSION): boolean {
