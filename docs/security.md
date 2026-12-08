@@ -66,8 +66,10 @@ take the portal down.
   choice and the core cannot verify it from outside.
 - **The network policy is the browser's.** What a `script` extension may
   connect to is enforced by the content security policy of the page the
-  portal starts it from, which its worker inherits. This is checked in
-  Chromium by the repository's browser test; check the browsers you support.
+  portal starts it from, which its worker inherits. The
+  repository checks it in Chromium, Firefox and WebKit on every change
+  (`examples/e2e/worker.cjs`). The WebKit there is Playwright's build, not
+  Safari itself, so check Safari if you depend on it.
   A portal page with a policy of its own passes that on to the bootstrap page
   as well, so it must itself allow inline scripts by nonce, `worker-src
   blob:` and the extensions' origins in `connect-src`. An `entry` page is

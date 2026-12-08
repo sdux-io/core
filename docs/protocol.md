@@ -14,6 +14,35 @@ Before any JSON-RPC, the two sides establish a private channel.
 In worker mode the entry page performs steps 2–3 and forwards the port to its
 worker using the same two messages.
 
+### When the manifest gives a `script`
+
+The page in the iframe is the host's own, set as `srcdoc`, and step 1 becomes
+`<iframe sandbox="allow-scripts" srcdoc="…">`. That page carries a content
+security policy in a `<meta>` element:
+
+```
+default-src 'none'; script-src 'nonce-{random}'; worker-src blob:; connect-src {script origin} {manifest.network…}
+```
+
+It fetches `manifest.script` without credentials (and with
+`manifest.integrity`, if given), starts the body as a worker from a blob URL,
+and then relays: the worker's `ready` to the host, and the host's `connect`,
+with its port, to the worker. Steps 2–4 are otherwise unchanged, and the
+worker inherits the policy.
+
+If the script cannot be fetched, does not match its integrity hash, or
+throws while starting, the page posts instead:
+
+```json
+{ "sdux": "failed", "v": 1, "reason": "the script could not be loaded (404)" }
+```
+
+`reason` is text for a developer, at most 300 characters. The host accepts
+it only from that iframe's window and only while it is waiting for `ready`,
+removes the iframe, and fails the load with
+`Extension "{id}" could not be started: {reason}`. The message exists only
+between the host and its own page; an extension never sends it.
+
 ## 2. Messages
 
 JSON-RPC 2.0, one message per `postMessage`, no batches. Both sides can send
