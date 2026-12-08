@@ -128,7 +128,8 @@ export function useSduxLink(to: unknown): SduxLink | undefined {
   if (typeof to !== 'string') return undefined;
   const target = host.resolveLink(extensionId, to);
   if (target.kind === 'invalid') return undefined;
-  if (target.kind === 'internal') {
+  // A resource nobody manages is followed like any place in the portal: it ends on the portal's not-found page.
+  if (target.kind === 'internal' || target.kind === 'missing') {
     const url = target.url;
     return { href: router ? router.href(url) : url, internal: true, navigate: () => void (router ? router.navigate(url) : host.navigate(url)) };
   }

@@ -1,6 +1,7 @@
 export * from './protocol/jsonrpc';
 export * from './protocol/errors';
 export * from './protocol/messages';
+export * from './protocol/resource';
 export * from './rpc/peer';
 export * from './transport/types';
 export * from './transport/message-port';

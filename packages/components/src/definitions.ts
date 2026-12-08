@@ -50,6 +50,34 @@ export const standard = {
   }),
   tab: defineComponent({ type: 'sdux.tab', description: 'A tab; its children are its content. Needs an id.', props: object({ label: string, disabled: boolean }, ['label']) }),
   card: defineComponent({ type: 'sdux.card', props: object({ title: string }) }),
+  page: defineComponent({
+    type: 'sdux.page',
+    description:
+      'A page with a title and, beside its content, a menu of the places within it. Each item is a link; `active` names the one ' +
+      'the page is at. The portal draws the frame, so every page of every extension looks alike. Its children are the content.',
+    props: object(
+      {
+        title: string,
+        subtitle: string,
+        menu: object(
+          {
+            /** What the menu is of, for assistive technology. */
+            label: string,
+            /** The `id` of the item the page is showing. */
+            active: string,
+            items: {
+              type: 'array',
+              maxItems: 50,
+              // `group` puts consecutive items with the same one under that heading.
+              items: object({ id: name, label: string, href: string, group: string }, ['id', 'label', 'href']),
+            },
+          },
+          ['items'],
+        ),
+      },
+      ['title'],
+    ),
+  }),
   // Defined by the core, which runs forms.
   form: formDefinition,
   textInput: defineComponent({
@@ -91,6 +119,15 @@ export const standard = {
   alert: defineComponent({
     type: 'sdux.alert',
     props: object({ text: string, title: string, level: { enum: ['info', 'success', 'warning', 'error'] } }, ['text']),
+    children: 'none',
+  }),
+  status: defineComponent({
+    type: 'sdux.status',
+    description:
+      'Stands in for content that is not there: nothing yet, not found, not allowed, or failed to load. For part of a page; when the whole page is missing, say so in the route reply and the portal draws it.',
+    props: object({ kind: { enum: ['empty', 'notFound', 'forbidden', 'error'] }, title: string, text: string, actionLabel: string }, ['title']),
+    // The one thing the user can do about it: try again, create the first one, ask for access.
+    events: { onAction: { type: 'null' } },
     children: 'none',
   }),
   divider: defineComponent({ type: 'sdux.divider', children: 'none' }),

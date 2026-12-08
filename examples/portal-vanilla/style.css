@@ -35,7 +35,50 @@ body { margin: 0; font: 14px/1.5 system-ui, sans-serif; background: var(--bg); c
 .location { font-family: ui-monospace, monospace; color: var(--muted); }
 .shell { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: calc(100vh - 43px - var(--sdux-devtools-bottom, 0px)); }
 .nav { background: var(--panel); padding: 12px; }
-.nav { border-right: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+.nav { border-right: 1px solid var(--border); display: flex; flex-direction: column; gap: 16px; }
+.ext-list { display: flex; flex-direction: column; gap: 8px; }
+.catalogue { display: grid; gap: 6px; }
+.catalogue h2 { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.catalogue-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.breadcrumbs { flex: 1; min-width: 0; }
+.breadcrumbs ol { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.breadcrumbs li + li::before { content: '›'; margin-right: 6px; color: var(--muted); }
+.breadcrumbs [aria-current='page'] { font-weight: 600; }
+/* Content that is not there: a whole page the portal draws (.outcome), or part of one an extension placed (sdux.status). */
+.status { --tone: var(--muted); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; padding: 40px 24px; min-height: 260px; border-radius: 12px; background: radial-gradient(ellipse at 50% 35%, color-mix(in srgb, var(--tone) 9%, transparent), transparent 70%); }
+.status.forbidden { --tone: #c98a00; }
+.status.error { --tone: var(--danger); }
+.status-icon { width: 56px; height: 56px; margin-bottom: 10px; padding: 14px; border-radius: 50%; background: color-mix(in srgb, var(--tone) 14%, transparent); }
+.status-icon::before { content: ''; display: block; width: 100%; height: 100%; background: var(--tone); -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat; }
+.status.empty { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 13l3-8h12l3 8v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z'/%3E%3Cpath d='M3 13h5l1 2h6l1-2h5'/%3E%3C/svg%3E"); }
+.status.notFound { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-4-4M9 9l4 4M13 9l-4 4'/%3E%3C/svg%3E"); }
+.status.forbidden { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='11' width='14' height='9' rx='2'/%3E%3Cpath d='M8 11V8a4 4 0 0 1 8 0v3M12 15v2'/%3E%3C/svg%3E"); }
+.status.error { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4L2.5 20h19z'/%3E%3Cpath d='M12 10v4M12 17v.01'/%3E%3C/svg%3E"); }
+.status-title { font-weight: 600; font-size: 16px; }
+.status-text { color: var(--muted); max-width: 46ch; }
+.status-message { max-width: 52ch; margin-top: 8px; padding: 8px 12px; border-radius: 8px; background: color-mix(in srgb, var(--tone) 8%, var(--panel)); border: 1px solid color-mix(in srgb, var(--tone) 25%, var(--border)); }
+.status button { margin-top: 14px; }
+/* The whole page is missing: fill what the page would have filled. */
+.status.outcome { min-height: calc(100vh - 43px - 40px - var(--sdux-devtools-bottom, 0px)); padding-bottom: 12vh; }
+.status.outcome .status-icon { width: 88px; height: 88px; padding: 22px; margin-bottom: 16px; }
+.status.outcome .status-title { font-size: 22px; }
+.status.outcome .status-text { font-size: 15px; }
+/* The only thing in a page's content: take the room the content would have had. */
+.page-content > .status:only-child { min-height: calc(100vh - 43px - 190px - var(--sdux-devtools-bottom, 0px)); padding-bottom: 10vh; }
+.unsupported .status-text { margin-top: 4px; }
+.page { display: grid; gap: 16px; }
+.page-header { border-bottom: 1px solid var(--border); padding-bottom: 12px; }
+.page-title { margin: 0; font-size: 22px; }
+.page-subtitle { margin: 2px 0 0; color: var(--muted); }
+.page-body { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 20px; align-items: start; }
+.page-menu { display: grid; gap: 2px; }
+.page-menu ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.page-menu-heading { margin: 10px 0 2px; padding: 0 10px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.page-menu a { display: block; padding: 6px 10px; border-radius: 6px; color: inherit; text-decoration: none; border-left: 3px solid transparent; }
+.page-menu a:hover { background: var(--panel); }
+.page-menu a[aria-current='page'] { background: var(--panel); border-left-color: var(--accent); font-weight: 600; }
+.page-content { min-width: 0; display: grid; gap: 12px; }
+@media (max-width: 700px) { .page-body { grid-template-columns: 1fr; } }
 .surface { padding: 20px; min-width: 0; }
 .empty { color: var(--muted); }
 

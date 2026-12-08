@@ -14,6 +14,7 @@ import {
   type NotifyLevel,
   type OpenParams,
   type OpenResult,
+  type OutcomeStatus,
   type OverlayKind,
   type OverlaySize,
   type PartialRequest,
@@ -144,13 +145,14 @@ export interface OpenedOverlay<T = Json> extends Promise<OverlayResult<T>> {
 
 /**
  * Return the partial's tree, a function that builds it (a live view: it is
- * rendered again whenever state it reads changes), `{ notFound: true }`, or
+ * rendered again whenever state it reads changes), `{ notFound: true }` or
+ * `{ status: 'forbidden' | 'error' | 'notFound', message }` when there is nothing to show, or
  * nothing after rendering to `surface` yourself.
  */
 export type PartialHandler<Params = Record<string, string>> = (
   partial: PartialContext<Params>,
 ) => PartialContent | Promise<PartialContent>;
-export type PartialContent = SduxNode | (() => SduxNode) | { notFound: true } | void;
+export type PartialContent = SduxNode | (() => SduxNode) | { notFound: true; message?: string } | { status: OutcomeStatus; message?: string } | void;
 
 export interface GetTokenOptions {
   scopes?: string[];
@@ -403,7 +405,11 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
         if (typeof result === 'function') {
           disposers.push(() => live.drop(surface));
           await live.view(surface, result);
-        } else if (result && 'notFound' in result) return { notFound: true };
+        } else if (result && !('type' in result)) {
+          // Nothing to show: pass on why, and what to tell the user.
+          const status = 'status' in result ? result.status : 'notFound';
+          return { status, ...(result.message === undefined ? {} : { message: result.message }) };
+        }
         else if (result) await peer.request(HostMethod.Render, { surface, tree: result });
         return {};
       }

@@ -26,6 +26,8 @@ export type StandardComponents = {
   /** A tab; its children are the tab's content. */
   'sdux.tab': PropsOf<typeof standard.tab>;
   'sdux.card': PropsOf<typeof standard.card>;
+  /** A titled page with an optional side menu of links; `menu.active` is the id of the current item. Children are the content. */
+  'sdux.page': PropsOf<typeof standard.page>;
   /** `onChange` event: `{ value: string }`. */
   'sdux.text-input': PropsOf<typeof standard.textInput>;
   /** Produces a number, or nothing when empty. `onChange` event: `{ value: number | null }`. */
@@ -39,6 +41,8 @@ export type StandardComponents = {
   /** Either navigates to `href` or fires `onClick` (event: `null`, or `{ values }` inside an `sdux.form`). */
   'sdux.link': PropsOf<typeof standard.link>;
   'sdux.alert': PropsOf<typeof standard.alert>;
+  /** `onAction` event: `null`. Shown as a button labelled `actionLabel`. */
+  'sdux.status': PropsOf<typeof standard.status>;
   'sdux.divider': PropsOf<typeof standard.divider>;
 };
 

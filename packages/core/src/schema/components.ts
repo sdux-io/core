@@ -25,7 +25,7 @@ export type CoreComponents = {
    * does not cross the boundary in either direction.
    *
    * The embedding extension sends only these two props. In the tree the
-   * portal receives, the host has added `status` (and `error`) and placed the
+   * portal receives, the host has added `status` (with `message` and `error`) and placed the
    * other extension's tree in `children`. Everything below this node belongs
    * to `extension`: its actions, its links, its form state.
    */
@@ -33,7 +33,7 @@ export type CoreComponents = {
 };
 
 /** `status` the host sets on an `sdux.partial` node in the tree it gives the portal. */
-export type PartialStatus = 'loading' | 'ready' | 'notFound' | 'error';
+export type PartialStatus = 'loading' | 'ready' | 'notFound' | 'forbidden' | 'error';
 
 /**
  * Props any node inside an `sdux.form` may carry. Each is a JSON Schema

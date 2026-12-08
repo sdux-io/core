@@ -96,8 +96,8 @@ The first request must be `sdux.handshake`; everything else is refused until it 
 | --- | --- | --- |
 | `sdux.ping` | request | none; any result counts as alive |
 | `sdux.shutdown` | notification | `{ reason? }` |
-| `sdux.route` | request | `{ path, query, state }`; result `{ title?, notFound? }` |
-| `sdux.partial` | request | `{ surface, pattern?, path, query, embedder, overlay? }`; result `{ notFound? }`. `pattern` is absent when the extension asked for its own partial. See [partials.md](partials.md) |
+| `sdux.route` | request | `{ path, query, state }`; result `{ title?, breadcrumbs?, notFound?, status?, message? }`, where a breadcrumb is `{ label, href? }` and `status` is `notFound`, `forbidden` or `error` |
+| `sdux.partial` | request | `{ surface, pattern?, path, query, embedder, overlay? }`; result `{ notFound?, status?, message? }`. `pattern` is absent when the extension asked for its own partial. See [partials.md](partials.md) |
 | `sdux.partialDisposed` | notification | `{ surface }` |
 | `sdux.closed` | notification | `{ overlay, dismissed, value? }`, to the extension that opened the overlay |
 | `sdux.channelOpen` | notification | `{ channel }`; a portal component started listening |
@@ -163,7 +163,7 @@ A request for an action returns whatever the extension's handler returned.
 `sdux.form` uses this for the submit result: `{ ok?, errors?, formError? }`.
 
 Props must be plain JSON. String props whose key is `href`, `src`, `url` (or
-ends in `Href`/`Src`/`Url`) must be relative or use `http`, `https`, `mailto` or `tel`.
+ends in `Href`/`Src`/`Url`) must be relative or use `http`, `https`, `mailto`, `tel`, or `resource` (a [resource link](routing.md#resources-going-somewhere-by-type-and-id), which the host resolves).
 
 ## 6. Errors
 

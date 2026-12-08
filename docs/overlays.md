@@ -115,7 +115,7 @@ host.closeOverlay(id);
 ```
 
 - `overlay` fires when an overlay opens and again whenever its content or
-  status changes. `status` is `loading`, `ready`, `notFound` or `error`, as
+  status changes. `status` is `loading`, `ready`, `notFound`, `forbidden` or `error` (with the owner's `message` for the user, if it gave one), as
   for partials; `tree` is present once it is `ready`.
 - Everything in `tree` belongs to `extensionId`, the content's owner: send
   its actions there with `host.invoke(state.extensionId, action, event)`.

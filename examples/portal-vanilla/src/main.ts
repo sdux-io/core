@@ -1,6 +1,8 @@
-import { bindHistory, type OverlayState } from '@sdux/core/host';
+import type { OutcomeStatus, ResourceRef } from '@sdux/core';
+import { bindHistory, type OverlayState, type RouteCrumb } from '@sdux/core/host';
 import { mountDevtools } from '@sdux/devtools';
-import { createExampleHost } from '../../portal-shared/host';
+import { addApplication, catalogue, createExampleHost, removeApplication } from '../../portal-shared/host';
+import { describeOutcome, type OutcomePage } from '../../portal-shared/outcome';
 import { createSurfaceRenderer, type RenderHandlers, type SurfaceRenderer } from './renderer';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -9,6 +11,8 @@ const nav = $('nav');
 const toasts = $('toasts');
 const overlayRoot = $('overlays');
 const locationLabel = $('location');
+const breadcrumbs = $('breadcrumbs');
+const catalogueList = $('catalogue');
 
 const host = createExampleHost();
 
@@ -31,8 +35,9 @@ function handlersFor(extensionId: string): RenderHandlers {
       link: (to) => {
         const target = host.resolveLink(extensionId, to);
         if (target.kind === 'invalid') return undefined;
-        return target.kind === 'internal'
-          ? { href: router.href(target.url), internal: true }
+        // A resource nobody manages is followed like any place in the portal: it ends on the not-found page.
+        return target.kind === 'internal' || target.kind === 'missing'
+          ? { href: router.href(target.url), internal: true, to: target.url }
           : { href: target.url, internal: false };
       },
       navigate: (href) => void router.navigate(href),
@@ -64,19 +69,44 @@ function keepingFocus(redraw: () => void): void {
   if (caret !== null && next instanceof HTMLInputElement) next.setSelectionRange(caret, caret);
 }
 
-let notFound = false;
+/** Why there is no page to show, if there is not: set when the route starts and again when its owner answers. */
+let outcome: { status?: OutcomeStatus; message?: string; resource?: ResourceRef } = {};
+
+/**
+ * A page that is missing, not allowed or failed. It is the portal's to draw,
+ * so it looks the same whichever extension it happened in; the extension
+ * contributes one sentence, shown as plain text.
+ */
+function outcomePage(page: OutcomePage): HTMLElement {
+  const box = Object.assign(document.createElement('div'), { className: `status outcome ${page.kind}` });
+  box.dataset.outcome = page.kind;
+  box.setAttribute('role', page.kind === 'error' ? 'alert' : 'status');
+  const icon = Object.assign(document.createElement('div'), { className: 'status-icon' });
+  icon.setAttribute('aria-hidden', 'true');
+  box.append(
+    icon,
+    Object.assign(document.createElement('div'), { className: 'status-title', textContent: page.title }),
+    Object.assign(document.createElement('div'), { className: 'status-text', textContent: page.text }),
+  );
+  if (page.message !== undefined) box.append(Object.assign(document.createElement('div'), { className: 'status-message', textContent: page.message }));
+  if (page.retry) {
+    const retry = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Try again' });
+    // The same URL again: the owner is started if it has stopped, and handed the route afresh.
+    retry.addEventListener('click', () => void router.navigate(host.location?.url ?? '/', { replace: true }));
+    box.append(retry);
+  }
+  return box;
+}
 
 /** Draw the main surface for whichever extension owns the current URL. */
 function show(): void {
   const tree = current ? host.getTree(current, 'main') : undefined;
-  const message = notFound
-    ? `Nothing lives at ${host.location?.url ?? 'this address'}.`
-    : !current
-      ? 'Open an extension from the left.'
-      : !tree
-        ? `“${current}” has nothing on screen.`
-        : undefined;
-  if (message !== undefined) {
+  const url = host.location?.url;
+  const page = current === undefined && url === '/' ? undefined : describeOutcome(host, { ...outcome, ...(url === undefined ? {} : { url }) });
+  const message = !current ? 'Open an extension from the left.' : !tree ? `“${current}” has nothing on screen.` : undefined;
+  if (page) {
+    main.replaceChildren(outcomePage(page));
+  } else if (message !== undefined) {
     main.replaceChildren(Object.assign(document.createElement('p'), { className: 'empty', textContent: message }));
   } else {
     const extensionId = current!;
@@ -110,6 +140,55 @@ function renderNav(): void {
       return item;
     }),
   );
+  renderCatalogue();
+}
+
+/** Applications that can be added to the portal, or taken away again, while it runs. */
+function renderCatalogue(): void {
+  const registered = new Set(host.list().map(({ manifest }) => manifest.id));
+  catalogueList.replaceChildren(
+    Object.assign(document.createElement('h2'), { textContent: 'Catalogue' }),
+    ...catalogue.map((manifest) => {
+      const item = document.createElement('div');
+      item.className = 'catalogue-item';
+      item.dataset.catalogue = manifest.id;
+      const here = registered.has(manifest.id);
+      const button = Object.assign(document.createElement('button'), { type: 'button', textContent: here ? 'Remove' : 'Add' });
+      button.setAttribute('aria-label', `${here ? 'Remove' : 'Add'} ${manifest.name ?? manifest.id}`);
+      button.addEventListener('click', () => (here ? removeApplication(host, manifest.id) : addApplication(host, manifest.id)));
+      item.append(Object.assign(document.createElement('span'), { textContent: manifest.name ?? manifest.id }), button);
+      return item;
+    }),
+  );
+}
+
+/**
+ * Where the user is: the portal, then the application, then whatever trail
+ * the application gave for this page. The first two are the portal's own.
+ */
+let trail: RouteCrumb[] = [];
+function renderBreadcrumbs(): void {
+  const mount = current ? host.list().find(({ manifest }) => manifest.id === current)?.manifest.mount : undefined;
+  const crumbs: RouteCrumb[] = [{ label: 'Home', url: '/' }, ...(current ? [{ label: nameOf(current), url: mount }] : []), ...trail];
+  const list = document.createElement('ol');
+  crumbs.forEach(({ label, url }, index) => {
+    const item = document.createElement('li');
+    // The last one is where the user already is.
+    if (url === undefined || index === crumbs.length - 1) {
+      item.textContent = label;
+      if (index === crumbs.length - 1) item.setAttribute('aria-current', 'page');
+    } else {
+      const link = Object.assign(document.createElement('a'), { href: router.href(url), textContent: label });
+      link.addEventListener('click', (event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+        event.preventDefault();
+        void router.navigate(url);
+      });
+      item.append(link);
+    }
+    list.append(item);
+  });
+  breadcrumbs.replaceChildren(list);
 }
 
 // ---- overlays -------------------------------------------------------------
@@ -156,9 +235,17 @@ function showOverlay(state: OverlayState): void {
     overlayViews.set(state.id, view);
   }
   const placeholder =
-    state.status === 'loading' ? 'Loading…' : state.status === 'notFound' ? 'Nothing to show.' : state.status === 'error' ? 'This could not be loaded.' : undefined;
+    state.status === 'loading'
+      ? 'Loading…'
+      : state.status === 'notFound'
+        ? 'Nothing to show.'
+        : state.status === 'forbidden'
+          ? 'You do not have access to this.'
+          : state.status === 'error'
+            ? 'This could not be loaded.'
+            : undefined;
   if (state.tree) view.body.replaceChildren(view.renderer.render(state.tree));
-  else view.body.replaceChildren(Object.assign(document.createElement('p'), { className: 'empty', textContent: placeholder ?? '' }));
+  else view.body.replaceChildren(Object.assign(document.createElement('p'), { className: 'empty', textContent: [placeholder, state.message].filter(Boolean).join(' ') }));
 }
 
 host.on('overlay', showOverlay);
@@ -180,19 +267,28 @@ host.on('dispose', ({ extensionId }) => {
   if (extensionId === current) show();
 });
 host.on('status', () => renderNav());
+// An application was taken out of the portal. One being added is a `status` event.
+host.on('unregistered', ({ extensionId }) => {
+  renderers.delete(extensionId);
+  renderNav();
+});
 // The URL decides which extension is on screen.
-host.on('route', ({ url, extensionId }) => {
+host.on('route', ({ url, extensionId, resource }) => {
   current = extensionId;
-  notFound = extensionId === undefined && url !== '/';
+  // Nobody owns the URL: that is known at once. Otherwise the owner has yet to answer.
+  outcome = extensionId === undefined ? { status: 'notFound', ...(resource ? { resource } : {}) } : {};
   locationLabel.textContent = url;
+  trail = [];
+  renderBreadcrumbs();
   show();
 });
-host.on('routed', ({ extensionId, title, notFound: missing }) => {
+host.on('routed', ({ title, breadcrumbs: crumbs, status, message, resource }) => {
+  trail = crumbs ?? [];
+  renderBreadcrumbs();
   document.title = title ? `${title} · SDUX reference portal` : 'SDUX reference portal';
-  if (extensionId !== undefined && missing !== notFound) {
-    notFound = missing;
-    show();
-  }
+  const before = outcome;
+  outcome = { ...(status ? { status } : {}), ...(message === undefined ? {} : { message }), ...(resource ? { resource } : {}) };
+  if (before.status !== outcome.status || before.message !== outcome.message) show();
 });
 host.on('notify', ({ message }) => {
   const toast = Object.assign(document.createElement('div'), { className: 'toast', textContent: message });

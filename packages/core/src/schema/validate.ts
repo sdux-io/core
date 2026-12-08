@@ -29,7 +29,8 @@ export interface ValidateOptions {
 
 const TYPE_PATTERN = /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$/;
 const URL_KEY_PATTERN = /^(href|src|url)$|(Href|Src|Url)$/;
-const SAFE_SCHEMES = new Set(['http:', 'https:', 'mailto:', 'tel:']);
+// `resource:` never reaches a browser as it is: the host turns it into a portal URL, or the link goes nowhere.
+const SAFE_SCHEMES = new Set(['http:', 'https:', 'mailto:', 'tel:', 'resource:']);
 const MAX_PROP_DEPTH = 64;
 /** Props that hold a JSON Schema the portal will evaluate. */
 const SCHEMA_PROPS = new Set(['schema', 'visibleWhen', 'enabledWhen']);

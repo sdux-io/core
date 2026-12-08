@@ -7,8 +7,8 @@ import { standard, standardDefinitions, STANDARD_COMPONENT_TYPES, ui } from '../
 
 describe('the standard vocabulary', () => {
   it('has a definition and a builder for every type', () => {
-    expect(STANDARD_COMPONENT_TYPES).toHaveLength(17);
-    expect(new Set(STANDARD_COMPONENT_TYPES).size).toBe(17);
+    expect(STANDARD_COMPONENT_TYPES).toHaveLength(19);
+    expect(new Set(STANDARD_COMPONENT_TYPES).size).toBe(19);
     expect(Object.keys(ui).sort()).toEqual(Object.keys(standard).sort());
     for (const type of STANDARD_COMPONENT_TYPES) expect(type.startsWith('sdux.')).toBe(true);
   });

@@ -12,7 +12,8 @@ export interface RenderHandlers {
   /** Fire an action. Resolved by the portal to `host.invoke(extensionId, action, event)`. */
   invoke(action: SduxAction, event?: Json): Promise<Json>;
   /** Resolve an extension-written link to a real `href`, and say whether the portal should handle the click itself. */
-  link(to: string): { href: string; internal: boolean } | undefined;
+  /** `to`: what to hand `navigate` for an internal link, when that is not the `href`. */
+  link(to: string): { href: string; internal: boolean; to?: string } | undefined;
   /** Go to a portal URL returned by `link`. */
   navigate(href: string): void;
 }
@@ -182,6 +183,54 @@ export const components = createComponentRegistry<Component>({
     return root;
   },
 
+  'sdux.page': (node, context) => {
+    const root = el('section', 'page');
+    const header = el('header', 'page-header');
+    header.append(el('h1', 'page-title', str(node.props?.title)));
+    if (node.props?.subtitle) header.append(el('p', 'page-subtitle', str(node.props.subtitle)));
+    const body = el('div', 'page-body');
+    const menu = node.props?.menu;
+    const items = typeof menu === 'object' && menu !== null && !Array.isArray(menu) && Array.isArray(menu.items) ? menu.items : [];
+    if (items.length > 0) {
+      const nav = el('nav', 'page-menu');
+      nav.setAttribute('aria-label', str((menu as { label?: unknown }).label, 'Page menu'));
+      let group: string | undefined;
+      let list: HTMLElement | undefined;
+      for (const item of items) {
+        if (typeof item !== 'object' || item === null || Array.isArray(item) || typeof item.href !== 'string') continue;
+        // Consecutive items of one group share a heading.
+        if (!list || str(item.group) !== group) {
+          group = str(item.group);
+          const section = el('div', 'page-menu-group');
+          if (group) section.append(el('div', 'page-menu-heading', group));
+          section.append((list = el('ul')));
+          nav.append(section);
+        }
+        const link = el('a', undefined, str(item.label));
+        const resolved = context.link(item.href);
+        link.href = resolved && isSafeUrl(resolved.href) ? resolved.href : '#';
+        link.rel = 'noopener noreferrer';
+        link.dataset.item = str(item.id);
+        if (resolved && !resolved.internal) link.target = '_blank';
+        if (item.id === (menu as { active?: unknown }).active) link.setAttribute('aria-current', 'page');
+        link.addEventListener('click', (event) => {
+          if (!resolved?.internal || event.metaKey || event.ctrlKey || event.shiftKey) return;
+          event.preventDefault();
+          context.navigate(resolved.to ?? resolved.href);
+        });
+        const entry = el('li');
+        entry.append(link);
+        list.append(entry);
+      }
+      body.append(nav);
+    }
+    const content = el('div', 'page-content');
+    content.append(...renderChildren(node, context));
+    body.append(content);
+    root.append(header, body);
+    return root;
+  },
+
   'sdux.form': (node, context) => {
     const key = context.scope + (node.id ?? `form-${context.forms.anonymous++}`);
     let binding = context.forms.active.get(key);
@@ -326,7 +375,7 @@ export const components = createComponentRegistry<Component>({
         void context.invoke(target, context.form?.controller.actionEvent() ?? null).catch(() => {});
       } else if (resolved?.internal && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
         event.preventDefault();
-        context.navigate(resolved.href);
+        context.navigate(resolved.to ?? resolved.href);
       }
     });
     return link;
@@ -337,6 +386,26 @@ export const components = createComponentRegistry<Component>({
     root.setAttribute('role', 'status');
     if (node.props?.title) root.append(el('div', 'alert-title', str(node.props.title)));
     root.append(el('div', undefined, str(node.props?.text)));
+    return root;
+  },
+
+  // Content that is not there. The words are the extension's; how each kind looks is the portal's.
+  'sdux.status': (node, context) => {
+    const kind = str(node.props?.kind, 'empty');
+    const root = el('div', `status ${kind}`);
+    root.setAttribute('role', kind === 'error' ? 'alert' : 'status');
+    root.dataset.kind = kind;
+    // Empty: the stylesheet gives each kind its picture.
+    const icon = el('div', 'status-icon');
+    icon.setAttribute('aria-hidden', 'true');
+    root.append(icon, el('div', 'status-title', str(node.props?.title)));
+    if (node.props?.text) root.append(el('div', 'status-text', str(node.props.text)));
+    if (node.props?.actionLabel && node.props.onAction) {
+      const button = el('button', undefined, str(node.props.actionLabel));
+      button.type = 'button';
+      on(button, 'click', node.props.onAction, context, () => null);
+      root.append(button);
+    }
     return root;
   },
 
@@ -360,8 +429,12 @@ export const components = createComponentRegistry<Component>({
     } else if (status === 'loading') {
       root.append(el('p', 'muted', 'Loading…'));
     } else {
-      const reason = status === 'notFound' ? 'has nothing to show here' : 'could not be shown';
-      root.append(el('div', 'unsupported', `“${owner}” ${reason}.`));
+      const reason = status === 'notFound' ? 'has nothing to show here' : status === 'forbidden' ? 'does not let you see this' : 'could not be shown';
+      const box = el('div', 'unsupported', `“${owner}” ${reason}.`);
+      box.dataset.status = str(status);
+      // What the owner wants the user told, as plain text.
+      if (node.props?.message) box.append(el('div', 'status-text', str(node.props.message)));
+      root.append(box);
     }
     return root;
   },

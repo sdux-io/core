@@ -1,4 +1,5 @@
 import type { Json } from '../protocol/jsonrpc';
+import { isResourceLink, parseResourceLink } from '../protocol/resource';
 import type { RouteOutcome, SduxHost } from './host';
 
 export interface HistoryOptions {
@@ -32,12 +33,21 @@ export function bindHistory(host: SduxHost, options: HistoryOptions = {}): Histo
     const path = location.pathname.startsWith(base) ? location.pathname.slice(base.length) : location.pathname;
     return (path || '/') + location.search + location.hash;
   };
-  const href = (url: string): string => (mode === 'hash' ? `#${url}` : base + url);
+  const address = (url: string): string => (mode === 'hash' ? `#${url}` : base + url);
+  /** A `resource:` link as the portal URL of its owner's page, if somebody manages that type. */
+  const owned = (url: string): string | undefined => {
+    const ref = isResourceLink(url) ? parseResourceLink(url) : undefined;
+    return ref && host.resolveResource(ref)?.url;
+  };
+  // A resource nobody manages has no URL of its own: a link to it points at the page it is on.
+  const href = (url: string): string => (isResourceLink(url) ? address(owned(url) ?? read()) : address(url));
   const stored = (): Json | undefined => (history.state as { sdux?: Json } | null)?.sdux;
 
   const go = (url: string, extra: { replace?: boolean; state?: Json } = {}): Promise<RouteOutcome> => {
-    const target = host.resolve(url)?.url ?? url;
+    const target = isResourceLink(url) ? (owned(url) ?? url) : (host.resolve(url)?.url ?? url);
     const entry = extra.state === undefined ? null : { sdux: extra.state };
+    // Going to a resource nobody manages is a step in history like any other, so Back leaves the
+    // not-found page; the address stays, there being none for it.
     if (extra.replace) history.replaceState(entry, '', href(target));
     else history.pushState(entry, '', href(target));
     return host.navigate(target, extra.state === undefined ? {} : { state: extra.state });
@@ -47,11 +57,12 @@ export function bindHistory(host: SduxHost, options: HistoryOptions = {}): Histo
     const state = stored();
     void host.navigate(read(), state === undefined ? {} : { state });
   };
+
   window.addEventListener('popstate', onPop);
 
   const stop = host.on('navigate', ({ extensionId, target, replace, state }) => {
     if (target.kind === 'external') options.onExternal?.(target.url, extensionId);
-    else if (target.kind === 'internal') void go(target.url, { replace, ...(state === undefined ? {} : { state }) });
+    else if (target.kind === 'internal' || target.kind === 'missing') void go(target.url, { replace, ...(state === undefined ? {} : { state }) });
   });
 
   onPop(); // route whatever URL the page was opened on

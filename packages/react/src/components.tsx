@@ -108,6 +108,70 @@ const Card: SduxComponent = ({ node, root, children }) => (
   </section>
 );
 
+interface MenuItem {
+  id: string;
+  label: string;
+  href: string;
+  group?: string;
+}
+
+/** One entry of a page's menu: a real link the portal follows itself. */
+function PageMenuLink({ item, active }: { item: MenuItem; active: boolean }) {
+  const link = useSduxLink(item.href);
+  const click = (event: MouseEvent) => {
+    if (!link?.internal || event.metaKey || event.ctrlKey || event.shiftKey) return;
+    event.preventDefault();
+    link.navigate();
+  };
+  return (
+    <li>
+      <a href={link?.href ?? '#'} rel="noopener noreferrer" target={link && !link.internal ? '_blank' : undefined} aria-current={active ? 'page' : undefined} data-item={item.id} onClick={click}>
+        {item.label}
+      </a>
+    </li>
+  );
+}
+
+const Page: SduxComponent = ({ node, root, children }) => {
+  const menu = isRecord(node.props?.menu) ? node.props.menu : undefined;
+  const items = (Array.isArray(menu?.items) ? menu.items : []).filter(
+    (item): item is Json & MenuItem => isRecord(item) && typeof item.id === 'string' && typeof item.label === 'string' && typeof item.href === 'string',
+  );
+  // Consecutive items of one group share a heading.
+  const groups: { name: string; items: MenuItem[] }[] = [];
+  for (const item of items) {
+    const name = str(item.group);
+    const last = groups[groups.length - 1];
+    if (last && last.name === name) last.items.push(item);
+    else groups.push({ name, items: [item] });
+  }
+  return (
+    <section className="page" {...root}>
+      <header className="page-header">
+        <h1 className="page-title">{str(node.props?.title)}</h1>
+        {node.props?.subtitle ? <p className="page-subtitle">{str(node.props.subtitle)}</p> : null}
+      </header>
+      <div className="page-body">
+        {items.length > 0 ? (
+          <nav className="page-menu" aria-label={str(menu?.label, 'Page menu')}>
+            {groups.map((group, index) => (
+              <div key={index} className="page-menu-group">
+                {group.name ? <div className="page-menu-heading">{group.name}</div> : null}
+                <ul>
+                  {group.items.map((item) => (
+                    <PageMenuLink key={item.id} item={item} active={item.id === menu?.active} />
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </nav>
+        ) : null}
+        <div className="page-content">{children}</div>
+      </div>
+    </section>
+  );
+};
+
 const Form: SduxComponent = ({ node, root, children }) => {
   const binding = useSduxFormBinding(node);
   return (
@@ -350,6 +414,25 @@ const Alert: SduxComponent = ({ node, root }) => (
   </div>
 );
 
+// Content that is not there. The words are the extension's; how each kind looks is the portal's.
+const Status: SduxComponent = ({ node, root }) => {
+  const invoke = useSduxAction();
+  const kind = str(node.props?.kind, 'empty');
+  return (
+    <div className={`status ${kind}`} role={kind === 'error' ? 'alert' : 'status'} data-kind={kind} {...root}>
+      {/* Empty: a stylesheet gives each kind its picture. */}
+      <div className="status-icon" aria-hidden="true" />
+      <div className="status-title">{str(node.props?.title)}</div>
+      {node.props?.text ? <div className="status-text">{str(node.props.text)}</div> : null}
+      {node.props?.actionLabel && node.props.onAction ? (
+        <button type="button" onClick={() => void invoke(node.props?.onAction, null).catch(() => {})}>
+          {str(node.props.actionLabel)}
+        </button>
+      ) : null}
+    </div>
+  );
+};
+
 const Divider: SduxComponent = ({ root }) => <hr {...root} />;
 
 // A slot filled by another extension. Below this node everything belongs to
@@ -366,8 +449,10 @@ const Partial: SduxComponent = ({ node, root, children }) => {
       ) : status === 'loading' ? (
         <p className="muted">Loading…</p>
       ) : (
-        <div className="unsupported">
-          “{owner}” {status === 'notFound' ? 'has nothing to show here' : 'could not be shown'}.
+        <div className="unsupported" data-status={str(status)}>
+          “{owner}” {status === 'notFound' ? 'has nothing to show here' : status === 'forbidden' ? 'does not let you see this' : 'could not be shown'}.
+          {/* What the owner wants the user told, as plain text. */}
+          {node.props?.message ? <div className="status-text">{str(node.props.message)}</div> : null}
         </div>
       )}
     </div>
@@ -383,6 +468,7 @@ export const standardComponents: SduxComponents = {
   'sdux.tabs': Tabs,
   'sdux.tab': Tab,
   'sdux.card': Card,
+  'sdux.page': Page,
   'sdux.form': Form,
   'sdux.text-input': TextInput,
   'sdux.number-input': NumberInput,
@@ -391,6 +477,7 @@ export const standardComponents: SduxComponents = {
   'sdux.table': Table,
   'sdux.link': Link,
   'sdux.alert': Alert,
+  'sdux.status': Status,
   'sdux.divider': Divider,
   'sdux.partial': Partial,
 };

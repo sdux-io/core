@@ -38,7 +38,12 @@ const texts: [type: string, node: (text: string) => SduxNode, extra?: string[]][
   ['sdux.button', (label) => ui.button({ id: 'node', label })],
   ['sdux.link', (text) => ui.link({ id: 'node', text, href: 'https://example.com/' })],
   ['sdux.alert', (text) => ui.alert({ id: 'node', text, title: `Title ${text}` })],
+  ['sdux.status', (title) => ui.status({ id: 'node', kind: 'notFound', title, text: `About ${title}` })],
   ['sdux.card', (title) => ui.card({ id: 'node', title }, [ui.text({ text: `Inside ${title}` })])],
+  [
+    'sdux.page',
+    (title) => ui.page({ id: 'node', title, subtitle: `About ${title}`, menu: { items: [{ id: 'one', label: `Item ${title}`, href: 'one', group: `Group ${title}` }] } }, [ui.text({ text: `Inside ${title}` })]),
+  ],
   ['sdux.text-input', (label) => ui.textInput({ id: 'node', name: 'a', label })],
   ['sdux.number-input', (label) => ui.numberInput({ id: 'node', name: 'a', label })],
   ['sdux.checkbox', (label) => ui.checkbox({ id: 'node', name: 'a', label })],
@@ -51,8 +56,9 @@ const texts: [type: string, node: (text: string) => SduxNode, extra?: string[]][
   ],
 ];
 const expected = (type: string, text: string, extra: string[] = []) => {
-  const prefix = { 'sdux.alert': 'Title', 'sdux.card': 'Inside', 'sdux.select': 'Option', 'sdux.tabs': 'Inside', 'sdux.table': 'Column' }[type];
-  return [text, ...(prefix ? [`${prefix} ${text}`] : []), ...extra];
+  const also = (type === 'sdux.page' ? ['About', 'Item', 'Group'] : type === 'sdux.status' ? ['About'] : []).map((word) => `${word} ${text}`);
+  const prefix = { 'sdux.alert': 'Title', 'sdux.card': 'Inside', 'sdux.page': 'Inside', 'sdux.select': 'Option', 'sdux.tabs': 'Inside', 'sdux.table': 'Column' }[type];
+  return [text, ...(prefix ? [`${prefix} ${text}`] : []), ...also, ...extra];
 };
 
 export const standardConformance: ConformanceCase[] = [
@@ -123,6 +129,23 @@ export const standardConformance: ConformanceCase[] = [
     await t.driver.click(t.node('more'));
     const event = await t.fired('clicked');
     t.check(event === null, `outside a form the event should be null, not ${show(event)}`);
+  }),
+
+  test('sdux.page marks the menu item it is at, and links each item to its place', async (t) => {
+    const page = (active?: string) =>
+      ui.stack({}, [
+        ui.page({ id: 'page', title: 'Account 42', menu: { ...(active ? { active } : {}), items: [{ id: 'overview', label: 'Overview', href: 'accounts/42' }, { id: 'keys', label: 'Access keys', href: 'accounts/42/keys' }] } }, [
+          ui.text({ id: 'content', text: 'The content.' }),
+        ]),
+      ]);
+    const current = () => [...t.node('page').querySelectorAll('[aria-current="page"]')].map((element) => element.textContent?.trim());
+    await t.render(page('keys'));
+    t.check(show(current()) === show(['Access keys']), `the active item should be the one marked aria-current="page"; marked: ${show(current())}`);
+    const links = [...t.node('page').querySelectorAll('a')].map((link) => link.getAttribute('href') ?? '');
+    t.check(links.length === 2 && links[1]!.endsWith('/page/accounts/42/keys'), `each item should be a link to its href, resolved against the extension's mount; the links are ${show(links)}`);
+    t.check(t.visible('content'), 'the content should be drawn beside the menu');
+    await t.render(page());
+    t.check(current().length === 0, `with no \`active\`, no item should be marked; marked: ${show(current())}`);
   }),
 
   test('sdux.tabs shows the active tab only, and the first when none is named', async (t) => {
