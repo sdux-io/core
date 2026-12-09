@@ -22,3 +22,5 @@ The first release.
 - **`@sdux/devtools`**: a debugging panel for any portal.
 - **`@sdux/testing`**: test an extension against a real host, without a
   browser.
+- **`@sdux/dev`**: `sdux-dev`, a local portal to preview an extension in
+  while building it.

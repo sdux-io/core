@@ -95,6 +95,7 @@ touch the portal's DOM, styles, cookies or other extensions.
 npm install @sdux/core @sdux/components
 npm install @sdux/react                # optional: for a portal written in React
 npm install --save-dev @sdux/testing   # optional: to test an extension
+npm install --save-dev @sdux/dev       # optional: to preview an extension in a local portal
 ```
 
 The packages are ESM-only, ship their own TypeScript types and need Node 20 or
@@ -152,6 +153,11 @@ expect(portal.notifications).toMatchObject([{ message: 'Saved' }]);
 ```
 
 More in [docs/testing.md](docs/testing.md).
+
+And look at it in a portal on your own machine. `npx sdux-dev dist/extension.js`
+(from `@sdux/dev`) serves a real portal that starts your built script in a
+worker, reloads it when it is rebuilt and shows anything the portal refuses:
+[docs/preview.md](docs/preview.md).
 
 ### Write a portal
 
@@ -394,6 +400,7 @@ More in [docs/tokens.md](docs/tokens.md).
 | `@sdux/core/extension` | `connect`, `startWorker`, `h` / `builder`, route patterns |
 | `@sdux/core/testing` | For portal authors: an in-process connector, and `conformance`, the harness that checks a renderer against component contracts |
 | `@sdux/testing` | For extension authors: `createTestPortal`, a real host in the test process to route, click, fill forms and check outcomes against, with no browser |
+| `@sdux/dev` | For extension authors: `sdux-dev`, a local portal to preview an extension in, with reload on rebuild |
 | `@sdux/components` | The standard vocabulary: `standardDefinitions`, `ui` builders, prop types |
 | `@sdux/components/conformance` | `standardConformance`: the cases a renderer of the standard vocabulary must pass |
 | `@sdux/yjs` | Yjs documents over channels: `shareDoc` and `watch` for extensions, `bindDoc` for portals, `useSduxDoc` for React |
@@ -445,6 +452,7 @@ there shows only the summary, which still follows the document.
 | [docs/security.md](docs/security.md) | Isolation model and what a portal must do |
 | [docs/components.md](docs/components.md) | Component contracts: defining, checking, versioning and sharing them |
 | [docs/testing.md](docs/testing.md) | Testing an extension without a browser or a portal, in its own CI |
+| [docs/preview.md](docs/preview.md) | Previewing an extension in a local portal while building it |
 | [docs/conformance.md](docs/conformance.md) | Checking that a renderer honours the contracts it offers |
 | [docs/methods.md](docs/methods.md) | Method contracts: checked calls between extensions and the portal |
 | [docs/forms.md](docs/forms.md) | Schemas across the boundary, validation tiers, conditional elements |

@@ -4,7 +4,9 @@
   "license": "MIT",
   "type": "module",
   "packageManager": "pnpm@10.28.0",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "build": "pnpm -r build",
     "test": "pnpm -r test",
@@ -13,7 +15,8 @@
     "e2e": "pnpm --filter sdux-examples e2e",
     "e2e:worker": "pnpm --filter sdux-examples e2e:worker",
     "check:packages": "node scripts/check-packages.mjs",
-    "version:set": "node scripts/version.mjs"
+    "version:set": "node scripts/version.mjs",
+    "e2e:preview": "pnpm --filter @sdux/dev build && pnpm --filter sdux-examples e2e:preview"
   },
   "devDependencies": {
     "typescript": "^5.9.0"

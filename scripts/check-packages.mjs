@@ -73,6 +73,7 @@ import { createTestPortal, type TestPortal } from '@sdux/testing';
 import { SduxProvider } from '@sdux/react';
 import { mountDevtools } from '@sdux/devtools';
 import { shareDoc } from '@sdux/yjs/extension';
+import { resolvePreview, type PreviewConfig } from '@sdux/dev';
 
 export function start(ext: SduxExtension): void {
   ext.route('/', () => {
@@ -83,7 +84,8 @@ export function start(ext: SduxExtension): void {
 export const host: SduxHost = createHost({ surfaces: ['main'] });
 applyRegistry(host, parseRegistry({ sdux: 'registry', v: 1, extensions: [] }).extensions);
 export const portal: TestPortal = createTestPortal({ extension: { id: 'demo', start } });
-export const used = [connect, SduxProvider, mountDevtools, shareDoc];
+export const preview: PreviewConfig = { id: 'demo', script: 'dist/extension.js' };
+export const used = [connect, SduxProvider, mountDevtools, shareDoc, resolvePreview];
 `,
   );
   writeFileSync(
@@ -106,6 +108,26 @@ console.log('  ok  an extension runs in @sdux/testing from the published files')
 `,
   );
   process.stdout.write(run('node', ['run.mjs'], consumer));
+
+  // The preview command is there, and serves its own portal page with nothing else installed.
+  if (!run(join(consumer, 'node_modules/.bin/sdux-dev'), ['--help'], consumer).includes('sdux-dev [script]')) throw new Error('sdux-dev --help did not print its usage');
+  writeFileSync(join(consumer, 'extension.js'), '');
+  writeFileSync(
+    join(consumer, 'preview.mjs'),
+    `import { resolvePreview, startPreview } from '@sdux/dev';
+const preview = await startPreview(resolvePreview({ cwd: process.cwd(), script: 'extension.js', id: 'demo', port: 5290 }), { watch: false });
+try {
+  const page = await (await fetch(preview.url + '/demo')).text();
+  const script = await (await fetch(preview.url + '/_sdux/portal.js')).text();
+  const registry = await (await fetch(preview.registryUrl)).json();
+  if (!page.includes('/_sdux/portal.js') || script.length < 10000 || registry.extensions[0].id !== 'demo') throw new Error('the preview did not serve its portal');
+} finally {
+  await preview.close();
+}
+console.log('  ok  sdux-dev serves its portal from the published files');
+`,
+  );
+  process.stdout.write(run('node', ['preview.mjs'], consumer));
   console.log(`\n${packages.length} packages at ${[...versions][0]} are fit to publish`);
 } finally {
   rmSync(work, { recursive: true, force: true });

@@ -36,7 +36,7 @@ version, by pushing a tag. Nothing is published from a laptop.
 The [Release workflow](.github/workflows/release.yml) then type-checks,
 tests and builds, checks that the tag matches the packages' version and
 that the packed packages install and import outside this repository,
-publishes all six with npm provenance, and creates the GitHub release.
+publishes them all with npm provenance, and creates the GitHub release.
 
 A version with a suffix, such as `0.2.0-beta.1`, is published under the
 `next` tag: `npm install @sdux/core` keeps giving the last full release, and
