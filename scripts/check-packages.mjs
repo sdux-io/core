@@ -6,9 +6,10 @@
 //   pnpm check:packages --tag v0.2.0    also require every package to be at that version
 //
 // It catches what the workspace hides: a file missing from `files`, an
-// export that points nowhere, a dependency that only resolves here.
+// export that points nowhere, a dependency that only resolves here. The
+// starter template is run against the same tarballs, as its first user would.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,6 +24,7 @@ const packages = readdirSync(join(root, 'packages')).map((name) => {
 
 const tagAt = process.argv.indexOf('--tag');
 const versions = new Set(packages.map(({ manifest }) => manifest.version));
+const [version] = versions;
 if (versions.size !== 1) throw new Error(`The packages are not at one version: ${[...versions].join(', ')}`);
 if (tagAt !== -1) {
   const tag = process.argv[tagAt + 1];
@@ -128,6 +130,23 @@ console.log('  ok  sdux-dev serves its portal from the published files');
 `,
   );
   process.stdout.write(run('node', ['preview.mjs'], consumer));
+
+  // The starter template, as someone who copied it would use it, but with these packages instead of npm's.
+  const template = join(work, 'template');
+  cpSync(join(root, 'templates/extension'), template, { recursive: true });
+  const starter = JSON.parse(readFileSync(join(template, 'package.json'), 'utf8'));
+  for (const dependencies of [starter.dependencies, starter.devDependencies]) {
+    for (const name of Object.keys(dependencies).filter((dependency) => dependency.startsWith('@sdux/'))) {
+      if (dependencies[name] !== `^${version}`) throw new Error(`The template asks for ${name}@${dependencies[name]}, but the packages are at ${version}: run pnpm version:set`);
+      dependencies[name] = `file:${join(tarballs, `${name.slice(1).replace('/', '-')}-${version}.tgz`)}`;
+    }
+  }
+  writeFileSync(join(template, 'package.json'), JSON.stringify(starter, null, 2));
+  run('npm', ['install', '--no-audit', '--no-fund', '--loglevel=error'], template);
+  for (const script of ['typecheck', 'test', 'build']) run('npm', ['run', script, '--silent'], template);
+  const built = JSON.parse(readFileSync(join(template, 'dist/manifest.json'), 'utf8'));
+  if (!existsSync(join(template, 'dist/extension.js')) || !/^sha384-/.test(built.integrity) || built.id !== 'projects') throw new Error('the template did not build a script and its manifest');
+  console.log('  ok  the starter template type-checks, passes its tests and builds');
   console.log(`\n${packages.length} packages at ${[...versions][0]} are fit to publish`);
 } finally {
   rmSync(work, { recursive: true, force: true });

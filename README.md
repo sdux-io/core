@@ -106,6 +106,18 @@ later for tooling. They are released together under one version; see the
 
 ### Write an extension
 
+To start with a working repository rather than an empty one, copy
+[`templates/extension`](templates/extension): an extension with a list, a
+page per item and a form, its tests, a build to one file, the preview portal
+and a CI workflow.
+
+```sh
+npx degit sdux-io/core/templates/extension my-extension
+cd my-extension && npm install && npm run dev
+```
+
+The essentials of what is inside:
+
 ```ts
 import { ui } from '@sdux/components';
 import { connect } from '@sdux/core/extension';
@@ -421,6 +433,7 @@ The repository includes a reference portal, written twice, a reference registry 
 | [`examples/extension-storage`](examples/extension-storage) | One kind of application with many instances: a list, then a page per instance with a side menu of routes, a configuration form and breadcrumbs. Switched on in the registry from the portal's catalogue while it runs |
 | [`examples/extension-access`](examples/extension-access) | Role assignments for any resource, as a partial that `storage` shows under its “Access control” menu item. Links back to a resource by type and id, without knowing `storage`'s routes |
 | [`examples/extension-notes`](examples/extension-notes) | A page several people edit at once: a Yjs document synced through [Hocuspocus](https://hocuspocus.dev), edited in the React portal's TipTap editor over a channel, with a read-only summary that follows it |
+| [`templates/extension`](templates/extension) | Not an example but a starting point: a repository to copy for an extension of your own, with tests, preview, build and CI |
 | [`examples/extension-rogue`](examples/extension-rogue) | A hostile extension that tries to break out, and cannot: not off its worker, and not onto the network beyond its own site |
 
 Run them with:
@@ -477,14 +490,17 @@ pnpm test          # unit tests, and the conformance cases against both referenc
 pnpm typecheck
 pnpm build
 pnpm examples      # portals on http://localhost:5173 (DOM) and :5175 (React), extensions on http://127.0.0.1:5174, sync server on ws://127.0.0.1:5176
-pnpm check:packages  # after a build: the packages packed, installed outside the workspace and imported
+pnpm check:packages  # after a build: the packages packed, installed outside the workspace and imported, and the starter template run against them
 pnpm e2e           # browser smoke test of both portals; first run: pnpm --filter sdux-examples exec playwright install chromium
+pnpm e2e:preview   # the preview portal from @sdux/dev, in a browser
 ```
 
 The libraries live in [`packages/core`](packages/core),
 [`packages/components`](packages/components),
-[`packages/react`](packages/react), [`packages/yjs`](packages/yjs) and
-[`packages/devtools`](packages/devtools); everything under
+[`packages/react`](packages/react), [`packages/yjs`](packages/yjs),
+[`packages/devtools`](packages/devtools),
+[`packages/testing`](packages/testing) and [`packages/dev`](packages/dev);
+[`templates`](templates) is copied, not installed; everything under
 [`examples`](examples) is for development and demonstration only and is not
 published.
 

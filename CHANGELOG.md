@@ -24,3 +24,4 @@ The first release.
   browser.
 - **`@sdux/dev`**: `sdux-dev`, a local portal to preview an extension in
   while building it.
+- A starter repository for an extension, in `templates/extension`.

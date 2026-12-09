@@ -1,0 +1,10 @@
+{
+  "id": "projects",
+  "script": "dist/extension.js",
+  "manifest": {
+    "name": "Projects",
+    "resources": {
+      "projects.project": { "label": "Project", "route": "/:id" }
+    }
+  }
+}
