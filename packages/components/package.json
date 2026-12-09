@@ -3,6 +3,23 @@
   "version": "0.1.0",
   "description": "The standard SDUX component vocabulary: definitions, prop types and builders",
   "license": "MIT",
+  "keywords": [
+    "sdux",
+    "server-driven-ui",
+    "components",
+    "json-schema"
+  ],
+  "homepage": "https://github.com/sdux-io/core#readme",
+  "bugs": "https://github.com/sdux-io/core/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sdux-io/core.git",
+    "directory": "packages/components"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "type": "module",
   "sideEffects": false,
   "engines": {

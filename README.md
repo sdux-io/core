@@ -93,12 +93,13 @@ touch the portal's DOM, styles, cookies or other extensions.
 
 ```sh
 npm install @sdux/core @sdux/components
-npm install @sdux/react   # optional: for a portal written in React
+npm install @sdux/react                # optional: for a portal written in React
+npm install --save-dev @sdux/testing   # optional: to test an extension
 ```
 
 The packages are ESM-only, ship their own TypeScript types and need Node 20 or
-later for tooling. Until the first npm release, build it from this repository
-(see [Development](#development)).
+later for tooling. They are released together under one version; see the
+[changelog](CHANGELOG.md).
 
 ## Quick start
 
@@ -468,6 +469,7 @@ pnpm test          # unit tests, and the conformance cases against both referenc
 pnpm typecheck
 pnpm build
 pnpm examples      # portals on http://localhost:5173 (DOM) and :5175 (React), extensions on http://127.0.0.1:5174, sync server on ws://127.0.0.1:5176
+pnpm check:packages  # after a build: the packages packed, installed outside the workspace and imported
 pnpm e2e           # browser smoke test of both portals; first run: pnpm --filter sdux-examples exec playwright install chromium
 ```
 
@@ -487,6 +489,8 @@ time in it.
 Before opening a pull request, make sure `pnpm typecheck`, `pnpm test` and
 `pnpm e2e` pass, and add tests for behaviour you change. Changes to the wire
 protocol should update [docs/protocol.md](docs/protocol.md).
+
+Releases are cut from tags; see [RELEASING.md](RELEASING.md).
 
 ## Security
 

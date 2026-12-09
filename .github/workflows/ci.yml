@@ -31,6 +31,9 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      # The packages as a user gets them: packed, installed outside the workspace, imported and type-checked.
+      - run: pnpm check:packages
+        if: matrix.node == 22
 
   e2e:
     name: Browser smoke test

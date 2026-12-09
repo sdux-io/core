@@ -3,6 +3,23 @@
   "version": "0.1.0",
   "description": "Test an SDUX extension against a real host, in-process: no browser and no portal",
   "license": "MIT",
+  "keywords": [
+    "sdux",
+    "testing",
+    "test-harness",
+    "extensions"
+  ],
+  "homepage": "https://github.com/sdux-io/core#readme",
+  "bugs": "https://github.com/sdux-io/core/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sdux-io/core.git",
+    "directory": "packages/testing"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "type": "module",
   "sideEffects": false,
   "engines": {

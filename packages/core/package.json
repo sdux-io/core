@@ -3,9 +3,30 @@
   "version": "0.1.0",
   "description": "Core protocol, host runtime and extension SDK for SDUX (Server Driven UX)",
   "license": "MIT",
+  "keywords": [
+    "sdux",
+    "server-driven-ui",
+    "micro-frontends",
+    "extensions",
+    "sandbox",
+    "portal"
+  ],
+  "homepage": "https://github.com/sdux-io/core#readme",
+  "bugs": "https://github.com/sdux-io/core/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sdux-io/core.git",
+    "directory": "packages/core"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "type": "module",
   "sideEffects": false,
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "files": [
     "dist"
   ],
