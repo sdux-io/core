@@ -93,16 +93,30 @@ touch the portal's DOM, styles, cookies or other extensions.
 
 ```sh
 npm install @sdux/core @sdux/components
-npm install @sdux/react   # optional: for a portal written in React
+npm install @sdux/react                # optional: for a portal written in React
+npm install --save-dev @sdux/testing   # optional: to test an extension
+npm install --save-dev @sdux/dev       # optional: to preview an extension in a local portal
 ```
 
 The packages are ESM-only, ship their own TypeScript types and need Node 20 or
-later for tooling. Until the first npm release, build it from this repository
-(see [Development](#development)).
+later for tooling. They are released together under one version; see the
+[changelog](CHANGELOG.md).
 
 ## Quick start
 
 ### Write an extension
+
+To start with a working repository rather than an empty one, copy
+[`templates/extension`](templates/extension): an extension with a list, a
+page per item and a form, its tests, a build to one file, the preview portal
+and a CI workflow.
+
+```sh
+npx degit sdux-io/core/templates/extension my-extension
+cd my-extension && npm install && npm run dev
+```
+
+The essentials of what is inside:
 
 ```ts
 import { ui } from '@sdux/components';
@@ -151,6 +165,11 @@ expect(portal.notifications).toMatchObject([{ message: 'Saved' }]);
 ```
 
 More in [docs/testing.md](docs/testing.md).
+
+And look at it in a portal on your own machine. `npx sdux-dev dist/extension.js`
+(from `@sdux/dev`) serves a real portal that starts your built script in a
+worker, reloads it when it is rebuilt and shows anything the portal refuses:
+[docs/preview.md](docs/preview.md).
 
 ### Write a portal
 
@@ -393,6 +412,7 @@ More in [docs/tokens.md](docs/tokens.md).
 | `@sdux/core/extension` | `connect`, `startWorker`, `h` / `builder`, route patterns |
 | `@sdux/core/testing` | For portal authors: an in-process connector, and `conformance`, the harness that checks a renderer against component contracts |
 | `@sdux/testing` | For extension authors: `createTestPortal`, a real host in the test process to route, click, fill forms and check outcomes against, with no browser |
+| `@sdux/dev` | For extension authors: `sdux-dev`, a local portal to preview an extension in, with reload on rebuild |
 | `@sdux/components` | The standard vocabulary: `standardDefinitions`, `ui` builders, prop types |
 | `@sdux/components/conformance` | `standardConformance`: the cases a renderer of the standard vocabulary must pass |
 | `@sdux/yjs` | Yjs documents over channels: `shareDoc` and `watch` for extensions, `bindDoc` for portals, `useSduxDoc` for React |
@@ -413,6 +433,7 @@ The repository includes a reference portal, written twice, a reference registry 
 | [`examples/extension-storage`](examples/extension-storage) | One kind of application with many instances: a list, then a page per instance with a side menu of routes, a configuration form and breadcrumbs. Switched on in the registry from the portal's catalogue while it runs |
 | [`examples/extension-access`](examples/extension-access) | Role assignments for any resource, as a partial that `storage` shows under its “Access control” menu item. Links back to a resource by type and id, without knowing `storage`'s routes |
 | [`examples/extension-notes`](examples/extension-notes) | A page several people edit at once: a Yjs document synced through [Hocuspocus](https://hocuspocus.dev), edited in the React portal's TipTap editor over a channel, with a read-only summary that follows it |
+| [`templates/extension`](templates/extension) | Not an example but a starting point: a repository to copy for an extension of your own, with tests, preview, build and CI |
 | [`examples/extension-rogue`](examples/extension-rogue) | A hostile extension that tries to break out, and cannot: not off its worker, and not onto the network beyond its own site |
 
 Run them with:
@@ -444,6 +465,7 @@ there shows only the summary, which still follows the document.
 | [docs/security.md](docs/security.md) | Isolation model and what a portal must do |
 | [docs/components.md](docs/components.md) | Component contracts: defining, checking, versioning and sharing them |
 | [docs/testing.md](docs/testing.md) | Testing an extension without a browser or a portal, in its own CI |
+| [docs/preview.md](docs/preview.md) | Previewing an extension in a local portal while building it |
 | [docs/conformance.md](docs/conformance.md) | Checking that a renderer honours the contracts it offers |
 | [docs/methods.md](docs/methods.md) | Method contracts: checked calls between extensions and the portal |
 | [docs/forms.md](docs/forms.md) | Schemas across the boundary, validation tiers, conditional elements |
@@ -468,13 +490,17 @@ pnpm test          # unit tests, and the conformance cases against both referenc
 pnpm typecheck
 pnpm build
 pnpm examples      # portals on http://localhost:5173 (DOM) and :5175 (React), extensions on http://127.0.0.1:5174, sync server on ws://127.0.0.1:5176
+pnpm check:packages  # after a build: the packages packed, installed outside the workspace and imported, and the starter template run against them
 pnpm e2e           # browser smoke test of both portals; first run: pnpm --filter sdux-examples exec playwright install chromium
+pnpm e2e:preview   # the preview portal from @sdux/dev, in a browser
 ```
 
 The libraries live in [`packages/core`](packages/core),
 [`packages/components`](packages/components),
-[`packages/react`](packages/react), [`packages/yjs`](packages/yjs) and
-[`packages/devtools`](packages/devtools); everything under
+[`packages/react`](packages/react), [`packages/yjs`](packages/yjs),
+[`packages/devtools`](packages/devtools),
+[`packages/testing`](packages/testing) and [`packages/dev`](packages/dev);
+[`templates`](templates) is copied, not installed; everything under
 [`examples`](examples) is for development and demonstration only and is not
 published.
 
@@ -487,6 +513,8 @@ time in it.
 Before opening a pull request, make sure `pnpm typecheck`, `pnpm test` and
 `pnpm e2e` pass, and add tests for behaviour you change. Changes to the wire
 protocol should update [docs/protocol.md](docs/protocol.md).
+
+Releases are cut from tags; see [RELEASING.md](RELEASING.md).
 
 ## Security
 

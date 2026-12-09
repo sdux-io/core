@@ -1,0 +1,50 @@
+name: Release
+
+# Publishes every package to npm when a version tag is pushed: `v0.2.0`.
+# See RELEASING.md for the steps that come before the tag.
+on:
+  push:
+    tags: ['v*']
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish to npm
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # the GitHub release
+      id-token: write # npm provenance: ties each package to this run
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          registry-url: https://registry.npmjs.org
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      # Refuses a tag that is not the packages' version, and anything that would not install outside this repository.
+      - run: pnpm check:packages --tag "$GITHUB_REF_NAME"
+      # A version with a suffix (0.2.0-beta.1) goes out under `next`, so `npm install` keeps giving the last full release.
+      - name: Publish
+        run: |
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then tag=next; else tag=latest; fi
+          pnpm -r publish --no-git-checks --tag "$tag"
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - name: GitHub release
+        run: |
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then pre=--prerelease; else pre=; fi
+          gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag $pre
+        env:
+          GH_TOKEN: ${{ github.token }}

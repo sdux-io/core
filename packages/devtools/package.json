@@ -3,6 +3,22 @@
   "version": "0.1.0",
   "description": "Developer tools for SDUX portals: a drop-in panel showing extensions, events, messages and trees",
   "license": "MIT",
+  "keywords": [
+    "sdux",
+    "devtools",
+    "debugging"
+  ],
+  "homepage": "https://github.com/sdux-io/core#readme",
+  "bugs": "https://github.com/sdux-io/core/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sdux-io/core.git",
+    "directory": "packages/devtools"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "type": "module",
   "sideEffects": false,
   "engines": {

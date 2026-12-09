@@ -7,7 +7,8 @@
     "e2e": "node e2e/smoke.cjs",
     "e2e:worker": "node e2e/worker.cjs",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "e2e:preview": "node e2e/preview.cjs"
   },
   "dependencies": {
     "@hocuspocus/provider": "^4.9.0",
