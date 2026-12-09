@@ -23,7 +23,7 @@ function setup(boots: Record<string, Boot>, options: Partial<HostOptions> = {}) 
     }),
     ...options,
   });
-  for (const id of Object.keys(boots)) host.register({ id, entry: `https://${id}.example.com/` });
+  for (const id of Object.keys(boots)) host.register({ id, script: `https://${id}.example.com/extension.js` });
   /** Load extensions and wait until their boot functions have finished too. */
   const load = (...ids: string[]) =>
     Promise.all(
@@ -86,7 +86,7 @@ describe('handshake and lifecycle', () => {
       connector: createMemoryConnector(() => {}),
     });
     hosts.push(host);
-    host.register({ id: 'silent', entry: 'https://silent.example.com/' });
+    host.register({ id: 'silent', script: 'https://silent.example.com/extension.js' });
     await expect(host.load('silent')).rejects.toThrow(/handshake/);
     expect(host.status('silent')).toBe('failed');
   });
@@ -100,7 +100,7 @@ describe('handshake and lifecycle', () => {
       connector: createMemoryConnector((transport) => void (raw = transport)),
     });
     hosts.push(host);
-    host.register({ id: 'early', entry: 'https://early.example.com/' });
+    host.register({ id: 'early', script: 'https://early.example.com/extension.js' });
     const loading = host.load('early');
     loading.catch(() => {});
     await vi.waitFor(() => expect(raw).toBeDefined());
@@ -149,7 +149,7 @@ describe('handshake and lifecycle', () => {
       connector: createMemoryConnector((transport) => void (raw = transport)),
     });
     hosts.push(host);
-    host.register({ id: 'hung', entry: 'https://hung.example.com/' });
+    host.register({ id: 'hung', script: 'https://hung.example.com/extension.js' });
     const loading = host.load('hung');
     await vi.advanceTimersByTimeAsync(0);
     // Handshake by hand, then never answer anything again.
@@ -307,7 +307,7 @@ describe('rendering', () => {
 
   it('limits an extension to the surfaces in its manifest', async () => {
     const { host, extensions, load } = track(setup({}));
-    host.register({ id: 'side', entry: 'https://side.example.com/', surfaces: ['panel'] });
+    host.register({ id: 'side', script: 'https://side.example.com/extension.js', surfaces: ['panel'] });
     await load('side');
     const ext = extensions.side!;
     expect(ext.host.surfaces).toEqual(['panel']);
@@ -356,12 +356,12 @@ describe('isolation between extensions', () => {
     host.unregister('billing');
     host.register({
       id: 'billing',
-      entry: 'https://billing.example.com/',
+      script: 'https://billing.example.com/extension.js',
       permits: { call: { total: ['reports'], refund: ['reports'] } },
     });
     host.register({
       id: 'reports',
-      entry: 'https://reports.example.com/',
+      script: 'https://reports.example.com/extension.js',
       requires: { call: ['billing.total', 'billing.audit'] },
     });
     await load('nosy', 'reports');
@@ -396,7 +396,7 @@ describe('isolation between extensions', () => {
     });
     expect(() => host.expose('billing.fake', () => null)).toThrow(/not available/);
     expect(() => host.expose('sdux.render', () => null)).toThrow(/not available/);
-    expect(() => host.register({ id: 'portal', entry: 'https://x.example.com/' })).toThrow(/reserved/);
+    expect(() => host.register({ id: 'portal', script: 'https://x.example.com/extension.js' })).toThrow(/reserved/);
   });
 
   it('rate-limits a flooding extension without affecting others', async () => {
@@ -417,12 +417,12 @@ describe('registry', () => {
   it('validates manifests', () => {
     const host = createHost({ surfaces: ['main'], connector: createMemoryConnector(() => {}) });
     hosts.push(host);
-    const entry = 'https://a.example.com/';
-    expect(() => host.register({ id: 'Bad Id', entry })).toThrow(/Invalid extension id/);
-    expect(() => host.register({ id: 'sdux', entry })).toThrow(/reserved/);
-    expect(() => host.register({ id: 'a', entry: 'javascript:alert(1)' })).toThrow(/http/);
-    host.register({ id: 'a', entry });
-    expect(() => host.register({ id: 'a', entry })).toThrow(/already registered/);
+    const script = 'https://a.example.com/extension.js';
+    expect(() => host.register({ id: 'Bad Id', script })).toThrow(/Invalid extension id/);
+    expect(() => host.register({ id: 'sdux', script })).toThrow(/reserved/);
+    expect(() => host.register({ id: 'a', script: 'javascript:alert(1)' })).toThrow(/http/);
+    host.register({ id: 'a', script });
+    expect(() => host.register({ id: 'a', script })).toThrow(/already registered/);
     expect(host.list().map((e) => [e.manifest.id, e.status])).toEqual([['a', 'registered']]);
     host.unregister('a');
     expect(host.list()).toEqual([]);

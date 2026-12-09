@@ -19,7 +19,7 @@ import { createHost } from '@sdux/core/host';
 import { SduxProvider, SduxSurface, useSduxHistory, useSduxRoute } from '@sdux/react';
 
 const host = createHost({ surfaces: ['main'], components: standardDefinitions });
-host.register({ id: 'billing', entry: 'https://billing.example.com/extension/' });
+host.register({ id: 'billing', script: 'https://billing.example.com/extension.js' });
 
 function Portal() {
   const router = useSduxHistory(host); // the address bar decides which extension is shown

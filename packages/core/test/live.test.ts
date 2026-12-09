@@ -27,7 +27,7 @@ async function start(boots: Record<string, Boot>, manifests: Record<string, Part
     }),
   });
   host.on('render', ({ extensionId, surface }) => renders.push(`${extensionId}/${surface}`));
-  for (const id of Object.keys(boots)) host.register({ id, entry: `https://${id}.example.com/`, ...manifests[id] });
+  for (const id of Object.keys(boots)) host.register({ id, script: `https://${id}.example.com/extension.js`, ...manifests[id] });
   for (const id of Object.keys(boots)) {
     await host.load(id);
     await vi.waitFor(() => expect(extensions[id]).toBeDefined());

@@ -29,7 +29,7 @@ function start(manifests: (Omit<ExtensionManifest, 'entry'> & { boot?: Boot })[]
     }),
   });
   hosts.push(host);
-  for (const { boot: _boot, ...manifest } of manifests) host.register({ ...manifest, entry: `https://${manifest.id}.example.com/` });
+  for (const { boot: _boot, ...manifest } of manifests) host.register({ ...manifest, script: `https://${manifest.id}.example.com/extension.js` });
   const statuses: string[] = [];
   host.on('status', ({ extensionId, status, reason }: HostEvents['status']) => statuses.push(`${extensionId}: ${status}${reason ? ` (${reason})` : ''}`));
   /** Resolves once the extension has been unloaded for being idle. */
@@ -103,8 +103,8 @@ describe('idle unload', () => {
 
   it('refuses a manifest with a time that makes no sense', () => {
     const { host } = start([]);
-    expect(() => host.register({ id: 'billing', entry: 'https://billing.example.com/', idleAfterMs: 0 })).toThrow(/idleAfterMs/);
-    expect(() => host.register({ id: 'billing', entry: 'https://billing.example.com/', idleAfterMs: Number.NaN })).toThrow(/idleAfterMs/);
+    expect(() => host.register({ id: 'billing', script: 'https://billing.example.com/extension.js', idleAfterMs: 0 })).toThrow(/idleAfterMs/);
+    expect(() => host.register({ id: 'billing', script: 'https://billing.example.com/extension.js', idleAfterMs: Number.NaN })).toThrow(/idleAfterMs/);
   });
 
   it('asks the portal about use it cannot see, and counts a touch as use', async () => {

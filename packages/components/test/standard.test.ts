@@ -78,7 +78,7 @@ describe('a host offering the standard vocabulary', () => {
         ext = await connect({ transport });
       }),
     });
-    host.register({ id: 'billing', entry: 'https://billing.example.com/' });
+    host.register({ id: 'billing', script: 'https://billing.example.com/extension.js' });
     await host.load('billing');
     await vi.waitFor(() => expect(ext).toBeDefined());
 

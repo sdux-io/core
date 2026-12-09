@@ -70,8 +70,6 @@ function demoToken({ extensionId, audience, scopes }: TokenRequest): TokenGrant 
 export function createExampleHost(extra: AnyComponentDefinition[] = []): SduxHost {
   const host = createHost({
     surfaces: ['main'],
-    // Every extension is a script the portal starts in a worker itself. One that offers a page instead is refused.
-    requireWorker: true,
     // The contracts this portal offers. The host checks every node an extension sends against them.
     components: [...standardDefinitions, badge, ...extra],
     metadata: { theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light', locale: navigator.language },

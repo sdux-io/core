@@ -34,7 +34,7 @@ The repository has a small one to read and run:
       "mount": "/billing",
       "resources": { "billing.invoice": { "label": "Invoice", "route": "/invoices/:id" } }
     },
-    { "id": "legacy", "entry": "https://legacy.example.com/extension/" }
+    { "id": "reports", "script": "reports/extension.js" }
   ]
 }
 ```
@@ -75,7 +75,7 @@ portal was given.
 ```ts
 import { applyRegistry, bindHistory, createHost, fetchRegistry } from '@sdux/core/host';
 
-const host = createHost({ surfaces: ['main'], requireWorker: true });
+const host = createHost({ surfaces: ['main'] });
 
 async function sync() {
   const { extensions, problems } = await fetchRegistry('https://portal.example.com/registry.json');
@@ -103,7 +103,7 @@ list and reports what it did:
 | `added` | Registered: the host did not have it. |
 | `removed` | Unregistered: it is no longer listed. It is unloaded and its URLs belong to nobody. |
 | `replaced` | Its manifest changed: unregistered, then registered anew. |
-| `failed` | The host would not take it, with the reason: a mount or resource type another extension has, an `entry` page under `requireWorker`. The rest are still applied. |
+| `failed` | The host would not take it, with the reason: a mount or resource type another extension has, an `entry` page in a portal that has not set `allowEntryPages`. The rest are still applied. |
 
 An extension whose manifest is unchanged is not touched and keeps running,
 so calling `applyRegistry` again is cheap. Call it whenever the registry may

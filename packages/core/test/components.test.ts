@@ -99,7 +99,7 @@ describe('a host with component definitions', () => {
         ext = await connect({ transport });
       }),
     });
-    host.register({ id: 'billing', entry: 'https://billing.example.com/' });
+    host.register({ id: 'billing', script: 'https://billing.example.com/extension.js' });
     await host.load('billing');
     await vi.waitFor(() => expect(ext).toBeDefined());
     return ext!;

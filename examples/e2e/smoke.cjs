@@ -392,6 +392,16 @@ async function walk(browser, portal, url, registry) {
         return outcome;
       });
       assert.match(refused, /Extension "tampered" could not be started/);
+      // Nor does the portal take an extension that brings a page of its own: it has not said it allows them.
+      const paged = await page.evaluate(() => {
+        try {
+          window.sduxHost.register({ id: 'paged', entry: 'https://paged.example.com/' });
+          return 'registered';
+        } catch (error) {
+          return error.message;
+        }
+      });
+      assert.match(paged, /has an entry page; this portal runs extensions from a script, in a worker/);
     });
 
     await step('flooding is rate-limited and other extensions keep working', async () => {

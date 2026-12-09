@@ -28,7 +28,7 @@ describe('resource types', () => {
   const extensions: Record<string, SduxExtension> = {};
   const storage = {
     id: 'storage',
-    entry: 'https://storage.example.com/',
+    script: 'https://storage.example.com/extension.js',
     mount: '/apps/storage',
     resources: {
       'storage.account': { label: 'Storage account', route: '/instances/:id', views: { access: '/instances/:id/access' } },
@@ -45,7 +45,7 @@ describe('resource types', () => {
       }),
     });
     host.register(storage);
-    host.register({ id: 'access', entry: 'https://access.example.com/' });
+    host.register({ id: 'access', script: 'https://access.example.com/extension.js' });
   }
   const events = <K extends keyof HostEvents>(event: K) => {
     const list: HostEvents[K][] = [];
@@ -121,7 +121,7 @@ describe('resource types', () => {
 
     // When its owner arrives while the portal is showing that it is missing, the portal is asked to go to it.
     await host.navigate(link);
-    host.register({ id: 'queues', entry: 'https://queues.example.com/', resources: { 'storage.queue': { route: '/q/:id' } } });
+    host.register({ id: 'queues', script: 'https://queues.example.com/extension.js', resources: { 'storage.queue': { route: '/q/:id' } } });
     expect(asked.at(-1)).toEqual({
       extensionId: 'queues',
       to: link,
@@ -132,20 +132,20 @@ describe('resource types', () => {
 
   it('come and go with the extension that declared them, and have one owner', () => {
     start();
-    expect(() => host.register({ id: 'other', entry: 'https://other.example.com/', resources: { 'storage.account': { route: '/x/:id' } } })).toThrow(
+    expect(() => host.register({ id: 'other', script: 'https://other.example.com/extension.js', resources: { 'storage.account': { route: '/x/:id' } } })).toThrow(
       'Resource type "storage.account" is already declared by "storage"',
     );
     expect(host.list().map(({ manifest }) => manifest.id)).toEqual(['storage', 'access']);
     host.unregister('storage');
     expect(host.resolveResource({ type: 'storage.account', id: 'backups' })).toBeUndefined();
     expect(host.resourceTypes()).toEqual([]);
-    host.register({ id: 'other', entry: 'https://other.example.com/', resources: { 'storage.account': { route: '/x/:id' } } });
+    host.register({ id: 'other', script: 'https://other.example.com/extension.js', resources: { 'storage.account': { route: '/x/:id' } } });
     expect(host.resolveResource({ type: 'storage.account', id: 'backups' })).toEqual({ extensionId: 'other', url: '/other/x/backups' });
   });
 
   it('are checked when the manifest is registered', () => {
     start();
-    const bad = (resources: unknown) => () => host.register({ id: 'bad', entry: 'https://bad.example.com/', resources: resources as never });
+    const bad = (resources: unknown) => () => host.register({ id: 'bad', script: 'https://bad.example.com/extension.js', resources: resources as never });
     expect(bad({ Storage: { route: '/x/:id' } })).toThrow(/lowercase words joined by dots/);
     expect(bad({ 'a.b': { route: '/x' } })).toThrow(/must contain ":id" once/);
     expect(bad({ 'a.b': { route: '/x/:id/:other' } })).toThrow(/must contain ":id" once/);

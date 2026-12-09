@@ -78,7 +78,8 @@ describe('fetching a registry', () => {
 });
 
 describe('applying a registry to a host', () => {
-  const make = () => createHost({ surfaces: ['main'], heartbeat: false });
+  // This portal has chosen to take extensions that bring a page of their own as well.
+  const make = () => createHost({ surfaces: ['main'], heartbeat: false, allowEntryPages: true });
   const legacy: ExtensionManifest = { id: 'legacy', entry: 'https://legacy.example.com/' };
 
   it('registers what the host lacks, removes what is no longer listed and replaces what changed', () => {
@@ -116,11 +117,11 @@ describe('applying a registry to a host', () => {
   });
 
   it('reports what the host would not take and carries on with the rest', () => {
-    const host = createHost({ surfaces: ['main'], heartbeat: false, requireWorker: true });
+    const host = createHost({ surfaces: ['main'], heartbeat: false });
     const changes = applyRegistry(host, [legacy, billing, { id: 'clash', script: 'https://cdn.example.com/clash.js', mount: '/billing' }]);
     expect(changes.added).toEqual(['billing']);
     expect(changes.failed.map(({ id }) => id)).toEqual(['legacy', 'clash']);
-    expect(changes.failed[0]!.message).toMatch(/only runs extensions from a script/);
+    expect(changes.failed[0]!.message).toMatch(/has an entry page; this portal runs extensions from a script, in a worker/);
     expect(changes.failed[1]!.message).toMatch(/Mount "\/billing" is already used/);
     host.destroy();
   });

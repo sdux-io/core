@@ -33,7 +33,7 @@ portal is already at a URL it owns, it is loaded and given that route.
 
 ### In a worker, started by the portal
 
-A manifest gives either an `entry` page or a `script`:
+A manifest gives the URL of the extension's `script`:
 
 ```ts
 host.register({
@@ -44,11 +44,9 @@ host.register({
 });
 ```
 
-With an `entry`, the extension's own page is loaded into the sandboxed
-iframe, and what runs there is up to the extension. With a `script`, the
-page in the iframe is the portal's: a few lines that fetch the script, start
-it in a worker and hand it the portal's port. The extension's code calls
-`connect()` exactly as before, and:
+The page in the sandboxed iframe is the portal's own: a few lines that fetch
+the script, start it in a worker and hand it the portal's port. The
+extension's code calls `connect()`, and:
 
 - it never runs on a main thread, so it cannot stall the portal in any
   browser, whatever it does;
@@ -63,8 +61,27 @@ What the script has to be: one bundled file (relative imports and
 because the page fetching it has no origin, and written without the DOM:
 there is no `window` or `document` in a worker. It cannot use `eval`.
 
-`createHost({ requireWorker: true })` refuses any manifest with an `entry`,
-so every extension the portal runs is one it started this way.
+### With a page of its own
+
+Some extensions cannot live in a worker: they need a DOM to measure or
+parse with, or a library that expects `window`. Such an extension gives an
+`entry` page in place of a `script`, and a portal has to say it takes them:
+
+```ts
+const host = createHost({ surfaces: ['main'], allowEntryPages: true });
+host.register({ id: 'legacy', entry: 'https://legacy.example.com/extension/' });
+```
+
+The entry page is loaded into the sandboxed iframe and calls `connect()`
+there. It is still hidden, still has no access to the portal's page and
+still speaks only the protocol. What it gives up is everything in the list
+above: the portal sets no network policy on it, cannot pin its code, and
+where the browser gives the iframe no process of its own, a busy loop in it
+stalls the portal too. It may move its work to a worker itself
+(`startWorker('extension.js')`), but the portal cannot check that.
+
+Without `allowEntryPages`, registering a manifest with an `entry` throws.
+Turn it on for extensions you trust, not as a convenience.
 
 ## Stopping
 
@@ -137,8 +154,8 @@ that extension's clock.
 A manifest can set its own time, or opt out:
 
 ```ts
-host.register({ id: 'reports', entry, idleAfterMs: 30_000 }); // heavy: let go of it sooner
-host.register({ id: 'presence', entry, idleAfterMs: false }); // works in the background: keep it
+host.register({ id: 'reports', script, idleAfterMs: 30_000 }); // heavy: let go of it sooner
+host.register({ id: 'presence', script, idleAfterMs: false }); // works in the background: keep it
 ```
 
 `idleAfterMs` in a manifest applies whether or not the host has `idle.afterMs`.

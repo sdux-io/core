@@ -80,8 +80,8 @@ touch the portal's DOM, styles, cookies or other extensions.
 └──────────────────────────────┘          └───────────────────────────┘
 ```
 
-1. The portal registers an extension by manifest and loads its entry page
-   into a sandboxed iframe.
+1. The portal registers an extension by manifest and starts its script in a
+   worker, inside a sandboxed iframe.
 2. The two sides handshake and switch to a private `MessagePort`.
 3. The extension calls `sdux.render` with a component tree. The host
    validates it and emits a `render` event for the portal to draw.
@@ -133,12 +133,12 @@ await ext.render(
 }
 ```
 
-Register methods and routes straight after `connect()` resolves. The same code
-runs in a worker: register the extension with a `script` URL instead of an
-`entry` page and the portal starts it in one itself, off every main thread and
-under a network policy the portal sets (see
+Register methods and routes straight after `connect()` resolves. Build this
+into one script file. The portal registers its URL and starts it in a worker
+itself, off every main thread and under a network policy the portal sets (see
 [lifecycle.md](docs/lifecycle.md#in-a-worker-started-by-the-portal)). An
-`entry` page can also choose a worker, with `startWorker('extension.js')`.
+extension that needs a DOM can be a page of its own instead, in portals that
+allow it ([lifecycle.md](docs/lifecycle.md#with-a-page-of-its-own)).
 
 ### Write a portal
 
@@ -148,7 +148,7 @@ import { bindHistory, createHost } from '@sdux/core/host';
 
 // The component contracts this portal can draw. The host checks every node against them.
 const host = createHost({ surfaces: ['main'], components: standardDefinitions });
-host.register({ id: 'billing', entry: 'https://billing.example.com/extension/' });
+host.register({ id: 'billing', script: 'https://billing.example.com/extension.js' });
 host.expose('portal.getUser', (_params, { extensionId }) => currentUserFor(extensionId));
 
 host.on('render', ({ extensionId, surface, tree }) => {
@@ -287,8 +287,8 @@ Embedding and cross-extension calls are granted statically in the manifests,
 and both sides must agree:
 
 ```ts
-host.register({ id: 'billing', entry: '…', requires: { embed: ['customers:/customers/:key/card'] } });
-host.register({ id: 'customers', entry: '…', permits: { embed: { '/customers/:key/card': ['billing'] } } });
+host.register({ id: 'billing', script: '…', requires: { embed: ['customers:/customers/:key/card'] } });
+host.register({ id: 'customers', script: '…', permits: { embed: { '/customers/:key/card': ['billing'] } } });
 ```
 
 More in [docs/partials.md](docs/partials.md).
@@ -364,7 +364,7 @@ createHost({
     acquire: async ({ extensionId, audience, scopes }) => exchangeFor(extensionId, audience, scopes),
   },
 });
-host.register({ id: 'files', entry: '…', tokens: { self: { audience: 'api://files' } }, requires: { tokens: ['graph'] } });
+host.register({ id: 'files', script: '…', tokens: { self: { audience: 'api://files' } }, requires: { tokens: ['graph'] } });
 
 // extension
 const response = await ext.fetch('https://files-api.example.com/list', { resource: 'self' });

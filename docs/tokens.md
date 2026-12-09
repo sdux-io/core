@@ -44,7 +44,7 @@ const host = createHost({
 
 host.register({
   id: 'files',
-  entry: 'https://files.example.com/extension/',
+  script: 'https://files.example.com/extension.js',
   tokens: { self: { audience: 'api://files', origins: ['https://files-api.example.com'] } },
   requires: { tokens: ['graph'] },
 });

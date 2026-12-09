@@ -31,7 +31,7 @@ async function start(tokens: TokenOptions | undefined, manifests: Record<string,
       extensions[manifest.id] = await connect({ transport });
     }),
   });
-  for (const [id, manifest] of Object.entries(manifests)) host.register({ id, entry: `https://${id}.example.com/`, ...manifest });
+  for (const [id, manifest] of Object.entries(manifests)) host.register({ id, script: `https://${id}.example.com/extension.js`, ...manifest });
   for (const id of Object.keys(manifests)) {
     await host.load(id);
     await vi.waitFor(() => expect(extensions[id]?.id).toBe(id));
@@ -149,10 +149,10 @@ describe('tokens', () => {
     expect(() => createHost({ surfaces: [], tokens: { resources: { self: { audience: 'x' } }, acquire: issue } })).toThrow(/not valid/);
     expect(() => createHost({ surfaces: [], tokens: { resources: { arm: { audience: '' } }, acquire: issue } })).toThrow(/audience/);
     await start({ resources, acquire: issue }, {});
-    const entry = 'https://x.example.com/';
-    expect(() => host.register({ id: 'a', entry, tokens: { self: { audience: 'api://a', origins: ['https://a.example.com/api'] } } })).toThrow(/origin/);
-    expect(() => host.register({ id: 'a', entry, requires: { tokens: ['self'] } })).toThrow(/resource name/);
-    host.register({ id: 'a', entry, requires: { tokens: ['graph', 'billing'] } });
+    const script = 'https://x.example.com/extension.js';
+    expect(() => host.register({ id: 'a', script, tokens: { self: { audience: 'api://a', origins: ['https://a.example.com/api'] } } })).toThrow(/origin/);
+    expect(() => host.register({ id: 'a', script, requires: { tokens: ['self'] } })).toThrow(/resource name/);
+    host.register({ id: 'a', script, requires: { tokens: ['graph', 'billing'] } });
     expect(host.unmetRequirements()).toEqual([{ extensionId: 'a', kind: 'token', requirement: 'billing', reason: 'not-offered' }]);
   });
 

@@ -15,7 +15,7 @@ afterEach(() => localStorage.clear());
 describe('SduxDevtools', () => {
   it('adds the panel for the provider’s host, and removes it when unmounted', async () => {
     const host = createHost({ surfaces: ['main'], heartbeat: false, connector: createMemoryConnector(async () => {}) });
-    host.register({ id: 'billing', entry: 'https://billing.example.com/', name: 'Billing' });
+    host.register({ id: 'billing', script: 'https://billing.example.com/extension.js', name: 'Billing' });
     const container = document.body.appendChild(document.createElement('div'));
     const root = createRoot(container);
     let devtools: Devtools | undefined;

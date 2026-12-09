@@ -27,7 +27,7 @@ async function start(options: Partial<HostOptions> = {}) {
     connector: createMemoryConnector(async (transport) => void (started = await connect({ transport }))),
     ...options,
   });
-  host.register({ id: 'notes', entry: 'https://notes.example.com/' });
+  host.register({ id: 'notes', script: 'https://notes.example.com/extension.js' });
   await host.load('notes');
   await vi.waitFor(() => expect(started).toBeDefined());
   ext = started!;

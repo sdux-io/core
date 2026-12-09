@@ -30,7 +30,7 @@ async function start(boots: Record<string, Boot>, options: Partial<HostOptions> 
     ...options,
   });
   host.on('violation', (violation) => violations.push(violation));
-  for (const id of Object.keys(boots)) host.register({ id, entry: `https://${id}.example.com/`, ...manifests[id] });
+  for (const id of Object.keys(boots)) host.register({ id, script: `https://${id}.example.com/extension.js`, ...manifests[id] });
   for (const id of Object.keys(boots)) {
     await host.load(id);
     await vi.waitFor(() => expect(extensions[id]).toBeDefined());
@@ -232,7 +232,7 @@ describe('channels', () => {
     host = createHost({ surfaces: ['main'], heartbeat: false, channels: { protocols: ['feed'], lingerMs: 20 }, connector: createMemoryConnector((transport) => void (raw = transport)) });
     violations = [];
     host.on('violation', (violation) => violations.push(violation));
-    host.register({ id: 'old', entry: 'https://old.example.com/' });
+    host.register({ id: 'old', script: 'https://old.example.com/extension.js' });
     const loading = host.load('old');
     await vi.waitFor(() => expect(raw).toBeDefined());
     // An extension built before bytes: it says nothing about them at handshake.
