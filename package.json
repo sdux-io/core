@@ -10,7 +10,8 @@
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
     "examples": "pnpm --filter sdux-examples dev",
-    "e2e": "pnpm --filter sdux-examples e2e"
+    "e2e": "pnpm --filter sdux-examples e2e",
+    "e2e:worker": "pnpm --filter sdux-examples e2e:worker"
   },
   "devDependencies": {
     "typescript": "^5.9.0"

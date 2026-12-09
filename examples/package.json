@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "node dev.mjs",
     "e2e": "node e2e/smoke.cjs",
+    "e2e:worker": "node e2e/worker.cjs",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run"
   },
