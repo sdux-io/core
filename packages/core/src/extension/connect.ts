@@ -27,7 +27,7 @@ import type { AnyMethodDefinition, ParamsArgs, ParamsOf, ResultOf } from '../sch
 import { CHANNEL_PROTOCOL_PATTERN, type ChannelMode, type SduxAction, type SduxChannel, type SduxNode } from '../schema/node';
 import { messagePortTransport } from '../transport/message-port';
 import type { Transport } from '../transport/types';
-import { acquirePort, type BootstrapOptions } from './bootstrap';
+import { acquirePort, takeTestTransport, type BootstrapOptions } from './bootstrap';
 import { LiveViews, type LiveView, type State, type StateMap, type StateMapOptions } from './live';
 import { PatternTable, Router, type RouteHandler, type RouteParams } from './router';
 
@@ -330,7 +330,7 @@ export interface SduxExtension {
  * Works unchanged in the extension's iframe page or in a worker started with `startWorker`.
  */
 export async function connect(options: ConnectOptions = {}): Promise<SduxExtension> {
-  const transport = options.transport ?? messagePortTransport(await acquirePort(options));
+  const transport = options.transport ?? takeTestTransport() ?? messagePortTransport(await acquirePort(options));
 
   const methods = new Map<string, MethodHandler>();
   const actionIds = new Map<ActionHandler<never, never, never>, string>();

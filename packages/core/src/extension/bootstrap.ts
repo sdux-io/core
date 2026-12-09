@@ -1,3 +1,4 @@
+import type { Transport } from '../transport/types';
 import { isBootstrapConnect, isBootstrapReady, type BootstrapConnect, type BootstrapReady } from '../protocol/messages';
 
 export interface BootstrapOptions {
@@ -11,6 +12,21 @@ interface WorkerScope {
   postMessage(message: unknown, transfer?: Transferable[]): void;
   addEventListener(type: 'message', listener: (event: MessageEvent) => void): void;
   removeEventListener(type: 'message', listener: (event: MessageEvent) => void): void;
+}
+
+/**
+ * Where a test harness leaves a channel for the next `connect()` to take, so
+ * an extension's entry file can be run as it is, with no portal: a function
+ * on `globalThis` under this key that returns the transport, or nothing.
+ * `@sdux/testing` sets it. Nothing sets it in a portal, and an extension that
+ * set it itself would only be talking to itself.
+ */
+export const TEST_TRANSPORT = Symbol.for('sdux.test.transport');
+
+/** The transport a test harness has left for this `connect()`, if one has. */
+export function takeTestTransport(): Transport | undefined {
+  const provide = (globalThis as { [TEST_TRANSPORT]?: unknown })[TEST_TRANSPORT];
+  return typeof provide === 'function' ? ((provide as () => Transport | undefined)() ?? undefined) : undefined;
 }
 
 const READY: BootstrapReady = { sdux: 'ready', v: 1 };
