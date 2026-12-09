@@ -11,6 +11,7 @@ export default defineConfig({
       { find: /^@sdux\/core$/, replacement: source('core/src/index.ts') },
       { find: /^@sdux\/components\/(.+)$/, replacement: source('components/src/$1.ts') },
       { find: /^@sdux\/components$/, replacement: source('components/src/index.ts') },
+      { find: /^@sdux\/testing$/, replacement: source('testing/src/index.ts') },
     ],
   },
   test: { environment: 'jsdom', include: ['*/test/**/*.test.ts'] },

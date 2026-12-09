@@ -4,10 +4,11 @@ import { connect, type SduxExtension } from '@sdux/core/extension';
 
 // Who may do what, for anything in the portal. Other applications do not build their own
 // version of this: they place this extension's card in their pages and say which resource.
-interface Assignment {
+// A type, not an interface: it goes into a table's rows, which are JSON.
+type Assignment = {
   who: string;
   role: string;
-}
+};
 
 const people = ['Grace Hopper', 'Alan Turing', 'Katherine Johnson', 'Edsger Dijkstra'];
 const owner: Assignment = { who: 'Ada Lovelace', role: 'Owner' };

@@ -1,0 +1,36 @@
+{
+  "name": "@sdux/testing",
+  "version": "0.1.0",
+  "description": "Test an SDUX extension against a real host, in-process: no browser and no portal",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsup",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "peerDependencies": {
+    "@sdux/components": "workspace:^",
+    "@sdux/core": "workspace:^"
+  },
+  "devDependencies": {
+    "@sdux/components": "workspace:*",
+    "@sdux/core": "workspace:*",
+    "tsup": "^8.5.1",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}

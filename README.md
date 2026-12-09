@@ -140,6 +140,18 @@ itself, off every main thread and under a network policy the portal sets (see
 extension that needs a DOM can be a page of its own instead, in portals that
 allow it ([lifecycle.md](docs/lifecycle.md#with-a-page-of-its-own)).
 
+Test it without a browser or a portal. `@sdux/testing` runs a real host in
+the test process, so the tests run in the extension's own CI:
+
+```ts
+const portal = createTestPortal({ extension: { id: 'billing', start } });
+await portal.goto('/billing');
+await portal.screen.get('Save').click();
+expect(portal.notifications).toMatchObject([{ message: 'Saved' }]);
+```
+
+More in [docs/testing.md](docs/testing.md).
+
 ### Write a portal
 
 ```ts
@@ -379,7 +391,8 @@ More in [docs/tokens.md](docs/tokens.md).
 | `@sdux/core` | Protocol types, `RpcPeer`, transports, tree schema and validation, `defineComponent`, JSON Schema interpreter |
 | `@sdux/core/host` | `createHost`, manifests, iframe connector, component registry, `FormController`, `bindHistory` |
 | `@sdux/core/extension` | `connect`, `startWorker`, `h` / `builder`, route patterns |
-| `@sdux/core/testing` | In-process connector for unit tests; `conformance`, the harness that checks a renderer against component contracts |
+| `@sdux/core/testing` | For portal authors: an in-process connector, and `conformance`, the harness that checks a renderer against component contracts |
+| `@sdux/testing` | For extension authors: `createTestPortal`, a real host in the test process to route, click, fill forms and check outcomes against, with no browser |
 | `@sdux/components` | The standard vocabulary: `standardDefinitions`, `ui` builders, prop types |
 | `@sdux/components/conformance` | `standardConformance`: the cases a renderer of the standard vocabulary must pass |
 | `@sdux/yjs` | Yjs documents over channels: `shareDoc` and `watch` for extensions, `bindDoc` for portals, `useSduxDoc` for React |
@@ -430,6 +443,7 @@ there shows only the summary, which still follows the document.
 | [docs/protocol.md](docs/protocol.md) | Wire protocol reference |
 | [docs/security.md](docs/security.md) | Isolation model and what a portal must do |
 | [docs/components.md](docs/components.md) | Component contracts: defining, checking, versioning and sharing them |
+| [docs/testing.md](docs/testing.md) | Testing an extension without a browser or a portal, in its own CI |
 | [docs/conformance.md](docs/conformance.md) | Checking that a renderer honours the contracts it offers |
 | [docs/methods.md](docs/methods.md) | Method contracts: checked calls between extensions and the portal |
 | [docs/forms.md](docs/forms.md) | Schemas across the boundary, validation tiers, conditional elements |

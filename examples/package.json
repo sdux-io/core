@@ -14,6 +14,7 @@
     "@sdux/components": "workspace:*",
     "@sdux/core": "workspace:*",
     "@sdux/react": "workspace:*",
+    "@sdux/testing": "workspace:*",
     "@sdux/devtools": "workspace:*",
     "@sdux/yjs": "workspace:*",
     "@tiptap/extension-collaboration": "^3.35.1",
