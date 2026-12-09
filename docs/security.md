@@ -52,6 +52,13 @@ take the portal down.
   function decides what an extension can do outside the portal. Issue each
   token for the requested audience only, short-lived and narrowly scoped, and
   never hand out the portal's own session token. See [tokens.md](tokens.md).
+- **The registry is part of the portal.** If the portal takes its manifests
+  from a registry document ([registry.md](registry.md)), whoever can change
+  that document decides what runs, what each extension may reach and what it
+  is permitted. Serve it from somewhere you control, and treat write access
+  to it like write access to the portal's code. `requireWorker` and
+  `integrity` limit what a careless entry can do; they do not make an
+  untrusted registry safe.
 
 ## Known limits
 

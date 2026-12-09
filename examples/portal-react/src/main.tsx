@@ -17,7 +17,7 @@ import { SduxDevtools } from '@sdux/devtools/react';
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { richText } from '../../portal-shared/components';
-import { addApplication, catalogue, createExampleHost, removeApplication } from '../../portal-shared/host';
+import { createExampleHost, listApplications, setApplication, syncRegistry, type Application } from '../../portal-shared/host';
 import { describeOutcome } from '../../portal-shared/outcome';
 import { RichText } from './editor';
 
@@ -110,6 +110,21 @@ function Nav() {
   const extensions = useSduxExtensions();
   const { extensionId } = useSduxRoute();
   const navigate = useSduxNavigate();
+  // What the registry says can be added to the portal, or taken away again, while it runs.
+  const [applications, setApplications] = useState<Application[]>([]);
+  useEffect(() => {
+    const refresh = () => listApplications().then(setApplications, (error: Error) => console.error(`the catalogue could not be read: ${error.message}`));
+    void refresh();
+    // Someone else may have changed the registry while this tab was in the background.
+    const onFocus = () => void syncRegistry(host).then(refresh, () => undefined);
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [host]);
+  /** The registry is asked; the portal then takes on whatever the registry now says. */
+  const toggle = (id: string, enabled: boolean) =>
+    setApplication(host, id, enabled)
+      .catch((error: Error) => console.error(`the registry could not be changed: ${error.message}`))
+      .then(() => listApplications().then(setApplications, () => undefined));
   return (
     <div className="nav">
       <nav id="nav" className="ext-list" aria-label="Extensions">
@@ -131,16 +146,16 @@ function Nav() {
       {/* Applications that can be added to the portal, or taken away again, while it runs. */}
       <section id="catalogue" className="catalogue" aria-label="Catalogue">
         <h2>Catalogue</h2>
-        {catalogue.map((manifest) => {
+        {applications.map((manifest) => {
           const here = extensions.some((item) => item.manifest.id === manifest.id);
-          const name = manifest.name ?? manifest.id;
+          const name = manifest.name;
           return (
             <div key={manifest.id} className="catalogue-item" data-catalogue={manifest.id}>
               <span>{name}</span>
               <button
                 type="button"
                 aria-label={`${here ? 'Remove' : 'Add'} ${name}`}
-                onClick={() => (here ? removeApplication(host, manifest.id) : addApplication(host, manifest.id))}
+                onClick={() => void toggle(manifest.id, !here)}
               >
                 {here ? 'Remove' : 'Add'}
               </button>
@@ -266,7 +281,10 @@ function Toasts() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(<App />);
+// The portal starts once the registry has said which extensions there are, so the first URL is routed to its owner.
+void syncRegistry(host)
+  .catch((error: Error) => console.error(`the registry could not be read, so the portal has no extensions: ${error.message}`))
+  .then(() => createRoot(document.getElementById('root')!).render(<App />));
 
 // Handy when poking around in devtools.
 Object.assign(window, { sduxHost: host });

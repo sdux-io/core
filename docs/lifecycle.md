@@ -7,7 +7,9 @@ with a `reason` where there is one.
 
 ## Starting
 
-Nothing runs until something needs it. The host starts an extension when:
+An extension exists for the host once it is registered, with
+`host.register(manifest)` or from a registry document
+([registry.md](registry.md)). Nothing runs until something needs it. The host starts an extension when:
 
 - the portal navigates to a URL the extension owns;
 - a partial of its is embedded in a page or opened in an overlay;

@@ -15,6 +15,7 @@ async function main() {
   process.env.EXTENSION_PORT ??= '5194';
   process.env.REACT_PORTAL_PORT ??= '5195';
   process.env.SYNC_PORT ??= '5196';
+  process.env.REGISTRY_PORT ??= '5197';
   const { start } = await import('../dev.mjs');
   const server = await start();
   const browser = await playwright[name].launch();

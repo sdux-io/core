@@ -166,6 +166,17 @@ await host.load('billing');
 The host validates everything an extension sends before you see it.
 [docs/security.md](docs/security.md) lists what remains the portal's job.
 
+A portal whose applications come and go does not name them in code. It reads
+a registry document, a JSON list of manifests, and follows it as it changes:
+
+```ts
+const { extensions } = await fetchRegistry('https://portal.example.com/registry.json');
+applyRegistry(host, extensions); // registers what is new, removes what is gone, replaces what changed
+```
+
+SDUX defines that document, not the service behind it:
+[docs/registry.md](docs/registry.md).
+
 In React, `@sdux/react` does the drawing:
 
 ```tsx
@@ -377,18 +388,19 @@ More in [docs/tokens.md](docs/tokens.md).
 
 ## Examples
 
-The repository includes a reference portal, written twice, and six extensions:
+The repository includes a reference portal, written twice, a reference registry and six extensions. Every extension is a script the portal starts in a worker, and the portals learn which they have from the registry:
 
 | Path | What it is |
 | --- | --- |
 | [`examples/portal-vanilla`](examples/portal-vanilla) | Reference portal: a plain-DOM implementation of the standard components |
 | [`examples/portal-react`](examples/portal-react) | The same portal built with `@sdux/react`, loading the same extensions |
+| [`examples/registry`](examples/registry) | Reference registry: serves the document that tells the portals which extensions they have, pins each script by hash and says what each may connect to. See [registry.md](docs/registry.md) |
 | [`examples/extension-hello`](examples/extension-hello) | A well-behaved extension: tabs, buttons, table, routes and a Zod-backed form |
 | [`examples/extension-customers`](examples/extension-customers) | Offers a live partial that `hello` embeds in its invoice page and opens in an aside |
-| [`examples/extension-storage`](examples/extension-storage) | One kind of application with many instances: a list, then a page per instance with a side menu of routes, a configuration form and breadcrumbs. Added from the portal's catalogue while it runs |
+| [`examples/extension-storage`](examples/extension-storage) | One kind of application with many instances: a list, then a page per instance with a side menu of routes, a configuration form and breadcrumbs. Switched on in the registry from the portal's catalogue while it runs |
 | [`examples/extension-access`](examples/extension-access) | Role assignments for any resource, as a partial that `storage` shows under its “Access control” menu item. Links back to a resource by type and id, without knowing `storage`'s routes |
 | [`examples/extension-notes`](examples/extension-notes) | A page several people edit at once: a Yjs document synced through [Hocuspocus](https://hocuspocus.dev), edited in the React portal's TipTap editor over a channel, with a read-only summary that follows it |
-| [`examples/extension-rogue`](examples/extension-rogue) | A hostile extension that tries to break out. Registered as a script, so the portal starts it in a worker and limits where it can connect |
+| [`examples/extension-rogue`](examples/extension-rogue) | A hostile extension that tries to break out, and cannot: not off its worker, and not onto the network beyond its own site |
 
 Run them with:
 
@@ -422,6 +434,7 @@ there shows only the summary, which still follows the document.
 | [docs/methods.md](docs/methods.md) | Method contracts: checked calls between extensions and the portal |
 | [docs/forms.md](docs/forms.md) | Schemas across the boundary, validation tiers, conditional elements |
 | [docs/routing.md](docs/routing.md) | Mounts, route patterns, navigation |
+| [docs/registry.md](docs/registry.md) | The document that tells a portal which extensions it has, and how a portal follows it |
 | [docs/lifecycle.md](docs/lifecycle.md) | Starting and stopping extensions, and unloading the ones nobody is using |
 | [docs/partials.md](docs/partials.md) | Embedding one extension's UI in another's page, and grants |
 | [docs/state.md](docs/state.md) | State and live views: keeping several surfaces in step |
