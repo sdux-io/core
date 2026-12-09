@@ -12,6 +12,7 @@ async function main() {
   process.env.EXTENSION_PORT ??= '5184';
   process.env.REACT_PORTAL_PORT ??= '5185';
   process.env.SYNC_PORT ??= '5186';
+  process.env.REGISTRY_PORT ??= '5187';
   const { start } = await import('../dev.mjs');
   const server = await start();
   const browser = await chromium.launch();
@@ -22,7 +23,7 @@ async function main() {
     for (const [portal, url] of Object.entries(server.portals)) {
       if (only && only !== portal) continue;
       console.log(`\n${portal} portal`);
-      total += await walk(browser, portal, url);
+      total += await walk(browser, portal, url, server.registry);
     }
     if (!only) {
       console.log('\ncollaboration');
@@ -136,7 +137,7 @@ async function collaborate(browser, portals) {
   return steps;
 }
 
-async function walk(browser, portal, url) {
+async function walk(browser, portal, url, registry) {
   const server = { url };
   const steps = [];
   const step = async (name, fn) => {
@@ -166,13 +167,17 @@ async function walk(browser, portal, url) {
     const status = (id) => page.locator(`[data-extension="${id}"] .ext-status`);
     const shot = (name) => SHOTS && page.screenshot({ path: `${SHOTS}/${portal}-${name}.png` });
 
-    await step('extension loads in a sandboxed, hidden, cross-origin iframe', async () => {
+    await step('extension runs in a worker the portal started, from a sandboxed, hidden frame', async () => {
       await open('hello');
       await main.getByRole('heading', { name: 'Hello extension' }).waitFor();
       const frame = page.locator('iframe[data-sdux-extension="hello"]');
       assert.equal(await frame.getAttribute('sandbox'), 'allow-scripts');
       assert.equal(await frame.isVisible(), false);
-      assert.notEqual(new URL(await frame.getAttribute('src')).origin, new URL(server.url).origin);
+      // The page in the frame is the portal's own; the extension is a script from another site, pinned by the registry.
+      assert.equal(await frame.getAttribute('src'), null);
+      const { script, integrity } = await page.evaluate(() => window.sduxHost.list().find(({ manifest }) => manifest.id === 'hello').manifest);
+      assert.notEqual(new URL(script).origin, new URL(server.url).origin);
+      assert.match(integrity, /^sha384-/);
       assert.equal(await status('hello').textContent(), 'active');
     });
 
@@ -387,6 +392,16 @@ async function walk(browser, portal, url) {
         return outcome;
       });
       assert.match(refused, /Extension "tampered" could not be started/);
+      // Nor does the portal take an extension that brings a page of its own: it has not said it allows them.
+      const paged = await page.evaluate(() => {
+        try {
+          window.sduxHost.register({ id: 'paged', entry: 'https://paged.example.com/' });
+          return 'registered';
+        } catch (error) {
+          return error.message;
+        }
+      });
+      assert.match(paged, /has an entry page; this portal runs extensions from a script, in a worker/);
     });
 
     await step('flooding is rate-limited and other extensions keep working', async () => {
@@ -508,6 +523,26 @@ async function walk(browser, portal, url) {
       await tools.getByRole('button', { name: 'Close developer tools' }).click();
       await tools.locator('.launcher').waitFor();
       assert.equal(await page.evaluate(() => document.documentElement.style.paddingBottom), '');
+    });
+
+    await step('the portal has the extensions its registry lists, and follows the registry when it changes', async () => {
+      const listed = async () => (await (await fetch(`${registry}/registry.json`)).json());
+      const registered = () => page.evaluate(() => window.sduxHost.list().map(({ manifest }) => manifest.id));
+      const document = await listed();
+      assert.equal(document.sdux, 'registry');
+      assert.equal(document.v, 1);
+      assert.deepEqual(await registered(), document.extensions.map(({ id }) => id));
+      // Every one is a script pinned to the file the registry hashed; none brings a page of its own.
+      assert.ok(document.extensions.every(({ script, entry, integrity }) => script && !entry && /^sha384-/.test(integrity)));
+      // Somebody changes the registry elsewhere. The portal takes it on when it next looks, without a reload.
+      await fetch(`${registry}/applications/access`, { method: 'PUT' });
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+      await page.locator('[data-extension="access"]').waitFor();
+      await page.getByRole('button', { name: 'Remove Access control' }).waitFor();
+      await fetch(`${registry}/applications/access`, { method: 'DELETE' });
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+      await page.locator('[data-extension="access"]').waitFor({ state: 'detached' });
+      assert.deepEqual(await registered(), document.extensions.map(({ id }) => id));
     });
 
     await step('an application is added from the catalogue while the portal runs', async () => {

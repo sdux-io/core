@@ -75,7 +75,7 @@ describe('host routing', () => {
       }),
     });
     for (const [id, mount] of Object.entries(mounts)) {
-      host.register({ id, entry: `https://${id}.example.com/`, ...(mount ? { mount } : {}) });
+      host.register({ id, script: `https://${id}.example.com/extension.js`, ...(mount ? { mount } : {}) });
     }
   }
   const events = <K extends keyof HostEvents>(event: K) => {
@@ -101,8 +101,8 @@ describe('host routing', () => {
     expect(host.resolve('/billingx')).toMatchObject({ extensionId: 'home', path: '/billingx' });
     expect(host.resolve('https://elsewhere.example/billing')).toBeUndefined();
     expect(host.list().map((e) => e.manifest.mount)).toEqual(['/billing', '/billing/reports', '/']);
-    expect(() => host.register({ id: 'dup', entry: 'https://d.example.com/', mount: '/billing' })).toThrow(/already used/);
-    expect(() => host.register({ id: 'bad', entry: 'https://d.example.com/', mount: 'nope/' })).toThrow(/mount/);
+    expect(() => host.register({ id: 'dup', script: 'https://d.example.com/extension.js', mount: '/billing' })).toThrow(/already used/);
+    expect(() => host.register({ id: 'bad', script: 'https://d.example.com/extension.js', mount: 'nope/' })).toThrow(/mount/);
   });
 
   it('loads the owner on demand and hands it the route', async () => {
@@ -261,14 +261,14 @@ describe('host routing', () => {
     expect(await host.navigate('/billing/invoices/7')).toMatchObject({ extensionId: 'home', notFound: true });
 
     // Added while the portal is already at one of its URLs: it is handed the route at once.
-    host.register({ id: 'billing', entry: 'https://billing.example.com/' });
+    host.register({ id: 'billing', script: 'https://billing.example.com/extension.js' });
     await expect.poll(() => routed.at(-1)).toMatchObject({ extensionId: 'billing', title: 'Invoice 7', notFound: false });
     expect(routes.at(-1)).toBe('billing:invoice 7 {} null');
     expect(host.location).toMatchObject({ extensionId: 'billing', path: '/invoices/7' });
 
     // Registered elsewhere: nothing to do with this page.
     const count = route.length;
-    host.register({ id: 'crm', entry: 'https://crm.example.com/' });
+    host.register({ id: 'crm', script: 'https://crm.example.com/extension.js' });
     expect(route).toHaveLength(count);
 
     // Taken away: the page goes back to whoever owns the URL now.

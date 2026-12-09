@@ -22,7 +22,7 @@ function start(boots: Record<string, Boot>, manifests: Partial<Record<string, Pa
     }),
     ...options,
   });
-  for (const id of Object.keys(boots)) host.register({ id, entry: `https://${id}.example.com/`, ...manifests[id] });
+  for (const id of Object.keys(boots)) host.register({ id, script: `https://${id}.example.com/extension.js`, ...manifests[id] });
 }
 
 /** Resolves with the first render of billing's main surface that satisfies `accept`. */
@@ -204,11 +204,11 @@ describe('partials', () => {
       { extensionId: 'billing', kind: 'call', requirement: 'crm.missing', reason: 'not-offered' },
       { extensionId: 'billing', kind: 'call', requirement: 'ghost.thing', reason: 'unknown-extension' },
     ]);
-    const entry = 'https://x.example.com/';
-    expect(() => host.register({ id: 'a', entry, requires: { embed: ['crm/card'] } })).toThrow(/<extension>:<pattern>/);
-    expect(() => host.register({ id: 'a', entry, requires: { call: ['crm'] } })).toThrow(/<extension>.<method>/);
-    expect(() => host.register({ id: 'a', entry, permits: { embed: { card: '*' } } })).toThrow(/start with/);
-    expect(() => host.register({ id: 'a', entry, permits: { call: { x: 'everyone' as never } } })).toThrow(/list of extension ids/);
+    const script = 'https://x.example.com/extension.js';
+    expect(() => host.register({ id: 'a', script, requires: { embed: ['crm/card'] } })).toThrow(/<extension>:<pattern>/);
+    expect(() => host.register({ id: 'a', script, requires: { call: ['crm'] } })).toThrow(/<extension>.<method>/);
+    expect(() => host.register({ id: 'a', script, permits: { embed: { card: '*' } } })).toThrow(/start with/);
+    expect(() => host.register({ id: 'a', script, permits: { call: { x: 'everyone' as never } } })).toThrow(/list of extension ids/);
   });
 
   it('refuses malformed, self-referencing and unknown targets', async () => {

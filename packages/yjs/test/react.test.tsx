@@ -58,7 +58,7 @@ it('useSduxDoc gives a component the shared document and keeps it in step', asyn
       ext = started;
     }),
   });
-  host.register({ id: 'billing', entry: 'https://billing.example.com/' });
+  host.register({ id: 'billing', script: 'https://billing.example.com/extension.js' });
   await host.load('billing');
   await vi.waitFor(() => expect(ext).toBeDefined());
   expect(ext!.host.channels).toEqual(['yjs']);

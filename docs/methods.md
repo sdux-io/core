@@ -54,11 +54,11 @@ The contract goes in the provider's manifest, next to who may call it:
 ```ts
 host.register({
   id: 'billing',
-  entry: 'https://billing.example.com/extension/',
+  script: 'https://billing.example.com/extension.js',
   methods: [total],
   permits: { call: { total: ['reports'] } },
 });
-host.register({ id: 'reports', entry: '…', requires: { call: ['billing.total'] } });
+host.register({ id: 'reports', script: '…', requires: { call: ['billing.total'] } });
 ```
 
 ```ts

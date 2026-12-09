@@ -10,19 +10,21 @@ export interface ExtensionManifest {
   /** Unique id and the extension's method namespace. Lowercase letters, digits and dashes. */
   id: string;
   /**
-   * URL of the extension's HTML entry page, loaded client-side into a
-   * sandboxed iframe. What the page does there is up to the extension. Give
-   * this or `script`, not both.
-   */
-  entry?: string;
-  /**
-   * URL of the extension's script, instead of `entry`. The portal starts it
-   * in a worker from a page of its own, so the extension never runs on a
-   * main thread and cannot stall the portal in any browser. The script must
-   * be one bundled file, served with `Access-Control-Allow-Origin`, and
-   * calls `connect()` as usual. It has no DOM.
+   * URL of the extension's script. The portal starts it in a worker from a
+   * page of its own, so the extension never runs on a main thread and cannot
+   * stall the portal in any browser. The script must be one bundled file,
+   * served with `Access-Control-Allow-Origin`, and calls `connect()`. It has
+   * no DOM. Give this or `entry`, not both.
    */
   script?: string;
+  /**
+   * Instead of `script`: URL of an HTML page of the extension's own, loaded
+   * into the sandboxed iframe. For an extension that needs a DOM. What runs
+   * there is up to the extension, the portal sets no network policy on it,
+   * and where the browser gives the iframe no process of its own it can
+   * stall the portal. A host takes one only with `allowEntryPages`.
+   */
+  entry?: string;
   /** With `script`: its subresource-integrity hash, e.g. `sha384-…`. The script is not started unless it matches. */
   integrity?: string;
   /**

@@ -5,12 +5,15 @@
 //   extensions  http://127.0.0.1:5174/<name>/
 // and runs a Hocuspocus sync server for the notes example:
 //   sync        ws://127.0.0.1:5176
+// and a reference registry, which tells the portals which extensions they have:
+//   registry    http://127.0.0.1:5177/registry.json
 import { Server as SyncServer } from '@hocuspocus/server';
 import { build, context } from 'esbuild';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { startRegistry } from './registry/server.mjs';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const coreSrc = resolve(root, '../packages/core/src');
@@ -22,6 +25,7 @@ export const PORTAL_PORT = Number(process.env.PORTAL_PORT ?? 5173);
 export const REACT_PORTAL_PORT = Number(process.env.REACT_PORTAL_PORT ?? 5175);
 export const EXTENSION_PORT = Number(process.env.EXTENSION_PORT ?? 5174);
 export const SYNC_PORT = Number(process.env.SYNC_PORT ?? 5176);
+export const REGISTRY_PORT = Number(process.env.REGISTRY_PORT ?? 5177);
 
 const options = {
   bundle: true,
@@ -45,6 +49,7 @@ const options = {
   },
   define: {
     __EXTENSION_ORIGIN__: JSON.stringify(`http://127.0.0.1:${EXTENSION_PORT}`),
+    __REGISTRY_URL__: JSON.stringify(`http://127.0.0.1:${REGISTRY_PORT}`),
     __SYNC_URL__: JSON.stringify(`ws://127.0.0.1:${SYNC_PORT}`),
     __PORTAL_ORIGIN__: JSON.stringify(`http://localhost:${PORTAL_PORT}`),
     'process.env.NODE_ENV': JSON.stringify(process.env.NODE_ENV ?? 'development'),
@@ -101,15 +106,22 @@ export async function start() {
     await serve('portal-vanilla', PORTAL_PORT, 'localhost', true),
     await serve('portal-react', REACT_PORTAL_PORT, 'localhost', true, 'portal-vanilla'),
     await serve('.', EXTENSION_PORT, '127.0.0.1'),
+    // Which extensions the portals have. Its own service: it is trusted like the portal, and is neither of the sites above.
+    await startRegistry({
+      port: REGISTRY_PORT,
+      extensions: `http://127.0.0.1:${EXTENSION_PORT}`,
+      sync: `ws://127.0.0.1:${SYNC_PORT}`,
+      scriptFile: (url) => join(root, new URL(url).pathname),
+    }),
   ];
   // Stands in for the notes extension's own backend. It keeps documents in memory and checks nothing.
   const sync = new SyncServer({ port: SYNC_PORT, address: '127.0.0.1', quiet: true });
   await sync.listen();
   const portals = { vanilla: `http://localhost:${PORTAL_PORT}/`, react: `http://localhost:${REACT_PORTAL_PORT}/` };
-  return { url: portals.vanilla, portals, close: () => (servers.forEach((s) => s.close()), void sync.destroy()) };
+  return { url: portals.vanilla, portals, registry: `http://127.0.0.1:${REGISTRY_PORT}`, close: () => (servers.forEach((s) => s.close()), void sync.destroy()) };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { portals } = await start();
-  console.log(`\n  Portal:     ${portals.vanilla}\n  In React:   ${portals.react}\n  Extensions: http://127.0.0.1:${EXTENSION_PORT}/extension-<name>/\n  Sync:       ws://127.0.0.1:${SYNC_PORT}\n`);
+  console.log(`\n  Portal:     ${portals.vanilla}\n  In React:   ${portals.react}\n  Extensions: http://127.0.0.1:${EXTENSION_PORT}/extension-<name>/\n  Sync:       ws://127.0.0.1:${SYNC_PORT}\n  Registry:   http://127.0.0.1:${REGISTRY_PORT}/registry.json\n`);
 }

@@ -80,8 +80,8 @@ touch the portal's DOM, styles, cookies or other extensions.
 └──────────────────────────────┘          └───────────────────────────┘
 ```
 
-1. The portal registers an extension by manifest and loads its entry page
-   into a sandboxed iframe.
+1. The portal registers an extension by manifest and starts its script in a
+   worker, inside a sandboxed iframe.
 2. The two sides handshake and switch to a private `MessagePort`.
 3. The extension calls `sdux.render` with a component tree. The host
    validates it and emits a `render` event for the portal to draw.
@@ -133,12 +133,12 @@ await ext.render(
 }
 ```
 
-Register methods and routes straight after `connect()` resolves. The same code
-runs in a worker: register the extension with a `script` URL instead of an
-`entry` page and the portal starts it in one itself, off every main thread and
-under a network policy the portal sets (see
+Register methods and routes straight after `connect()` resolves. Build this
+into one script file. The portal registers its URL and starts it in a worker
+itself, off every main thread and under a network policy the portal sets (see
 [lifecycle.md](docs/lifecycle.md#in-a-worker-started-by-the-portal)). An
-`entry` page can also choose a worker, with `startWorker('extension.js')`.
+extension that needs a DOM can be a page of its own instead, in portals that
+allow it ([lifecycle.md](docs/lifecycle.md#with-a-page-of-its-own)).
 
 ### Write a portal
 
@@ -148,7 +148,7 @@ import { bindHistory, createHost } from '@sdux/core/host';
 
 // The component contracts this portal can draw. The host checks every node against them.
 const host = createHost({ surfaces: ['main'], components: standardDefinitions });
-host.register({ id: 'billing', entry: 'https://billing.example.com/extension/' });
+host.register({ id: 'billing', script: 'https://billing.example.com/extension.js' });
 host.expose('portal.getUser', (_params, { extensionId }) => currentUserFor(extensionId));
 
 host.on('render', ({ extensionId, surface, tree }) => {
@@ -165,6 +165,17 @@ await host.load('billing');
 
 The host validates everything an extension sends before you see it.
 [docs/security.md](docs/security.md) lists what remains the portal's job.
+
+A portal whose applications come and go does not name them in code. It reads
+a registry document, a JSON list of manifests, and follows it as it changes:
+
+```ts
+const { extensions } = await fetchRegistry('https://portal.example.com/registry.json');
+applyRegistry(host, extensions); // registers what is new, removes what is gone, replaces what changed
+```
+
+SDUX defines that document, not the service behind it:
+[docs/registry.md](docs/registry.md).
 
 In React, `@sdux/react` does the drawing:
 
@@ -276,8 +287,8 @@ Embedding and cross-extension calls are granted statically in the manifests,
 and both sides must agree:
 
 ```ts
-host.register({ id: 'billing', entry: '…', requires: { embed: ['customers:/customers/:key/card'] } });
-host.register({ id: 'customers', entry: '…', permits: { embed: { '/customers/:key/card': ['billing'] } } });
+host.register({ id: 'billing', script: '…', requires: { embed: ['customers:/customers/:key/card'] } });
+host.register({ id: 'customers', script: '…', permits: { embed: { '/customers/:key/card': ['billing'] } } });
 ```
 
 More in [docs/partials.md](docs/partials.md).
@@ -353,7 +364,7 @@ createHost({
     acquire: async ({ extensionId, audience, scopes }) => exchangeFor(extensionId, audience, scopes),
   },
 });
-host.register({ id: 'files', entry: '…', tokens: { self: { audience: 'api://files' } }, requires: { tokens: ['graph'] } });
+host.register({ id: 'files', script: '…', tokens: { self: { audience: 'api://files' } }, requires: { tokens: ['graph'] } });
 
 // extension
 const response = await ext.fetch('https://files-api.example.com/list', { resource: 'self' });
@@ -377,18 +388,19 @@ More in [docs/tokens.md](docs/tokens.md).
 
 ## Examples
 
-The repository includes a reference portal, written twice, and six extensions:
+The repository includes a reference portal, written twice, a reference registry and six extensions. Every extension is a script the portal starts in a worker, and the portals learn which they have from the registry:
 
 | Path | What it is |
 | --- | --- |
 | [`examples/portal-vanilla`](examples/portal-vanilla) | Reference portal: a plain-DOM implementation of the standard components |
 | [`examples/portal-react`](examples/portal-react) | The same portal built with `@sdux/react`, loading the same extensions |
+| [`examples/registry`](examples/registry) | Reference registry: serves the document that tells the portals which extensions they have, pins each script by hash and says what each may connect to. See [registry.md](docs/registry.md) |
 | [`examples/extension-hello`](examples/extension-hello) | A well-behaved extension: tabs, buttons, table, routes and a Zod-backed form |
 | [`examples/extension-customers`](examples/extension-customers) | Offers a live partial that `hello` embeds in its invoice page and opens in an aside |
-| [`examples/extension-storage`](examples/extension-storage) | One kind of application with many instances: a list, then a page per instance with a side menu of routes, a configuration form and breadcrumbs. Added from the portal's catalogue while it runs |
+| [`examples/extension-storage`](examples/extension-storage) | One kind of application with many instances: a list, then a page per instance with a side menu of routes, a configuration form and breadcrumbs. Switched on in the registry from the portal's catalogue while it runs |
 | [`examples/extension-access`](examples/extension-access) | Role assignments for any resource, as a partial that `storage` shows under its “Access control” menu item. Links back to a resource by type and id, without knowing `storage`'s routes |
 | [`examples/extension-notes`](examples/extension-notes) | A page several people edit at once: a Yjs document synced through [Hocuspocus](https://hocuspocus.dev), edited in the React portal's TipTap editor over a channel, with a read-only summary that follows it |
-| [`examples/extension-rogue`](examples/extension-rogue) | A hostile extension that tries to break out. Registered as a script, so the portal starts it in a worker and limits where it can connect |
+| [`examples/extension-rogue`](examples/extension-rogue) | A hostile extension that tries to break out, and cannot: not off its worker, and not onto the network beyond its own site |
 
 Run them with:
 
@@ -422,6 +434,7 @@ there shows only the summary, which still follows the document.
 | [docs/methods.md](docs/methods.md) | Method contracts: checked calls between extensions and the portal |
 | [docs/forms.md](docs/forms.md) | Schemas across the boundary, validation tiers, conditional elements |
 | [docs/routing.md](docs/routing.md) | Mounts, route patterns, navigation |
+| [docs/registry.md](docs/registry.md) | The document that tells a portal which extensions it has, and how a portal follows it |
 | [docs/lifecycle.md](docs/lifecycle.md) | Starting and stopping extensions, and unloading the ones nobody is using |
 | [docs/partials.md](docs/partials.md) | Embedding one extension's UI in another's page, and grants |
 | [docs/state.md](docs/state.md) | State and live views: keeping several surfaces in step |

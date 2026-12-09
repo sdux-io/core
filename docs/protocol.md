@@ -4,15 +4,19 @@
 
 Before any JSON-RPC, the two sides establish a private channel.
 
-1. The host creates `<iframe sandbox="allow-scripts" src="{manifest.entry}">`, hidden.
+1. The host creates a hidden `<iframe sandbox="allow-scripts">`. What it
+   holds depends on the manifest: for a `script`, a page of the host's own
+   that starts the script in a worker (below); for an `entry`, in a host
+   that allows them, that page (`src="{manifest.entry}"`).
 2. The extension posts `{ "sdux": "ready", "v": 1 }` to `window.parent`.
 3. The host accepts that message only from that iframe's window, and only
    once. It replies with `{ "sdux": "connect", "v": 1 }`, transferring one
    port of a new `MessageChannel`.
 4. All further traffic uses the port. Nothing else is sent on `window`.
 
-In worker mode the entry page performs steps 2–3 and forwards the port to its
-worker using the same two messages.
+A page that runs the extension in a worker performs steps 2–3 and forwards
+the port to its worker using the same two messages. The host's own page does
+exactly that.
 
 ### When the manifest gives a `script`
 

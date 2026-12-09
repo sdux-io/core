@@ -26,12 +26,19 @@ describe('script manifests', () => {
     }
   });
 
-  it('are all a portal accepts once it requires workers', () => {
-    const host = createHost({ surfaces: ['main'], heartbeat: false, requireWorker: true });
-    expect(() => host.register({ id: 'legacy', entry: 'https://legacy.example.com/' })).toThrow(/only runs extensions from a script, in a worker/);
+  it('are all a portal accepts, unless it says it takes entry pages too', () => {
+    const legacy = { id: 'legacy', entry: 'https://legacy.example.com/' };
+    const host = createHost({ surfaces: ['main'], heartbeat: false });
+    expect(() => host.register(legacy)).toThrow(/has an entry page; this portal runs extensions from a script, in a worker\. Give it a "script", or create the host with allowEntryPages/);
     host.register({ id: 'billing', script });
     expect(host.list().map(({ manifest }) => manifest.id)).toEqual(['billing']);
     host.destroy();
+
+    const lenient = createHost({ surfaces: ['main'], heartbeat: false, allowEntryPages: true });
+    lenient.register(legacy);
+    lenient.register({ id: 'billing', script });
+    expect(lenient.list().map(({ manifest }) => manifest.id)).toEqual(['legacy', 'billing']);
+    lenient.destroy();
   });
 });
 

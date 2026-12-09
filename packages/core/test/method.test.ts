@@ -44,7 +44,7 @@ async function start(manifests: (Omit<ExtensionManifest, 'entry'> & { boot?: Boo
   });
   hosts.push(host);
   prepare?.(host);
-  for (const { boot: _boot, ...manifest } of manifests) host.register({ ...manifest, entry: `https://${manifest.id}.example.com/` });
+  for (const { boot: _boot, ...manifest } of manifests) host.register({ ...manifest, script: `https://${manifest.id}.example.com/extension.js` });
   const violations: HostEvents['violation'][] = [];
   host.on('violation', (violation) => violations.push(violation));
   /** Load an extension and wait until its boot function has run too. */
@@ -183,20 +183,20 @@ describe('method contracts', () => {
 
   it('refuses contracts that are malformed or not the extension\'s own', async () => {
     const { host } = await start([]);
-    expect(() => host.register({ id: 'crm', entry: 'https://crm.example.com/', methods: [total] })).toThrow(/must be named "crm\.<method>"/);
-    expect(() => host.register({ id: 'billing', entry: 'https://b.example.com/', methods: [total, total] })).toThrow(/more than once/);
+    expect(() => host.register({ id: 'crm', script: 'https://crm.example.com/extension.js', methods: [total] })).toThrow(/must be named "crm\.<method>"/);
+    expect(() => host.register({ id: 'billing', script: 'https://b.example.com/extension.js', methods: [total, total] })).toThrow(/more than once/);
     expect(() => defineMethod({ name: 'nodot' })).toThrow(/namespace\.method/);
     expect(() => defineMethod({ name: 'a.b', version: 0 })).toThrow(/version/);
     expect(() => defineMethod({ name: 'a.b', params: { pattern: '(' } })).toThrow(/params schema/);
     expect(() => host.expose(total, () => ({ total: 1 }))).not.toThrow(); // `billing` is not registered here
-    host.register({ id: 'crm', entry: 'https://crm.example.com/' });
+    host.register({ id: 'crm', script: 'https://crm.example.com/extension.js' });
     expect(() => host.expose(defineMethod({ name: 'crm.fake' }), () => undefined)).toThrow(/not available/);
   });
 
   it('forgets an extension\'s contracts when it is unregistered', async () => {
     const { host } = await pair(() => 'anything');
     host.unregister('billing');
-    host.register({ id: 'billing', entry: 'https://billing.example.com/', permits: { call: { total: ['reports'] } } });
+    host.register({ id: 'billing', script: 'https://billing.example.com/extension.js', permits: { call: { total: ['reports'] } } });
     // No contract now, so nothing is checked on the way in or out. The call starts `billing` again.
     expect(await host.call('billing', 'total', { year: 'x' })).toBe('anything');
   });

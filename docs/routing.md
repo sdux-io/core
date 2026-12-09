@@ -6,7 +6,7 @@ prefix, its **mount**, and routes everything below it itself.
 ## Mounts
 
 ```ts
-host.register({ id: 'billing', entry: 'https://billing.example.com/ext/', mount: '/billing' });
+host.register({ id: 'billing', script: 'https://billing.example.com/extension.js', mount: '/billing' });
 ```
 
 - The mount defaults to `/<id>`. Two extensions cannot share one.
@@ -115,7 +115,7 @@ manifest:
 ```ts
 host.register({
   id: 'storage',
-  entry: '…',
+  script: '…',
   resources: {
     'storage.account': {
       label: 'Storage account',

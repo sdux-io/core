@@ -32,7 +32,7 @@ function start(boots: Record<string, Boot>, names: Record<string, string> = {}) 
     }),
   });
   host.expose('portal.getUser', () => ({ name: 'Ada' }));
-  for (const id of Object.keys(boots)) host.register({ id, entry: `https://${id}.example.com/`, ...(names[id] ? { name: names[id] } : {}) });
+  for (const id of Object.keys(boots)) host.register({ id, script: `https://${id}.example.com/extension.js`, ...(names[id] ? { name: names[id] } : {}) });
 }
 const load = async (id: string) => {
   await host.load(id);
@@ -233,7 +233,7 @@ describe('the panel', () => {
 
   it('says what the portal offers', async () => {
     start({ billing: () => {} });
-    host.register({ id: 'reports', entry: 'https://reports.example.com/', requires: { call: ['missing.thing'] } });
+    host.register({ id: 'reports', script: 'https://reports.example.com/extension.js', requires: { call: ['missing.thing'] } });
     devtools = mountDevtools(host, { open: true, tab: 'portal' });
     expect(text('.chip')).toEqual(expect.arrayContaining(['main', 'sdux.text', 'portal.getUser']));
     expect(text('.note')).toEqual(['reports requires call "missing.thing": unknown-extension']);

@@ -260,7 +260,7 @@ async function runCase(adapter: RendererAdapter, test: ConformanceCase, options:
   let mounted: MountedSurface | undefined;
   try {
     for (const id of ['page', 'other']) {
-      host.register({ id, entry: `https://${id}.example.com/`, ...grants[id] });
+      host.register({ id, script: `https://${id}.example.com/extension.js`, ...grants[id] });
       await host.load(id);
     }
     for (let waited = 0; !(extensions.page && extensions.other); waited += 5) {

@@ -247,11 +247,13 @@ export interface HostOptions {
   rateLimit?: { perSecond: number; burst: number } | false;
   treeLimits?: Partial<TreeLimits>;
   /**
-   * Accept only extensions the portal starts in a worker itself: a manifest
-   * must give a `script`, and one with an `entry` page is refused. With it,
-   * no extension's code runs on a main thread.
+   * Accept extensions that bring a page of their own (`entry`). By default a
+   * portal runs only extensions given as a `script`, which it starts in a
+   * worker itself: those cannot stall the portal in any browser, and reach
+   * only the network the manifest allows. An entry page has neither limit,
+   * so allow them only for extensions you trust and that need a DOM.
    */
-  requireWorker?: boolean;
+  allowEntryPages?: boolean;
   /** How deeply partials may embed further partials. Default 4. */
   maxPartialDepth?: number;
   /**
@@ -434,8 +436,8 @@ export class SduxHost {
     const portalNamespaces = [...this.exposed.keys()].map((method) => splitMethod(method)!.namespace);
     validateManifest(manifest, portalNamespaces);
     if (this.extensions.has(manifest.id)) throw new Error(`Extension "${manifest.id}" is already registered`);
-    if (this.options.requireWorker && manifest.script === undefined) {
-      throw new Error(`Extension "${manifest.id}" has an entry page; this portal only runs extensions from a script, in a worker`);
+    if (!this.options.allowEntryPages && manifest.script === undefined) {
+      throw new Error(`Extension "${manifest.id}" has an entry page; this portal runs extensions from a script, in a worker. Give it a "script", or create the host with allowEntryPages`);
     }
     const mount = manifest.mount ?? `/${manifest.id}`;
     for (const other of this.extensions.values()) {

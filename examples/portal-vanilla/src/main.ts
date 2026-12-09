@@ -1,7 +1,7 @@
 import type { OutcomeStatus, ResourceRef } from '@sdux/core';
 import { bindHistory, type OverlayState, type RouteCrumb } from '@sdux/core/host';
 import { mountDevtools } from '@sdux/devtools';
-import { addApplication, catalogue, createExampleHost, removeApplication } from '../../portal-shared/host';
+import { createExampleHost, listApplications, setApplication, syncRegistry, type Application } from '../../portal-shared/host';
 import { describeOutcome, type OutcomePage } from '../../portal-shared/outcome';
 import { createSurfaceRenderer, type RenderHandlers, type SurfaceRenderer } from './renderer';
 
@@ -143,19 +143,34 @@ function renderNav(): void {
   renderCatalogue();
 }
 
-/** Applications that can be added to the portal, or taken away again, while it runs. */
+/** What the registry says can be added to the portal, or taken away again, while it runs. */
+let applications: Application[] = [];
+const refreshApplications = (): Promise<void> =>
+  listApplications().then(
+    (list) => {
+      applications = list;
+      renderCatalogue();
+    },
+    (error: Error) => console.error(`the catalogue could not be read: ${error.message}`),
+  );
+/** The registry is asked; the portal then takes on whatever the registry now says. */
+const toggleApplication = (id: string, enabled: boolean): Promise<void> =>
+  setApplication(host, id, enabled)
+    .catch((error: Error) => console.error(`the registry could not be changed: ${error.message}`))
+    .then(refreshApplications);
+
 function renderCatalogue(): void {
   const registered = new Set(host.list().map(({ manifest }) => manifest.id));
   catalogueList.replaceChildren(
     Object.assign(document.createElement('h2'), { textContent: 'Catalogue' }),
-    ...catalogue.map((manifest) => {
+    ...applications.map((manifest) => {
       const item = document.createElement('div');
       item.className = 'catalogue-item';
       item.dataset.catalogue = manifest.id;
       const here = registered.has(manifest.id);
       const button = Object.assign(document.createElement('button'), { type: 'button', textContent: here ? 'Remove' : 'Add' });
-      button.setAttribute('aria-label', `${here ? 'Remove' : 'Add'} ${manifest.name ?? manifest.id}`);
-      button.addEventListener('click', () => (here ? removeApplication(host, manifest.id) : addApplication(host, manifest.id)));
+      button.setAttribute('aria-label', `${here ? 'Remove' : 'Add'} ${manifest.name}`);
+      button.addEventListener('click', () => void toggleApplication(manifest.id, !here));
       item.append(Object.assign(document.createElement('span'), { textContent: manifest.name ?? manifest.id }), button);
       return item;
     }),
@@ -299,9 +314,18 @@ host.on('notify', ({ message }) => {
 
 // Owns the address bar: routes the URL the page opened on, follows back/forward
 // and carries out navigation requests from extensions.
-const router = bindHistory(host, {
-  onExternal: (url, extensionId) => console.warn(`${extensionId}: external link ${url} not followed`),
-});
+// It starts once the registry has said which extensions there are, so the first URL is routed to its owner.
+let router!: ReturnType<typeof bindHistory>;
+void syncRegistry(host)
+  .catch((error: Error) => console.error(`the registry could not be read, so the portal has no extensions: ${error.message}`))
+  .then(() => {
+    router = bindHistory(host, {
+      onExternal: (url, extensionId) => console.warn(`${extensionId}: external link ${url} not followed`),
+    });
+  });
+void refreshApplications();
+// Someone else may have changed the registry while this tab was in the background.
+window.addEventListener('focus', () => void syncRegistry(host).then(refreshApplications, () => undefined));
 
 // Handy when poking around in devtools.
 Object.assign(window, { sduxHost: host });

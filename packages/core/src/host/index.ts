@@ -3,6 +3,7 @@ export * from './manifest';
 export * from './connector';
 export { workerPolicy } from './worker-bootstrap';
 export * from './registry';
+export * from './manifest-registry';
 export * from './routing';
 export * from './resources';
 export * from './grants';

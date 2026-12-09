@@ -45,10 +45,10 @@ partial's tree, update nodes inside it, or receive its actions.
 Embedding takes two declarations, both in the manifests the portal registers:
 
 ```ts
-host.register({ id: 'hello', entry: '…',
+host.register({ id: 'hello', script: '…',
   requires: { embed: ['customers:/customers/:id/card'] } });      // what it needs
 
-host.register({ id: 'customers', entry: '…',
+host.register({ id: 'customers', script: '…',
   permits: { embed: { '/customers/:id/card': ['hello'] } } });    // what it offers, and to whom
 ```
 

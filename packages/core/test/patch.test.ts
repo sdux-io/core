@@ -141,7 +141,7 @@ describe('patches from live views', () => {
       ...options,
     });
     host.on('render', (event) => renders.push(event));
-    host.register({ id: 'billing', entry: 'https://billing.example.com/' });
+    host.register({ id: 'billing', script: 'https://billing.example.com/extension.js' });
     await host.load('billing');
     await vi.waitFor(() => expect(ready).toBeDefined());
     ext = ready!;

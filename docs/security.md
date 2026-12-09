@@ -39,8 +39,13 @@ take the portal down.
   take effect because the portal registered them. If manifests are supplied
   by extension authors, review them: a `permits` entry speaks for the
   provider only if it really came from the provider.
+- **Allow entry pages only for extensions you trust.** By default the host
+  takes only extensions it starts in a worker itself. `allowEntryPages` lets
+  an extension bring a page of its own, which the portal can neither confine
+  to a network policy nor keep off a main thread. See
+  [lifecycle.md](lifecycle.md#with-a-page-of-its-own).
 - **Keep the default sandbox.** `allow-same-origin` is only safe when the
-  entry is on a different origin from the portal, and never add
+  extension is on a different origin from the portal, and never add
   `allow-top-navigation` or `allow-popups` without a reason.
 - **Set a Content-Security-Policy** with a `frame-src` allow-list of extension origins.
 - **Decide what `navigate` and `notify` may do.** They are events, not
@@ -52,18 +57,26 @@ take the portal down.
   function decides what an extension can do outside the portal. Issue each
   token for the requested audience only, short-lived and narrowly scoped, and
   never hand out the portal's own session token. See [tokens.md](tokens.md).
+- **The registry is part of the portal.** If the portal takes its manifests
+  from a registry document ([registry.md](registry.md)), whoever can change
+  that document decides what runs, what each extension may reach and what it
+  is permitted. Serve it from somewhere you control, and treat write access
+  to it like write access to the portal's code. Running only scripts
+  in workers, and `integrity`, limit what a careless entry can do; they do not make an
+  untrusted registry safe.
 
 ## Known limits
 
 - **Main-thread hangs.** Whether a cross-origin iframe gets its own process
   is up to the browser. Where it does not, an extension that busy-loops on
   its main thread also blocks the portal, and the heartbeat cannot run.
-  Running the extension in a worker removes this in every browser. A
-  manifest with a `script` in place of an `entry` page is started in a worker
-  by the portal itself, and `requireWorker` makes the host accept nothing
-  else; see [lifecycle.md](lifecycle.md#in-a-worker-started-by-the-portal).
-  An `entry` page may use a worker too (`startWorker`), but that is its own
-  choice and the core cannot verify it from outside.
+  Running the extension in a worker removes this in every browser, and that
+  is what the host does with every extension unless the portal sets
+  `allowEntryPages`; see
+  [lifecycle.md](lifecycle.md#in-a-worker-started-by-the-portal). So this
+  limit applies only to `entry` pages. One may use a worker too
+  (`startWorker`), but that is its own choice and the core cannot verify it
+  from outside.
 - **The network policy is the browser's.** What a `script` extension may
   connect to is enforced by the content security policy of the page the
   portal starts it from, which its worker inherits. The
