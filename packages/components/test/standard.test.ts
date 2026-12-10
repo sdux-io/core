@@ -1,7 +1,7 @@
-import { ComponentCatalog, ErrorCode, type SduxNode } from '@sdux/core';
-import { connect, type SduxExtension } from '@sdux/core/extension';
-import { createHost, FormController, type SduxHost } from '@sdux/core/host';
-import { createMemoryConnector } from '@sdux/core/testing';
+import { ComponentCatalog, ErrorCode, type SduxNode } from '@sduxio/core';
+import { connect, type SduxExtension } from '@sduxio/core/extension';
+import { createHost, FormController, type SduxHost } from '@sduxio/core/host';
+import { createMemoryConnector } from '@sduxio/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { standard, standardDefinitions, STANDARD_COMPONENT_TYPES, ui } from '../src';
 

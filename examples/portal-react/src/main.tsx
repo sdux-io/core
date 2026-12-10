@@ -1,4 +1,4 @@
-import type { OverlayState, RouteCrumb } from '@sdux/core/host';
+import type { OverlayState, RouteCrumb } from '@sduxio/core/host';
 import {
   SduxOverlayContent,
   SduxProvider,
@@ -12,8 +12,8 @@ import {
   useSduxOverlays,
   useSduxRoute,
   type SduxComponent,
-} from '@sdux/react';
-import { SduxDevtools } from '@sdux/devtools/react';
+} from '@sduxio/react';
+import { SduxDevtools } from '@sduxio/devtools/react';
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { richText } from '../../portal-shared/components';

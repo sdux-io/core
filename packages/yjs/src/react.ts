@@ -1,4 +1,4 @@
-import { useSduxChannel } from '@sdux/react';
+import { useSduxChannel } from '@sduxio/react';
 import { useEffect, useState } from 'react';
 import { bindDoc, type DocBinding } from './portal';
 
@@ -6,7 +6,7 @@ export type SduxDoc = Pick<DocBinding, 'doc' | 'awareness' | 'mode' | 'synced'>;
 
 /**
  * The portal's copy of the Yjs document a node's channel prop carries, for a
- * component in an `@sdux/react` portal. Undefined until the component has
+ * component in an `@sduxio/react` portal. Undefined until the component has
  * mounted, and for a prop that is not a channel.
  *
  *     const shared = useSduxDoc(node.props?.content);

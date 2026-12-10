@@ -1,5 +1,5 @@
-import type { SduxChannel } from '@sdux/core';
-import type { Channel, SduxExtension } from '@sdux/core/extension';
+import type { SduxChannel } from '@sduxio/core';
+import type { Channel, SduxExtension } from '@sduxio/core/extension';
 import type { Awareness } from 'y-protocols/awareness';
 import type * as Y from 'yjs';
 import { YJS_PROTOCOL } from './index';

@@ -23,7 +23,7 @@ time. The TypeScript type authors see is read from the same schemas, so the
 two cannot drift apart.
 
 ```ts
-import { defineComponent, type PropsOf } from '@sdux/core';
+import { defineComponent, type PropsOf } from '@sduxio/core';
 
 export const chart = defineComponent({
   type: 'acme.chart',
@@ -82,7 +82,7 @@ generated and nothing is fetched.
 ## Where the standard vocabulary lives
 
 The standard vocabulary is not part of the core. It is a separate package,
-`@sdux/components`, made with the same `defineComponent` and `builder` a
+`@sduxio/components`, made with the same `defineComponent` and `builder` a
 portal uses for its own types, and with no access to anything else. If it can
 be written that way, so can yours. Read it in
 [`packages/components/src/definitions.ts`](../packages/components/src/definitions.ts).
@@ -96,10 +96,10 @@ stands in for content that is empty, missing, not allowed or failed (see
 It gives you `standardDefinitions` (or one by one, `standard.button`) for a
 portal, and the `ui` builders for extensions.
 
-Two types are defined in `@sdux/core` instead, because the host itself gives
+Two types are defined in `@sduxio/core` instead, because the host itself gives
 them meaning: `sdux.form` (the portal owns the values and validates them) and
 `sdux.partial` (the host fills it with another extension's tree).
-`@sdux/components` re-exports both, so one list and one `ui` cover everything.
+`@sduxio/components` re-exports both, so one list and one `ui` cover everything.
 A portal that builds its whole vocabulary itself can start from
 `coreDefinitions`.
 
@@ -108,8 +108,8 @@ A portal that builds its whole vocabulary itself can start from
 Give the host the definitions of everything you can draw:
 
 ```ts
-import { standardDefinitions } from '@sdux/components';
-import { createHost } from '@sdux/core/host';
+import { standardDefinitions } from '@sduxio/components';
+import { createHost } from '@sduxio/core/host';
 import { chart } from '@acme/sdux-components';
 
 const host = createHost({ surfaces: ['main'], components: [...standardDefinitions, chart] });
@@ -141,7 +141,7 @@ Things that are deliberately loose:
 reports it through the `violation` event. That can help while adopting
 definitions in a portal that already has extensions.
 
-Then implement each type once, in your renderer. With `@sdux/react` that is
+Then implement each type once, in your renderer. With `@sduxio/react` that is
 an entry in the `components` map; see [react.md](react.md).
 
 The host checks what extensions send. Whether your renderer keeps its side
@@ -151,7 +151,7 @@ published alongside the definitions; see [conformance.md](conformance.md).
 ## In an extension
 
 ```ts
-import { builder } from '@sdux/core/extension';
+import { builder } from '@sduxio/core/extension';
 import { chart } from '@acme/sdux-components';
 
 const salesChart = builder(chart); // typed from the definition
@@ -162,7 +162,7 @@ if (ext.supports(chart.type)) {
 ```
 
 The standard components have builders ready-made: `ui` in
-`@sdux/components`. `h(type, props)` builds a node of any type without
+`@sduxio/components`. `h(type, props)` builds a node of any type without
 checking.
 
 An extension that may run in more than one portal should ask
@@ -188,7 +188,7 @@ export const toggle = defineComponent({
 
 The standard checkbox is declared exactly this way. A renderer hands the
 host's definitions to the form controller so it can apply them:
-`new FormController(node, { components: host.components })`. `@sdux/react`
+`new FormController(node, { components: host.components })`. `@sduxio/react`
 does this for you.
 
 ## Versions
@@ -211,7 +211,7 @@ version of each type that has a definition).
 Because a definition is data with a type attached, the natural home for a
 portal's own components is a small package that the portal and its extension
 authors both depend on. It holds no rendering code and no dependency on any
-UI framework. `@sdux/components` is one such package, and the examples have
+UI framework. `@sduxio/components` is one such package, and the examples have
 another in miniature:
 [`examples/portal-shared/components.ts`](../examples/portal-shared/components.ts)
 defines `acme.badge`, both example portals draw it their own way, and the

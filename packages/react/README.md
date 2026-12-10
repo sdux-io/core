@@ -1,17 +1,17 @@
-# @sdux/react
+# @sduxio/react
 
 React renderer and hooks for building an [SDUX](https://github.com/sdux-io/core)
 portal: a page that draws UI described by independently hosted, sandboxed
 extensions.
 
 ```sh
-npm install @sdux/core @sdux/components @sdux/react
+npm install @sduxio/core @sduxio/components @sduxio/react
 ```
 
 ```tsx
-import { standardDefinitions } from '@sdux/components';
-import { createHost } from '@sdux/core/host';
-import { SduxProvider, SduxSurface, useSduxHistory, useSduxRoute } from '@sdux/react';
+import { standardDefinitions } from '@sduxio/components';
+import { createHost } from '@sduxio/core/host';
+import { SduxProvider, SduxSurface, useSduxHistory, useSduxRoute } from '@sduxio/react';
 
 const host = createHost({ surfaces: ['main'], components: standardDefinitions });
 host.register({ id: 'billing', entry: 'https://billing.example.com/extension/' });

@@ -18,7 +18,7 @@ interface WorkerScope {
  * Where a test harness leaves a channel for the next `connect()` to take, so
  * an extension's entry file can be run as it is, with no portal: a function
  * on `globalThis` under this key that returns the transport, or nothing.
- * `@sdux/testing` sets it. Nothing sets it in a portal, and an extension that
+ * `@sduxio/testing` sets it. Nothing sets it in a portal, and an extension that
  * set it itself would only be talking to itself.
  */
 export const TEST_TRANSPORT = Symbol.for('sdux.test.transport');

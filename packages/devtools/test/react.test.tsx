@@ -2,9 +2,9 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createHost } from '@sdux/core/host';
-import { createMemoryConnector } from '@sdux/core/testing';
-import { SduxProvider } from '@sdux/react';
+import { createHost } from '@sduxio/core/host';
+import { createMemoryConnector } from '@sduxio/core/testing';
+import { SduxProvider } from '@sduxio/react';
 import type { Devtools } from '../src';
 import { SduxDevtools } from '../src/react';
 

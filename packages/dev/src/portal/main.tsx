@@ -1,8 +1,8 @@
-import { standardDefinitions } from '@sdux/components';
-import type { Json, OutcomeStatus, ResourceRef } from '@sdux/core';
-import { applyRegistry, createHost, fetchRegistry, type OverlayState, type RouteCrumb, type SduxHost, type TokenGrant, type TokenRequest } from '@sdux/core/host';
-import { SduxDevtools } from '@sdux/devtools/react';
-import { SduxOverlayContent, SduxProvider, SduxSurface, useSduxEvent, useSduxExtensions, useSduxHistory, useSduxHost, useSduxNavigate, useSduxOverlays, useSduxRoute } from '@sdux/react';
+import { standardDefinitions } from '@sduxio/components';
+import type { Json, OutcomeStatus, ResourceRef } from '@sduxio/core';
+import { applyRegistry, createHost, fetchRegistry, type OverlayState, type RouteCrumb, type SduxHost, type TokenGrant, type TokenRequest } from '@sduxio/core/host';
+import { SduxDevtools } from '@sduxio/devtools/react';
+import { SduxOverlayContent, SduxProvider, SduxSurface, useSduxEvent, useSduxExtensions, useSduxHistory, useSduxHost, useSduxNavigate, useSduxOverlays, useSduxRoute } from '@sduxio/react';
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 

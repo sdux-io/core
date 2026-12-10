@@ -1,6 +1,6 @@
-import { connect, type SduxExtension } from '@sdux/core/extension';
-import { createHost, type HostOptions, type SduxHost } from '@sdux/core/host';
-import { createMemoryConnector } from '@sdux/core/testing';
+import { connect, type SduxExtension } from '@sduxio/core/extension';
+import { createHost, type HostOptions, type SduxHost } from '@sduxio/core/host';
+import { createMemoryConnector } from '@sduxio/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Awareness } from 'y-protocols/awareness';
 import * as Y from 'yjs';

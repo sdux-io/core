@@ -1,4 +1,4 @@
-import type { PropsOf } from '@sdux/core';
+import type { PropsOf } from '@sduxio/core';
 import type { standard } from './definitions';
 
 /**

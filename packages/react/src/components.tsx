@@ -1,4 +1,4 @@
-import type { Json, SduxNode } from '@sdux/core';
+import type { Json, SduxNode } from '@sduxio/core';
 import { useContext, useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react';
 import { FormContext, OwnerContext, type SduxComponent, type SduxComponentProps, type SduxComponents } from './context';
 import { useSduxAction, useSduxField, useSduxForm, useSduxFormBinding, useSduxLink, type SduxField } from './hooks';

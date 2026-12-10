@@ -456,7 +456,7 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
 
   let host: HandshakeResult;
   try {
-    const hello: HandshakeParams = { protocolVersion: PROTOCOL_VERSION, sdk: '@sdux/core', binary: true };
+    const hello: HandshakeParams = { protocolVersion: PROTOCOL_VERSION, sdk: '@sduxio/core', binary: true };
     host = await peer.request<HandshakeResult>(HostMethod.Handshake, hello);
   } catch (error) {
     peer.close();

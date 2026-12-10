@@ -1,10 +1,10 @@
-# @sdux/dev
+# @sduxio/dev
 
 Preview an [SDUX](https://github.com/sdux-io/core) extension in a local
 portal while you build it.
 
 ```sh
-npm install --save-dev @sdux/dev
+npm install --save-dev @sduxio/dev
 npx sdux-dev dist/extension.js
 ```
 

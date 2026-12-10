@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { useSduxHost } from '@sdux/react';
+import { useSduxHost } from '@sduxio/react';
 import { mountDevtools, type Devtools, type DevtoolsOptions } from './panel';
 
 export interface SduxDevtoolsProps extends DevtoolsOptions {

@@ -1,5 +1,5 @@
-import type { SduxNode } from '@sdux/core';
-import { builder, type BuilderProps, type Children } from '@sdux/core/extension';
+import type { SduxNode } from '@sduxio/core';
+import { builder, type BuilderProps, type Children } from '@sduxio/core/extension';
 import { standard } from './definitions';
 import type { StandardComponents } from './types';
 

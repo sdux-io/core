@@ -4,7 +4,7 @@ import type { SduxAction } from './node';
 /**
  * The two component types the host itself gives meaning to. Everything else
  * an extension can draw is vocabulary: contracts declared with
- * `defineComponent`, such as the standard set in `@sdux/components`.
+ * `defineComponent`, such as the standard set in `@sduxio/components`.
  *
  * Forms: any node inside an `sdux.form` that has a `name` prop is a field,
  * and any node inside a form may carry the `FormConditions` props.

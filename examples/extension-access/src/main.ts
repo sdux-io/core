@@ -1,6 +1,6 @@
-import { ui } from '@sdux/components';
-import { resourceLink } from '@sdux/core';
-import { connect, type SduxExtension } from '@sdux/core/extension';
+import { ui } from '@sduxio/components';
+import { resourceLink } from '@sduxio/core';
+import { connect, type SduxExtension } from '@sduxio/core/extension';
 
 // Who may do what, for anything in the portal. Other applications do not build their own
 // version of this: they place this extension's card in their pages and say which resource.

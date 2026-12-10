@@ -1,5 +1,5 @@
-import type { ExtensionManifest, ExtensionStatus, HostDescription, HostEvents, OverlayState, SduxHost, UnmetRequirement } from '@sdux/core/host';
-import type { SduxNode } from '@sdux/core';
+import type { ExtensionManifest, ExtensionStatus, HostDescription, HostEvents, OverlayState, SduxHost, UnmetRequirement } from '@sduxio/core/host';
+import type { SduxNode } from '@sduxio/core';
 
 /**
  * The inspector: a record of what a host is doing, kept for a tool to show.

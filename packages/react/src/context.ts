@@ -1,5 +1,5 @@
-import type { Json, SduxAction, SduxNode } from '@sdux/core';
-import type { FormController, SduxHost } from '@sdux/core/host';
+import type { Json, SduxAction, SduxNode } from '@sduxio/core';
+import type { FormController, SduxHost } from '@sduxio/core/host';
 import { createContext, useContext, type ComponentType, type ReactNode } from 'react';
 import type { HostStore } from './store';
 
@@ -25,7 +25,7 @@ export interface SduxComponentProps {
 export type SduxComponent = ComponentType<SduxComponentProps>;
 export type SduxComponents = Record<string, SduxComponent>;
 
-/** How the portal turns its URLs into links and follows them. `bindHistory` from `@sdux/core/host` returns one. */
+/** How the portal turns its URLs into links and follows them. `bindHistory` from `@sduxio/core/host` returns one. */
 export interface SduxRouter {
   /** The `href` to put on an anchor for a portal URL. */
   href(url: string): string;

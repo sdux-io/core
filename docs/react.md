@@ -1,12 +1,12 @@
 # A portal in React
 
-`@sdux/react` draws what extensions describe with React components, and gives
-the portal's own UI hooks onto the host. It sits on top of `@sdux/core`: the
+`@sduxio/react` draws what extensions describe with React components, and gives
+the portal's own UI hooks onto the host. It sits on top of `@sduxio/core`: the
 host, the protocol and the extensions are unchanged, and an extension cannot
 tell which kind of portal it is running in.
 
 ```sh
-npm install @sdux/core @sdux/components @sdux/react
+npm install @sduxio/core @sduxio/components @sduxio/react
 ```
 
 React 18.2 or later.
@@ -14,9 +14,9 @@ React 18.2 or later.
 ## A minimal portal
 
 ```tsx
-import { standardDefinitions } from '@sdux/components';
-import { createHost } from '@sdux/core/host';
-import { SduxProvider, SduxSurface, useSduxHistory, useSduxRoute } from '@sdux/react';
+import { standardDefinitions } from '@sduxio/components';
+import { createHost } from '@sduxio/core/host';
+import { SduxProvider, SduxSurface, useSduxHistory, useSduxRoute } from '@sduxio/react';
 
 const host = createHost({ surfaces: ['main'], components: standardDefinitions });
 host.register({ id: 'billing', script: 'https://billing.example.com/extension.js' });
@@ -52,7 +52,7 @@ examples. To use your design system, replace entries; to offer more than the
 standard vocabulary, add entries under your own namespace:
 
 ```tsx
-import { standardComponents, useSduxAction, type SduxComponent } from '@sdux/react';
+import { standardComponents, useSduxAction, type SduxComponent } from '@sduxio/react';
 
 const Button: SduxComponent = ({ node, root }) => {
   const invoke = useSduxAction();
@@ -141,7 +141,7 @@ useSduxEvent('navigate', ({ target }) => target.kind === 'internal' && router.na
 
 ## Testing
 
-`createMemoryConnector` from `@sdux/core/testing` runs an extension
+`createMemoryConnector` from `@sduxio/core/testing` runs an extension
 in-process, so a portal's components can be tested with a real host and a
 real extension SDK in jsdom. This package's own tests are written that way.
 

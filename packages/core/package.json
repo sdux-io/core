@@ -1,5 +1,5 @@
 {
-  "name": "@sdux/core",
+  "name": "@sduxio/core",
   "version": "0.1.0",
   "description": "Core protocol, host runtime and extension SDK for SDUX (Server Driven UX)",
   "license": "MIT",

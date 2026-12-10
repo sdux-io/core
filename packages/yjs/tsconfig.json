@@ -3,9 +3,9 @@
   "compilerOptions": {
     "jsx": "react-jsx",
     "paths": {
-      "@sdux/core": ["../core/src/index.ts"],
-      "@sdux/core/*": ["../core/src/*/index.ts"],
-      "@sdux/react": ["../react/src/index.ts"]
+      "@sduxio/core": ["../core/src/index.ts"],
+      "@sduxio/core/*": ["../core/src/*/index.ts"],
+      "@sduxio/react": ["../react/src/index.ts"]
     }
   },
   "include": ["src", "test", "tsup.config.ts"]

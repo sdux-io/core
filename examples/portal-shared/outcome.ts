@@ -1,5 +1,5 @@
-import type { OutcomeStatus, ResourceRef } from '@sdux/core';
-import type { SduxHost } from '@sdux/core/host';
+import type { OutcomeStatus, ResourceRef } from '@sduxio/core';
+import type { SduxHost } from '@sduxio/core/host';
 
 /** A page the portal draws itself, because there is no page of an extension's to show. */
 export interface OutcomePage {

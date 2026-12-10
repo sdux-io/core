@@ -1,5 +1,5 @@
 {
-  "name": "@sdux/testing",
+  "name": "@sduxio/testing",
   "version": "0.1.0",
   "description": "Test an SDUX extension against a real host, in-process: no browser and no portal",
   "license": "MIT",
@@ -40,12 +40,12 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "peerDependencies": {
-    "@sdux/components": "workspace:^",
-    "@sdux/core": "workspace:^"
+    "@sduxio/components": "workspace:^",
+    "@sduxio/core": "workspace:^"
   },
   "devDependencies": {
-    "@sdux/components": "workspace:*",
-    "@sdux/core": "workspace:*",
+    "@sduxio/components": "workspace:*",
+    "@sduxio/core": "workspace:*",
     "tsup": "^8.5.1",
     "typescript": "^5.9.3",
     "vitest": "^3.2.7"

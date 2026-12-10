@@ -1,15 +1,15 @@
-# @sdux/testing
+# @sduxio/testing
 
 Test an [SDUX](https://github.com/sdux-io/core) extension against a real
 host, in the test process. No browser, no portal: the tests are ordinary
 unit tests and run in the extension's own CI.
 
 ```sh
-npm install --save-dev @sdux/testing
+npm install --save-dev @sduxio/testing
 ```
 
 ```ts
-import { createTestPortal } from '@sdux/testing';
+import { createTestPortal } from '@sduxio/testing';
 import { start } from '../src/extension';
 
 const portal = createTestPortal({ extension: { id: 'billing', start } });

@@ -1,5 +1,5 @@
-import { ui } from '@sdux/components';
-import { connect, type SduxExtension } from '@sdux/core/extension';
+import { ui } from '@sduxio/components';
+import { connect, type SduxExtension } from '@sduxio/core/extension';
 
 const customers: Record<string, { name: string; contact: string; since: string }> = {
   northwind: { name: 'Northwind', contact: 'maria@northwind.example', since: '2019' },

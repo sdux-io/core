@@ -7,8 +7,8 @@ export default defineConfig({
   // Test against core's source, so the two packages need no build step between them.
   resolve: {
     alias: [
-      { find: /^@sdux\/core\/(.+)$/, replacement: core('$1/index.ts') },
-      { find: /^@sdux\/core$/, replacement: core('index.ts') },
+      { find: /^@sduxio\/core\/(.+)$/, replacement: core('$1/index.ts') },
+      { find: /^@sduxio\/core$/, replacement: core('index.ts') },
     ],
   },
 });

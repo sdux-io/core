@@ -1,5 +1,5 @@
-import type { SduxComponent } from '@sdux/react';
-import { useSduxDoc, type SduxDoc } from '@sdux/yjs/react';
+import type { SduxComponent } from '@sduxio/react';
+import { useSduxDoc, type SduxDoc } from '@sduxio/yjs/react';
 import Collaboration from '@tiptap/extension-collaboration';
 import CollaborationCaret from '@tiptap/extension-collaboration-caret';
 import { EditorContent, useEditor } from '@tiptap/react';

@@ -6,7 +6,7 @@
 
 **Server Driven UX for portals built from independently hosted extensions.**
 
-`@sdux/core` lets a portal render UI that is *described* by extensions hosted
+`@sduxio/core` lets a portal render UI that is *described* by extensions hosted
 on other origins, without ever running their code in its own page. An
 extension sends a JSON component tree; the portal draws it with its own
 components and routes interactions back. A broken or hostile extension cannot
@@ -63,7 +63,7 @@ touch the portal's DOM, styles, cookies or other extensions.
   draws the frame and can always close it.
 - **Token brokering.** Extensions get access tokens only from the portal,
   each for an audience the portal has agreed to.
-- **React bindings.** `@sdux/react` draws trees with React and replaceable
+- **React bindings.** `@sduxio/react` draws trees with React and replaceable
   components; the core itself stays framework-free.
 - **No runtime dependencies** in the core.
 
@@ -92,10 +92,10 @@ touch the portal's DOM, styles, cookies or other extensions.
 ## Installation
 
 ```sh
-npm install @sdux/core @sdux/components
-npm install @sdux/react                # optional: for a portal written in React
-npm install --save-dev @sdux/testing   # optional: to test an extension
-npm install --save-dev @sdux/dev       # optional: to preview an extension in a local portal
+npm install @sduxio/core @sduxio/components
+npm install @sduxio/react                # optional: for a portal written in React
+npm install --save-dev @sduxio/testing   # optional: to test an extension
+npm install --save-dev @sduxio/dev       # optional: to preview an extension in a local portal
 ```
 
 The packages are ESM-only, ship their own TypeScript types and need Node 20 or
@@ -119,8 +119,8 @@ cd my-extension && npm install && npm run dev
 The essentials of what is inside:
 
 ```ts
-import { ui } from '@sdux/components';
-import { connect } from '@sdux/core/extension';
+import { ui } from '@sduxio/components';
+import { connect } from '@sduxio/core/extension';
 
 const ext = await connect();
 
@@ -154,7 +154,7 @@ itself, off every main thread and under a network policy the portal sets (see
 extension that needs a DOM can be a page of its own instead, in portals that
 allow it ([lifecycle.md](docs/lifecycle.md#with-a-page-of-its-own)).
 
-Test it without a browser or a portal. `@sdux/testing` runs a real host in
+Test it without a browser or a portal. `@sduxio/testing` runs a real host in
 the test process, so the tests run in the extension's own CI:
 
 ```ts
@@ -167,15 +167,15 @@ expect(portal.notifications).toMatchObject([{ message: 'Saved' }]);
 More in [docs/testing.md](docs/testing.md).
 
 And look at it in a portal on your own machine. `npx sdux-dev dist/extension.js`
-(from `@sdux/dev`) serves a real portal that starts your built script in a
+(from `@sduxio/dev`) serves a real portal that starts your built script in a
 worker, reloads it when it is rebuilt and shows anything the portal refuses:
 [docs/preview.md](docs/preview.md).
 
 ### Write a portal
 
 ```ts
-import { standardDefinitions } from '@sdux/components';
-import { bindHistory, createHost } from '@sdux/core/host';
+import { standardDefinitions } from '@sduxio/components';
+import { bindHistory, createHost } from '@sduxio/core/host';
 
 // The component contracts this portal can draw. The host checks every node against them.
 const host = createHost({ surfaces: ['main'], components: standardDefinitions });
@@ -208,10 +208,10 @@ applyRegistry(host, extensions); // registers what is new, removes what is gone,
 SDUX defines that document, not the service behind it:
 [docs/registry.md](docs/registry.md).
 
-In React, `@sdux/react` does the drawing:
+In React, `@sduxio/react` does the drawing:
 
 ```tsx
-import { SduxProvider, SduxSurface, useSduxHistory, useSduxRoute } from '@sdux/react';
+import { SduxProvider, SduxSurface, useSduxHistory, useSduxRoute } from '@sduxio/react';
 
 const host = createHost({ surfaces: ['main'], components: standardDefinitions });
 
@@ -236,7 +236,7 @@ Replace entries of `standardComponents` with your own design system. More in
 ### Components of your own
 
 A component type is a contract: props, events and allowed children, declared
-as data. The standard set is `standardDefinitions` in `@sdux/components`,
+as data. The standard set is `standardDefinitions` in `@sduxio/components`,
 itself built only on the core's public API; a portal adds its
 own with `defineComponent` and extensions get typed builders from the same
 definition:
@@ -277,7 +277,7 @@ extension has the final say on submit and can return per-field errors.
 Elements can be shown or enabled conditionally with schema predicates.
 
 ```ts
-import { asJsonSchema } from '@sdux/core';
+import { asJsonSchema } from '@sduxio/core';
 import { z } from 'zod';
 
 const Settings = z.object({ name: z.string().min(2), email: z.email() });
@@ -356,7 +356,7 @@ notes.onMessage((edit) => apply(edit));
 await ext.render('main', editor({ content: notes.ref }));
 ```
 
-`@sdux/yjs` builds shared Yjs documents on this: `shareDoc(ext, doc)` in the
+`@sduxio/yjs` builds shared Yjs documents on this: `shareDoc(ext, doc)` in the
 extension, `bindDoc(channel)` or `useSduxDoc(ref)` in the portal.
 
 The host relays the messages and does not read them; the component decides
@@ -407,17 +407,17 @@ More in [docs/tokens.md](docs/tokens.md).
 
 | Import | Contents |
 | --- | --- |
-| `@sdux/core` | Protocol types, `RpcPeer`, transports, tree schema and validation, `defineComponent`, JSON Schema interpreter |
-| `@sdux/core/host` | `createHost`, manifests, iframe connector, component registry, `FormController`, `bindHistory` |
-| `@sdux/core/extension` | `connect`, `startWorker`, `h` / `builder`, route patterns |
-| `@sdux/core/testing` | For portal authors: an in-process connector, and `conformance`, the harness that checks a renderer against component contracts |
-| `@sdux/testing` | For extension authors: `createTestPortal`, a real host in the test process to route, click, fill forms and check outcomes against, with no browser |
-| `@sdux/dev` | For extension authors: `sdux-dev`, a local portal to preview an extension in, with reload on rebuild |
-| `@sdux/components` | The standard vocabulary: `standardDefinitions`, `ui` builders, prop types |
-| `@sdux/components/conformance` | `standardConformance`: the cases a renderer of the standard vocabulary must pass |
-| `@sdux/yjs` | Yjs documents over channels: `shareDoc` and `watch` for extensions, `bindDoc` for portals, `useSduxDoc` for React |
-| `@sdux/react` | `SduxProvider`, `SduxSurface`, `standardComponents`, hooks for components and for the portal's own UI |
-| `@sdux/devtools` | A drop-in debugging panel for any portal: `mountDevtools(host)`, or `SduxDevtools` from `@sdux/devtools/react` |
+| `@sduxio/core` | Protocol types, `RpcPeer`, transports, tree schema and validation, `defineComponent`, JSON Schema interpreter |
+| `@sduxio/core/host` | `createHost`, manifests, iframe connector, component registry, `FormController`, `bindHistory` |
+| `@sduxio/core/extension` | `connect`, `startWorker`, `h` / `builder`, route patterns |
+| `@sduxio/core/testing` | For portal authors: an in-process connector, and `conformance`, the harness that checks a renderer against component contracts |
+| `@sduxio/testing` | For extension authors: `createTestPortal`, a real host in the test process to route, click, fill forms and check outcomes against, with no browser |
+| `@sduxio/dev` | For extension authors: `sdux-dev`, a local portal to preview an extension in, with reload on rebuild |
+| `@sduxio/components` | The standard vocabulary: `standardDefinitions`, `ui` builders, prop types |
+| `@sduxio/components/conformance` | `standardConformance`: the cases a renderer of the standard vocabulary must pass |
+| `@sduxio/yjs` | Yjs documents over channels: `shareDoc` and `watch` for extensions, `bindDoc` for portals, `useSduxDoc` for React |
+| `@sduxio/react` | `SduxProvider`, `SduxSurface`, `standardComponents`, hooks for components and for the portal's own UI |
+| `@sduxio/devtools` | A drop-in debugging panel for any portal: `mountDevtools(host)`, or `SduxDevtools` from `@sduxio/devtools/react` |
 
 ## Examples
 
@@ -426,7 +426,7 @@ The repository includes a reference portal, written twice, a reference registry 
 | Path | What it is |
 | --- | --- |
 | [`examples/portal-vanilla`](examples/portal-vanilla) | Reference portal: a plain-DOM implementation of the standard components |
-| [`examples/portal-react`](examples/portal-react) | The same portal built with `@sdux/react`, loading the same extensions |
+| [`examples/portal-react`](examples/portal-react) | The same portal built with `@sduxio/react`, loading the same extensions |
 | [`examples/registry`](examples/registry) | Reference registry: serves the document that tells the portals which extensions they have, pins each script by hash and says what each may connect to. See [registry.md](docs/registry.md) |
 | [`examples/extension-hello`](examples/extension-hello) | A well-behaved extension: tabs, buttons, table, routes and a Zod-backed form |
 | [`examples/extension-customers`](examples/extension-customers) | Offers a live partial that `hello` embeds in its invoice page and opens in an aside |
@@ -477,7 +477,7 @@ there shows only the summary, which still follows the document.
 | [docs/channels.md](docs/channels.md) | Channels: state several people edit at once, relayed to a component |
 | [docs/overlays.md](docs/overlays.md) | Dialogs and asides opened by extensions |
 | [docs/tokens.md](docs/tokens.md) | Access tokens issued by the portal for extensions |
-| [docs/react.md](docs/react.md) | Building a portal with `@sdux/react` |
+| [docs/react.md](docs/react.md) | Building a portal with `@sduxio/react` |
 | [docs/devtools.md](docs/devtools.md) | The developer tools panel, and the inspector behind it |
 
 ## Development
@@ -492,7 +492,7 @@ pnpm build
 pnpm examples      # portals on http://localhost:5173 (DOM) and :5175 (React), extensions on http://127.0.0.1:5174, sync server on ws://127.0.0.1:5176
 pnpm check:packages  # after a build: the packages packed, installed outside the workspace and imported, and the starter template run against them
 pnpm e2e           # browser smoke test of both portals; first run: pnpm --filter sdux-examples exec playwright install chromium
-pnpm e2e:preview   # the preview portal from @sdux/dev, in a browser
+pnpm e2e:preview   # the preview portal from @sduxio/dev, in a browser
 ```
 
 The libraries live in [`packages/core`](packages/core),

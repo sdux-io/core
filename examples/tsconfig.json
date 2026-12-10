@@ -3,16 +3,16 @@
   "compilerOptions": {
     "jsx": "react-jsx",
     "paths": {
-      "@sdux/core": ["../packages/core/src/index.ts"],
-      "@sdux/core/*": ["../packages/core/src/*/index.ts"],
-      "@sdux/components": ["../packages/components/src/index.ts"],
-      "@sdux/components/*": ["../packages/components/src/*.ts"],
-      "@sdux/react": ["../packages/react/src/index.ts"],
-      "@sdux/testing": ["../packages/testing/src/index.ts"],
-      "@sdux/devtools": ["../packages/devtools/src/index.ts"],
-      "@sdux/devtools/react": ["../packages/devtools/src/react.ts"],
-      "@sdux/yjs": ["../packages/yjs/src/index.ts"],
-      "@sdux/yjs/*": ["../packages/yjs/src/*.ts"]
+      "@sduxio/core": ["../packages/core/src/index.ts"],
+      "@sduxio/core/*": ["../packages/core/src/*/index.ts"],
+      "@sduxio/components": ["../packages/components/src/index.ts"],
+      "@sduxio/components/*": ["../packages/components/src/*.ts"],
+      "@sduxio/react": ["../packages/react/src/index.ts"],
+      "@sduxio/testing": ["../packages/testing/src/index.ts"],
+      "@sduxio/devtools": ["../packages/devtools/src/index.ts"],
+      "@sduxio/devtools/react": ["../packages/devtools/src/react.ts"],
+      "@sduxio/yjs": ["../packages/yjs/src/index.ts"],
+      "@sduxio/yjs/*": ["../packages/yjs/src/*.ts"]
     }
   },
   "include": ["portal-vanilla", "portal-react", "portal-shared", "extension-hello", "extension-customers", "extension-rogue", "extension-notes", "extension-storage", "extension-access"]

@@ -43,7 +43,7 @@ if (!watch) {
   await builder.dispose();
 } else {
   await builder.watch();
-  const { resolvePreview, startPreview } = await import('@sdux/dev');
+  const { resolvePreview, startPreview } = await import('@sduxio/dev');
   const settings = resolvePreview({ cwd: process.cwd() });
   const preview = await startPreview(settings);
   const first = settings.extensions[0];

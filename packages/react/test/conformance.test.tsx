@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { standardDefinitions } from '@sdux/components';
-import { standardConformance } from '@sdux/components/conformance';
-import { conformance, type RendererAdapter } from '@sdux/core/testing';
+import { standardDefinitions } from '@sduxio/components';
+import { standardConformance } from '@sduxio/components/conformance';
+import { conformance, type RendererAdapter } from '@sduxio/core/testing';
 import { createRoot } from 'react-dom/client';
 import { useState } from 'react';
 import { describe, expect, it } from 'vitest';

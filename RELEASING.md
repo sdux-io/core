@@ -5,11 +5,14 @@ version, by pushing a tag. Nothing is published from a laptop.
 
 ## Once, before the first release
 
-1. Own the `@sdux` scope on npm: create the organisation `sdux` at
-   npmjs.com, or have its owner add you.
-2. Create an npm **automation** access token that can publish to `@sdux`,
-   and save it in this repository as the Actions secret `NPM_TOKEN`
-   (Settings → Secrets and variables → Actions).
+1. Own the `@sduxio` scope on npm: it belongs to the organisation `sduxio`
+   at npmjs.com.
+2. On npmjs.com, create a **granular access token** on your own account
+   (Access Tokens → Generate New Token): read and write on the `@sduxio`
+   scope, with two-factor authentication bypassed so CI can publish. Save it
+   in this repository as the Actions secret `NPM_TOKEN` (Settings → Secrets
+   and variables → Actions). Tokens that can write expire, so renew it when
+   it does.
 
 ## Each release
 
@@ -39,8 +42,8 @@ that the packed packages install and import outside this repository,
 publishes them all with npm provenance, and creates the GitHub release.
 
 A version with a suffix, such as `0.2.0-beta.1`, is published under the
-`next` tag: `npm install @sdux/core` keeps giving the last full release, and
-`npm install @sdux/core@next` gives the preview.
+`next` tag: `npm install @sduxio/core` keeps giving the last full release, and
+`npm install @sduxio/core@next` gives the preview.
 
 ## If it fails
 

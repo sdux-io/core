@@ -1,5 +1,5 @@
 // The extension against a real host, in this process: no browser, no portal.
-import { createTestPortal, type TestPortal } from '@sdux/testing';
+import { createTestPortal, type TestPortal } from '@sduxio/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { start } from '../src/extension';
 

@@ -1,5 +1,5 @@
 {
-  "name": "@sdux/components",
+  "name": "@sduxio/components",
   "version": "0.1.0",
   "description": "The standard SDUX component vocabulary: definitions, prop types and builders",
   "license": "MIT",
@@ -44,10 +44,10 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "peerDependencies": {
-    "@sdux/core": "workspace:^"
+    "@sduxio/core": "workspace:^"
   },
   "devDependencies": {
-    "@sdux/core": "workspace:*",
+    "@sduxio/core": "workspace:*",
     "tsup": "^8.5.1",
     "typescript": "^5.9.3",
     "vitest": "^3.2.7"

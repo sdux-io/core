@@ -1,4 +1,4 @@
-import { defineComponent } from '@sdux/core';
+import { defineComponent } from '@sduxio/core';
 
 /**
  * A component this portal offers beyond the standard set. The definition is

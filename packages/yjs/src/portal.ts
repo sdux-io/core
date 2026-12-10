@@ -1,4 +1,4 @@
-import type { HostChannel } from '@sdux/core/host';
+import type { HostChannel } from '@sduxio/core/host';
 import { Awareness } from 'y-protocols/awareness';
 import * as Y from 'yjs';
 import { YJS_PROTOCOL } from './index';

@@ -1,6 +1,6 @@
-import { standardDefinitions } from '@sdux/components';
-import { isAction, type AnyComponentDefinition, type AnyMethodDefinition, type Json, type JsonObject, type RpcError, type SduxNode, type Transport } from '@sdux/core';
-import { TEST_TRANSPORT, connect, type SduxExtension } from '@sdux/core/extension';
+import { standardDefinitions } from '@sduxio/components';
+import { isAction, type AnyComponentDefinition, type AnyMethodDefinition, type Json, type JsonObject, type RpcError, type SduxNode, type Transport } from '@sduxio/core';
+import { TEST_TRANSPORT, connect, type SduxExtension } from '@sduxio/core/extension';
 import {
   FormController,
   createHost,
@@ -11,8 +11,8 @@ import {
   type OverlayState,
   type RouteOutcome,
   type SduxHost,
-} from '@sdux/core/host';
-import { createMemoryTransportPair } from '@sdux/core/testing';
+} from '@sduxio/core/host';
+import { createMemoryTransportPair } from '@sduxio/core/testing';
 
 // ---- what a test describes ------------------------------------------------
 
@@ -47,7 +47,7 @@ export interface TestPortalOptions {
   others?: TestExtension[];
   /** Surfaces the portal offers. Default `['main']`; the first is the one `portal.screen` reads. */
   surfaces?: string[];
-  /** The component contracts the portal offers. Default: the standard ones from `@sdux/components`. */
+  /** The component contracts the portal offers. Default: the standard ones from `@sduxio/components`. */
   components?: AnyComponentDefinition[];
   /** Portal methods the extension may call, by name: `{ 'portal.getUser': () => ({ name: 'Ada' }) }`. More can be added with `portal.host.expose`. */
   methods?: Record<string, HostMethodHandler>;

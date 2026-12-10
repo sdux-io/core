@@ -1,5 +1,5 @@
-import { ui } from '@sdux/components';
-import { connect, type SduxExtension } from '@sdux/core/extension';
+import { ui } from '@sduxio/components';
+import { connect, type SduxExtension } from '@sduxio/core/extension';
 
 /**
  * A deliberately badly behaved extension. The portal's manifest names its
