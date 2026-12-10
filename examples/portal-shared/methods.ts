@@ -1,4 +1,4 @@
-import { defineMethod } from '@sdux/core';
+import { defineMethod } from '@sduxio/core';
 
 /**
  * A method the example portals offer to every extension. Like the component

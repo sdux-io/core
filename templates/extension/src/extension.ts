@@ -1,6 +1,6 @@
-import { ui } from '@sdux/components';
-import { asJsonSchema } from '@sdux/core';
-import type { SduxExtension } from '@sdux/core/extension';
+import { ui } from '@sduxio/components';
+import { asJsonSchema } from '@sduxio/core';
+import type { SduxExtension } from '@sduxio/core/extension';
 
 interface Project {
   id: string;

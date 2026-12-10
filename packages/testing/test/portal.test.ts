@@ -1,6 +1,6 @@
-import { ui } from '@sdux/components';
-import { defineMethod } from '@sdux/core';
-import { connect, type SduxExtension } from '@sdux/core/extension';
+import { ui } from '@sduxio/components';
+import { defineMethod } from '@sduxio/core';
+import { connect, type SduxExtension } from '@sduxio/core/extension';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createTestPortal, type TestPortal } from '../src';
 

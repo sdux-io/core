@@ -1,4 +1,4 @@
-# @sdux/devtools
+# @sduxio/devtools
 
 Developer tools for [SDUX](https://github.com/sdux-io/core) portals: a
 drop-in panel showing the extensions, events, messages and trees of a host.
@@ -6,19 +6,19 @@ No wiring: it listens to the host, and the portal's code does not have to
 know it is there.
 
 ```sh
-npm install --save-dev @sdux/devtools
+npm install --save-dev @sduxio/devtools
 ```
 
 ```ts
-import { mountDevtools } from '@sdux/devtools';
+import { mountDevtools } from '@sduxio/devtools';
 
 if (import.meta.env.DEV) mountDevtools(host);
 ```
 
-With `@sdux/react`:
+With `@sduxio/react`:
 
 ```tsx
-import { SduxDevtools } from '@sdux/devtools/react';
+import { SduxDevtools } from '@sduxio/devtools/react';
 
 <SduxProvider host={host} components={components}>
   <App />

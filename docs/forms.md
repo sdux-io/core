@@ -17,7 +17,7 @@ is JSON Schema, and each side uses whatever it likes:
 | Portal | Uses `FormController`, or passes the compiled schema (a Standard Schema) to its own form library |
 
 ```ts
-import { asJsonSchema, issuesToFieldErrors } from '@sdux/core';
+import { asJsonSchema, issuesToFieldErrors } from '@sduxio/core';
 import { z } from 'zod';
 
 const Settings = z.object({ name: z.string().min(2), email: z.email() });
@@ -143,7 +143,7 @@ ui.card({ title: 'Team options', visibleWhen: isTeam }, [
 
 ## Building a portal form component
 
-`FormController` (from `@sdux/core/host`) implements all of the rules above
+`FormController` (from `@sduxio/core/host`) implements all of the rules above
 without any UI. A form component needs to:
 
 1. Keep one controller per form id, made with

@@ -18,7 +18,7 @@ npm run build      # dist/extension.js and dist/manifest.json, for release
 | --- | --- |
 | `src/extension.ts` | The extension: `start(ext)` declares routes, and each route renders a tree of components. Start here. |
 | `src/main.ts` | The entry a portal runs. It connects and calls `start`. You rarely touch it. |
-| `test/extension.test.ts` | Tests with [`@sdux/testing`](https://github.com/sdux-io/core/blob/main/docs/testing.md): go to an address, click, fill a form, check what came back. |
+| `test/extension.test.ts` | Tests with [`@sduxio/testing`](https://github.com/sdux-io/core/blob/main/docs/testing.md): go to an address, click, fill a form, check what came back. |
 | `sdux.dev.json` | The extension's id and manifest, and what the [preview portal](https://github.com/sdux-io/core/blob/main/docs/preview.md) should pretend about the portal around it. |
 | `build.mjs` | Bundles everything into the one file a portal loads, and writes its manifest. |
 | `.github/workflows/ci.yml` | Type-check, test and build on every push. |
@@ -30,7 +30,7 @@ npm run build      # dist/extension.js and dist/manifest.json, for release
    your namespace in a portal and, unless the portal says otherwise, where
    you are mounted: `/<id>`.
 2. Replace the pages in `src/extension.ts`. The components are in
-   [`@sdux/components`](https://github.com/sdux-io/core/blob/main/docs/components.md); a portal
+   [`@sduxio/components`](https://github.com/sdux-io/core/blob/main/docs/components.md); a portal
    may offer more of its own.
 3. To call your backend, name its site in the manifest:
    `"manifest": { "network": ["https://api.example.com"] }`. The script can

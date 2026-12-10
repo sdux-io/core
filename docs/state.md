@@ -194,7 +194,7 @@ const view = await ext.view('main', () => page(store.snapshot()));
 store.subscribe(() => view.refresh());
 ```
 
-For a Yjs document, `watch` from `@sdux/yjs/extension` does this for you:
+For a Yjs document, `watch` from `@sduxio/yjs/extension` does this for you:
 `watch(ext, doc.getMap('invoice')).get()` inside a view function. For state
 that the portal's users edit too, see [channels.md](channels.md).
 

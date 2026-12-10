@@ -1,5 +1,5 @@
-import type { SduxNode } from '@sdux/core';
-import type { OverlayState, SduxHost } from '@sdux/core/host';
+import type { SduxNode } from '@sduxio/core';
+import type { OverlayState, SduxHost } from '@sduxio/core/host';
 import { Component, useContext, useMemo, useSyncExternalStore, version as reactVersion, type ReactNode } from 'react';
 import {
   FormContext,

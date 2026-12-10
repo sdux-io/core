@@ -7,5 +7,5 @@ export default defineConfig({
   clean: true,
   sourcemap: true,
   target: 'es2022',
-  external: ['@sdux/core', '@sdux/core/host', '@sdux/core/extension', '@sdux/react', 'react', 'yjs', 'y-protocols/awareness'],
+  external: ['@sduxio/core', '@sduxio/core/host', '@sduxio/core/extension', '@sduxio/react', 'react', 'yjs', 'y-protocols/awareness'],
 });

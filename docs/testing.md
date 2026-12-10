@@ -1,16 +1,16 @@
 # Testing an extension
 
-An extension is code with a contract on the other side of it. `@sdux/testing`
+An extension is code with a contract on the other side of it. `@sduxio/testing`
 lets its owner test it against that contract without a browser and without
 a portal: it runs a real host in the test process and the extension next to
 it. The tests are ordinary unit tests. They run wherever your test runner
 does, so they fit in the extension's own CI with nothing else to deploy.
 
 ```sh
-npm install --save-dev @sdux/testing
+npm install --save-dev @sduxio/testing
 ```
 
-It needs `@sdux/core` and `@sdux/components`, which an extension already
+It needs `@sduxio/core` and `@sduxio/components`, which an extension already
 has. The examples use [Vitest](https://vitest.dev); nothing depends on it.
 
 ## What is real, and what is not
@@ -32,7 +32,7 @@ write ([conformance.md](conformance.md)).
 ## A first test
 
 ```ts
-import { createTestPortal } from '@sdux/testing';
+import { createTestPortal } from '@sduxio/testing';
 import { afterEach, expect, it } from 'vitest';
 import { start } from '../src/extension';
 

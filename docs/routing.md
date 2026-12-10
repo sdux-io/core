@@ -130,7 +130,7 @@ Now anyone can point at an account by naming the type and the id, and only
 `storage` knows where its pages live:
 
 ```ts
-import { resourceLink } from '@sdux/core';
+import { resourceLink } from '@sduxio/core';
 
 // in any extension: wherever a link can be written
 ui.link({ text: 'backups', href: resourceLink('storage.account', 'backups') });

@@ -1,6 +1,6 @@
-import { ui } from '@sdux/components';
-import { builder, connect } from '@sdux/core/extension';
-import { shareDoc, watch } from '@sdux/yjs/extension';
+import { ui } from '@sduxio/components';
+import { builder, connect } from '@sduxio/core/extension';
+import { shareDoc, watch } from '@sduxio/yjs/extension';
 import { HocuspocusProvider } from '@hocuspocus/provider';
 import * as Y from 'yjs';
 import { richText } from '../../portal-shared/components';

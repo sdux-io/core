@@ -1,5 +1,5 @@
 {
-  "name": "@sdux/dev",
+  "name": "@sduxio/dev",
   "version": "0.1.0",
   "description": "Preview an SDUX extension in a local portal: the real host, sandbox and worker, with live reload and developer tools",
   "license": "MIT",
@@ -42,10 +42,10 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "devDependencies": {
-    "@sdux/components": "workspace:*",
-    "@sdux/core": "workspace:*",
-    "@sdux/devtools": "workspace:*",
-    "@sdux/react": "workspace:*",
+    "@sduxio/components": "workspace:*",
+    "@sduxio/core": "workspace:*",
+    "@sduxio/devtools": "workspace:*",
+    "@sduxio/react": "workspace:*",
     "@types/node": "^22.0.0",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",

@@ -1,5 +1,5 @@
-import type { SduxNode } from '@sdux/core';
-import type { SduxHost } from '@sdux/core/host';
+import type { SduxNode } from '@sduxio/core';
+import type { SduxHost } from '@sduxio/core/host';
 import { createInspector, type InspectedExtension, type Inspector, type InspectorEntry, type InspectorOptions } from './inspector';
 import { icon } from './icons';
 import { STYLES } from './styles';

@@ -1,4 +1,4 @@
-import { defineComponent, formDefinition, partialDefinition, type AnyComponentDefinition } from '@sdux/core';
+import { defineComponent, formDefinition, partialDefinition, type AnyComponentDefinition } from '@sduxio/core';
 import type { StandardComponentType } from './types';
 
 /**

@@ -1,6 +1,6 @@
-import type { OutcomeStatus, ResourceRef } from '@sdux/core';
-import { bindHistory, type OverlayState, type RouteCrumb } from '@sdux/core/host';
-import { mountDevtools } from '@sdux/devtools';
+import type { OutcomeStatus, ResourceRef } from '@sduxio/core';
+import { bindHistory, type OverlayState, type RouteCrumb } from '@sduxio/core/host';
+import { mountDevtools } from '@sduxio/devtools';
 import { createExampleHost, listApplications, setApplication, syncRegistry, type Application } from '../../portal-shared/host';
 import { describeOutcome, type OutcomePage } from '../../portal-shared/outcome';
 import { createSurfaceRenderer, type RenderHandlers, type SurfaceRenderer } from './renderer';

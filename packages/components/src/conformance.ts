@@ -1,14 +1,14 @@
-import { jsonEqual, type Json, type SduxNode } from '@sdux/core';
-import type { ConformanceCase, ConformanceContext } from '@sdux/core/testing';
+import { jsonEqual, type Json, type SduxNode } from '@sduxio/core';
+import type { ConformanceCase, ConformanceContext } from '@sduxio/core/testing';
 import { ui } from './builders';
 
 /**
  * What a renderer must do to honour the standard vocabulary, as cases for the
- * conformance harness in `@sdux/core/testing`:
+ * conformance harness in `@sduxio/core/testing`:
  *
- *     import { conformance } from '@sdux/core/testing';
- *     import { standardDefinitions } from '@sdux/components';
- *     import { standardConformance } from '@sdux/components/conformance';
+ *     import { conformance } from '@sduxio/core/testing';
+ *     import { standardDefinitions } from '@sduxio/components';
+ *     import { standardConformance } from '@sduxio/components/conformance';
  *
  *     for (const check of conformance(adapter, standardConformance, { components: standardDefinitions })) {
  *       it(check.name, check.run);

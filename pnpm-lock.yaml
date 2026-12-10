@@ -17,22 +17,22 @@ importers:
       '@hocuspocus/provider':
         specifier: ^4.9.0
         version: 4.9.0(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33)
-      '@sdux/components':
+      '@sduxio/components':
         specifier: workspace:*
         version: link:../packages/components
-      '@sdux/core':
+      '@sduxio/core':
         specifier: workspace:*
         version: link:../packages/core
-      '@sdux/devtools':
+      '@sduxio/devtools':
         specifier: workspace:*
         version: link:../packages/devtools
-      '@sdux/react':
+      '@sduxio/react':
         specifier: workspace:*
         version: link:../packages/react
-      '@sdux/testing':
+      '@sduxio/testing':
         specifier: workspace:*
         version: link:../packages/testing
-      '@sdux/yjs':
+      '@sduxio/yjs':
         specifier: workspace:*
         version: link:../packages/yjs
       '@tiptap/extension-collaboration':
@@ -90,7 +90,7 @@ importers:
 
   packages/components:
     devDependencies:
-      '@sdux/core':
+      '@sduxio/core':
         specifier: workspace:*
         version: link:../core
       tsup:
@@ -126,16 +126,16 @@ importers:
 
   packages/dev:
     devDependencies:
-      '@sdux/components':
+      '@sduxio/components':
         specifier: workspace:*
         version: link:../components
-      '@sdux/core':
+      '@sduxio/core':
         specifier: workspace:*
         version: link:../core
-      '@sdux/devtools':
+      '@sduxio/devtools':
         specifier: workspace:*
         version: link:../devtools
-      '@sdux/react':
+      '@sduxio/react':
         specifier: workspace:*
         version: link:../react
       '@types/node':
@@ -165,10 +165,10 @@ importers:
 
   packages/devtools:
     devDependencies:
-      '@sdux/core':
+      '@sduxio/core':
         specifier: workspace:*
         version: link:../core
-      '@sdux/react':
+      '@sduxio/react':
         specifier: workspace:*
         version: link:../react
       '@types/react':
@@ -198,10 +198,10 @@ importers:
 
   packages/react:
     devDependencies:
-      '@sdux/components':
+      '@sduxio/components':
         specifier: workspace:*
         version: link:../components
-      '@sdux/core':
+      '@sduxio/core':
         specifier: workspace:*
         version: link:../core
       '@types/react':
@@ -231,10 +231,10 @@ importers:
 
   packages/testing:
     devDependencies:
-      '@sdux/components':
+      '@sduxio/components':
         specifier: workspace:*
         version: link:../components
-      '@sdux/core':
+      '@sduxio/core':
         specifier: workspace:*
         version: link:../core
       tsup:
@@ -249,10 +249,10 @@ importers:
 
   packages/yjs:
     devDependencies:
-      '@sdux/core':
+      '@sduxio/core':
         specifier: workspace:*
         version: link:../core
-      '@sdux/react':
+      '@sduxio/react':
         specifier: workspace:*
         version: link:../react
       '@types/react':

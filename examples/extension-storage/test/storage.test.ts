@@ -3,7 +3,7 @@
 //
 // The extension is run from its entry file, exactly as a portal would start
 // it. The manifests are the ones the registry would hand a portal.
-import { createTestPortal, type TestManifest, type TestPortal } from '@sdux/testing';
+import { createTestPortal, type TestManifest, type TestPortal } from '@sduxio/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const storage: TestManifest = {

@@ -1,5 +1,5 @@
 {
-  "name": "@sdux/yjs",
+  "name": "@sduxio/yjs",
   "version": "0.1.0",
   "description": "Yjs documents over SDUX channels: collaborative state shared between an extension and a portal component",
   "license": "MIT",
@@ -52,14 +52,14 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "peerDependencies": {
-    "@sdux/core": "workspace:^",
-    "@sdux/react": "workspace:^",
+    "@sduxio/core": "workspace:^",
+    "@sduxio/react": "workspace:^",
     "react": "^18.2.0 || ^19.0.0",
     "y-protocols": "^1.0.5",
     "yjs": "^13.6.0"
   },
   "peerDependenciesMeta": {
-    "@sdux/react": {
+    "@sduxio/react": {
       "optional": true
     },
     "react": {
@@ -67,8 +67,8 @@
     }
   },
   "devDependencies": {
-    "@sdux/core": "workspace:*",
-    "@sdux/react": "workspace:*",
+    "@sduxio/core": "workspace:*",
+    "@sduxio/react": "workspace:*",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "jsdom": "^26.1.0",

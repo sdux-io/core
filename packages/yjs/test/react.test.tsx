@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { defineComponent, type SduxChannel } from '@sdux/core';
-import { connect, type SduxExtension } from '@sdux/core/extension';
-import { createHost, type SduxHost } from '@sdux/core/host';
-import { createMemoryConnector } from '@sdux/core/testing';
-import { SduxProvider, SduxSurface, type SduxComponent } from '@sdux/react';
+import { defineComponent, type SduxChannel } from '@sduxio/core';
+import { connect, type SduxExtension } from '@sduxio/core/extension';
+import { createHost, type SduxHost } from '@sduxio/core/host';
+import { createMemoryConnector } from '@sduxio/core/testing';
+import { SduxProvider, SduxSurface, type SduxComponent } from '@sduxio/react';
 import { act, useEffect, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';

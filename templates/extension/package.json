@@ -10,12 +10,12 @@
     "typecheck": "tsc"
   },
   "dependencies": {
-    "@sdux/components": "^0.1.0",
-    "@sdux/core": "^0.1.0"
+    "@sduxio/components": "^0.1.0",
+    "@sduxio/core": "^0.1.0"
   },
   "devDependencies": {
-    "@sdux/dev": "^0.1.0",
-    "@sdux/testing": "^0.1.0",
+    "@sduxio/dev": "^0.1.0",
+    "@sduxio/testing": "^0.1.0",
     "esbuild": "^0.25.0",
     "typescript": "^5.9.0",
     "vitest": "^3.2.0"

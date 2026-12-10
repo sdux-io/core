@@ -7,5 +7,5 @@ export default defineConfig({
   clean: true,
   sourcemap: true,
   target: 'es2022',
-  external: ['@sdux/core', '@sdux/core/extension', '@sdux/core/testing'],
+  external: ['@sduxio/core', '@sduxio/core/extension', '@sduxio/core/testing'],
 });

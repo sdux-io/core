@@ -4,12 +4,12 @@
     "jsx": "react-jsx",
     "types": ["node"],
     "paths": {
-      "@sdux/core": ["../core/src/index.ts"],
-      "@sdux/core/*": ["../core/src/*/index.ts"],
-      "@sdux/components": ["../components/src/index.ts"],
-      "@sdux/react": ["../react/src/index.ts"],
-      "@sdux/devtools": ["../devtools/src/index.ts"],
-      "@sdux/devtools/react": ["../devtools/src/react.ts"]
+      "@sduxio/core": ["../core/src/index.ts"],
+      "@sduxio/core/*": ["../core/src/*/index.ts"],
+      "@sduxio/components": ["../components/src/index.ts"],
+      "@sduxio/react": ["../react/src/index.ts"],
+      "@sduxio/devtools": ["../devtools/src/index.ts"],
+      "@sduxio/devtools/react": ["../devtools/src/react.ts"]
     }
   },
   "include": ["src", "test", "tsup.config.ts"]

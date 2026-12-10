@@ -172,7 +172,7 @@ a descriptor itself; the tree is rejected.
 
 Each component type has a contract: its props, its events and their
 payloads, and the children it allows. The standard vocabulary is defined in
-[`@sdux/components`](../packages/components/src/definitions.ts). Portals may
+[`@sduxio/components`](../packages/components/src/definitions.ts). Portals may
 define types under their own namespace, and the host checks nodes against the
 definitions it was given; see [components.md](components.md). Portals should
 render unknown types as a placeholder.

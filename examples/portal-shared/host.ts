@@ -1,6 +1,6 @@
-import { standardDefinitions } from '@sdux/components';
-import type { AnyComponentDefinition } from '@sdux/core';
-import { applyRegistry, createHost, fetchRegistry, type RegistryChanges, type SduxHost, type TokenGrant, type TokenRequest } from '@sdux/core/host';
+import { standardDefinitions } from '@sduxio/components';
+import type { AnyComponentDefinition } from '@sduxio/core';
+import { applyRegistry, createHost, fetchRegistry, type RegistryChanges, type SduxHost, type TokenGrant, type TokenRequest } from '@sduxio/core/host';
 import { badge } from './components';
 import { getUser } from './methods';
 

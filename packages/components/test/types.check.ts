@@ -1,5 +1,5 @@
 import type { StandardComponents } from '../src';
-import type { CoreComponents, Json, SduxAction } from '@sdux/core';
+import type { CoreComponents, Json, SduxAction } from '@sduxio/core';
 
 // The props as they were written by hand before they were read from the schemas. Kept to show the two agree.
 

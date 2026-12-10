@@ -11,9 +11,9 @@ in-process extensions, has your renderer draw what they send, operates the
 result as a user would and looks at what comes back.
 
 ```ts
-import { standardDefinitions } from '@sdux/components';
-import { standardConformance } from '@sdux/components/conformance';
-import { conformance, type RendererAdapter } from '@sdux/core/testing';
+import { standardDefinitions } from '@sduxio/components';
+import { standardConformance } from '@sduxio/components/conformance';
+import { conformance, type RendererAdapter } from '@sduxio/core/testing';
 import { it } from 'vitest';
 
 const adapter: RendererAdapter = {
@@ -41,7 +41,7 @@ the renderer did wrong.
 | `settle()` | Optional. Resolve once the renderer has drawn everything it was told. Default: a short wait |
 | `driver` | Optional. Replacements for how the harness finds and operates what was drawn |
 
-With `@sdux/react` the whole adapter is a `createRoot` and a
+With `@sduxio/react` the whole adapter is a `createRoot` and a
 `<SduxSurface>`; see
 [`packages/react/test/conformance.test.tsx`](../packages/react/test/conformance.test.tsx).
 For a hand-written renderer see
@@ -83,7 +83,7 @@ const adapter: RendererAdapter = {
 
 ## What the standard cases cover
 
-`standardConformance` from `@sdux/components/conformance` has a case for each
+`standardConformance` from `@sduxio/components/conformance` has a case for each
 of these. None of them says anything about looks.
 
 - Every component shows the text it was given, and shows it as text: markup
@@ -115,7 +115,7 @@ way, and publishes them next to the definitions so that every portal offering
 that vocabulary can run them:
 
 ```ts
-import type { ConformanceCase } from '@sdux/core/testing';
+import type { ConformanceCase } from '@sduxio/core/testing';
 
 export const chartConformance: ConformanceCase[] = [
   {

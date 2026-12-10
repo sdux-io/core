@@ -73,7 +73,7 @@ portal was given.
 ## Using one
 
 ```ts
-import { applyRegistry, bindHistory, createHost, fetchRegistry } from '@sdux/core/host';
+import { applyRegistry, bindHistory, createHost, fetchRegistry } from '@sduxio/core/host';
 
 const host = createHost({ surfaces: ['main'] });
 

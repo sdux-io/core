@@ -1,11 +1,11 @@
-# @sdux/yjs
+# @sduxio/yjs
 
 [Yjs](https://yjs.dev) documents over [SDUX](https://github.com/sdux-io/core)
 channels: state that several people edit at once, shared between a sandboxed
 extension and the portal component that shows it.
 
 ```sh
-npm install @sdux/core @sdux/yjs yjs y-protocols
+npm install @sduxio/core @sduxio/yjs yjs y-protocols
 ```
 
 The extension keeps a document in step with its server however it already
@@ -18,7 +18,7 @@ does. This package adds the portal as one more peer, over a channel:
 ## In an extension
 
 ```ts
-import { shareDoc } from '@sdux/yjs/extension';
+import { shareDoc } from '@sduxio/yjs/extension';
 import * as Y from 'yjs';
 
 const doc = new Y.Doc();
@@ -42,7 +42,7 @@ view and the tree is redrawn, through `render` and checked by the host, when
 that part of the document changes:
 
 ```ts
-import { watch } from '@sdux/yjs/extension';
+import { watch } from '@sduxio/yjs/extension';
 
 const invoice = watch<Invoice>(ext, doc.getMap('invoice'));
 await ext.view('main', () => summary(invoice.get()));
@@ -51,7 +51,7 @@ await ext.view('main', () => summary(invoice.get()));
 ## In a portal
 
 ```ts
-import { bindDoc } from '@sdux/yjs/portal';
+import { bindDoc } from '@sduxio/yjs/portal';
 
 const binding = bindDoc(host.channel(extensionId, node.props.content));
 binding.doc;         // bind your editor to it
@@ -60,10 +60,10 @@ binding.synced;      // false until the extension's copy has arrived
 binding.release();   // when the component goes away
 ```
 
-Components showing the same channel share one copy. With `@sdux/react`:
+Components showing the same channel share one copy. With `@sduxio/react`:
 
 ```tsx
-import { useSduxDoc } from '@sdux/yjs/react';
+import { useSduxDoc } from '@sduxio/yjs/react';
 
 const Editor: SduxComponent = ({ node, root }) => {
   const shared = useSduxDoc(node.props?.content);

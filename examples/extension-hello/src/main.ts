@@ -1,6 +1,6 @@
-import { asJsonSchema, issuesToFieldErrors, type FormSubmitResult, type JsonSchema } from '@sdux/core';
-import { ui } from '@sdux/components';
-import { builder, connect, type SduxExtension } from '@sdux/core/extension';
+import { asJsonSchema, issuesToFieldErrors, type FormSubmitResult, type JsonSchema } from '@sduxio/core';
+import { ui } from '@sduxio/components';
+import { builder, connect, type SduxExtension } from '@sduxio/core/extension';
 import { z } from 'zod';
 // The portal's published contract for its own component; `builder` turns it into a typed helper.
 import { badge } from '../../portal-shared/components';

@@ -1,8 +1,8 @@
-// The preview portal an extension author runs (`sdux-dev`, from @sdux/dev),
+// The preview portal an extension author runs (`sdux-dev`, from @sduxio/dev),
 // from the built package and in a real browser: an extension is built to one
 // file, previewed, edited and rebuilt.
 //
-//   pnpm e2e:preview        (builds @sdux/dev first)
+//   pnpm e2e:preview        (builds @sduxio/dev first)
 const assert = require('node:assert/strict');
 const { mkdtemp, rm, writeFile } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
@@ -26,9 +26,9 @@ async function main() {
       logLevel: 'silent',
       define: { __GREETING__: JSON.stringify(greeting) },
       alias: {
-        '@sdux/core/extension': join(packages, 'core/src/extension/index.ts'),
-        '@sdux/core': join(packages, 'core/src/index.ts'),
-        '@sdux/components': join(packages, 'components/src/index.ts'),
+        '@sduxio/core/extension': join(packages, 'core/src/extension/index.ts'),
+        '@sduxio/core': join(packages, 'core/src/index.ts'),
+        '@sduxio/components': join(packages, 'components/src/index.ts'),
       },
     });
   await bundle('Hello');

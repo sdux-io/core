@@ -29,13 +29,13 @@ export default defineConfig([
     esbuildOptions(options) {
       // From the other packages' source, so this builds whether or not they have been built.
       options.alias = {
-        '@sdux/core/host': source('core/src/host/index.ts'),
-        '@sdux/core/extension': source('core/src/extension/index.ts'),
-        '@sdux/core': source('core/src/index.ts'),
-        '@sdux/components': source('components/src/index.ts'),
-        '@sdux/react': source('react/src/index.ts'),
-        '@sdux/devtools/react': source('devtools/src/react.ts'),
-        '@sdux/devtools': source('devtools/src/index.ts'),
+        '@sduxio/core/host': source('core/src/host/index.ts'),
+        '@sduxio/core/extension': source('core/src/extension/index.ts'),
+        '@sduxio/core': source('core/src/index.ts'),
+        '@sduxio/components': source('components/src/index.ts'),
+        '@sduxio/react': source('react/src/index.ts'),
+        '@sduxio/devtools/react': source('devtools/src/react.ts'),
+        '@sduxio/devtools': source('devtools/src/index.ts'),
       };
       options.jsx = 'automatic';
     },

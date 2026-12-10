@@ -1,5 +1,5 @@
-import { ui } from '@sdux/components';
-import { connect, type SduxExtension } from '@sdux/core/extension';
+import { ui } from '@sduxio/components';
+import { connect, type SduxExtension } from '@sduxio/core/extension';
 
 /** Set by the build in preview.cjs, which rebuilds with another value to stand in for an edit. */
 declare const __GREETING__: string;

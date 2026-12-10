@@ -1,6 +1,6 @@
-import { ui } from '@sdux/components';
-import { asJsonSchema, type JsonSchema, type SduxNode } from '@sdux/core';
-import { connect, type SduxExtension } from '@sdux/core/extension';
+import { ui } from '@sduxio/components';
+import { asJsonSchema, type JsonSchema, type SduxNode } from '@sduxio/core';
+import { connect, type SduxExtension } from '@sduxio/core/extension';
 
 // One extension for a kind of application; each instance of it is a URL. The portal learns about
 // the kind once, when it is added from the catalogue, and never has to hear about an instance.

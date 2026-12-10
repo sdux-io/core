@@ -28,7 +28,7 @@ export function h(type: string, props: JsonObject & NodeFields = {}, children?: 
  *     const chart = builder(chartDefinition);
  *     chart({ id: 'sales', points: [1, 4, 2] });
  *
- * The standard components have theirs ready-made in `@sdux/components`.
+ * The standard components have theirs ready-made in `@sduxio/components`.
  * Check `ext.supports(definition.type)` first if the extension may run in a
  * portal that does not offer the component.
  */

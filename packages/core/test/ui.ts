@@ -3,7 +3,7 @@ import { h, type Children, type NodeFields } from '../src/extension';
 
 /**
  * Loosely typed builders for the tests. The core does not depend on the
- * standard vocabulary (that is `@sdux/components`); these only save typing.
+ * standard vocabulary (that is `@sduxio/components`); these only save typing.
  */
 type Loose = Record<string, any> & NodeFields;
 const make =

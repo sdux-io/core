@@ -1,5 +1,5 @@
-import { isAction, isChannel, isSafeUrl, type Json, type SduxChannel, type SduxNode } from '@sdux/core';
-import { bindHistory, FormController, type HistoryBinding, type HistoryOptions, type HostChannel, type HostEvents, type OverlayState, type SduxHost } from '@sdux/core/host';
+import { isAction, isChannel, isSafeUrl, type Json, type SduxChannel, type SduxNode } from '@sduxio/core';
+import { bindHistory, FormController, type HistoryBinding, type HistoryOptions, type HostChannel, type HostEvents, type OverlayState, type SduxHost } from '@sduxio/core/host';
 import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { FormContext, useOwner, useRuntime, type FormBinding } from './context';
 import type { SduxExtensionInfo, SduxRouteState } from './store';

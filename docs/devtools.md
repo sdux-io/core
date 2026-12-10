@@ -1,19 +1,19 @@
 # Developer tools
 
-`@sdux/devtools` adds a debugging panel to any portal. It needs no wiring:
+`@sduxio/devtools` adds a debugging panel to any portal. It needs no wiring:
 it listens to the host, and the portal's own code does not have to know it
 is there.
 
 ```ts
-import { mountDevtools } from '@sdux/devtools';
+import { mountDevtools } from '@sduxio/devtools';
 
 if (import.meta.env.DEV) mountDevtools(host);
 ```
 
-With `@sdux/react`, as a component anywhere inside the provider:
+With `@sduxio/react`, as a component anywhere inside the provider:
 
 ```tsx
-import { SduxDevtools } from '@sdux/devtools/react';
+import { SduxDevtools } from '@sduxio/devtools/react';
 
 <SduxProvider host={host} components={components}>
   <App />
@@ -98,7 +98,7 @@ The panel is drawn from an **inspector**, which is the record without any
 UI. Use it to feed a logger, a test, or a panel in your own design system:
 
 ```ts
-import { createInspector } from '@sdux/devtools';
+import { createInspector } from '@sduxio/devtools';
 
 const inspector = createInspector(host);
 inspector.subscribe(() => {

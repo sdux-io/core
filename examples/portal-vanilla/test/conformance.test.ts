@@ -1,14 +1,14 @@
-import { standardDefinitions } from '@sdux/components';
-import { standardConformance } from '@sdux/components/conformance';
-import { builder } from '@sdux/core/extension';
-import { conformance, type ConformanceCase, type RendererAdapter } from '@sdux/core/testing';
+import { standardDefinitions } from '@sduxio/components';
+import { standardConformance } from '@sduxio/components/conformance';
+import { builder } from '@sduxio/core/extension';
+import { conformance, type ConformanceCase, type RendererAdapter } from '@sduxio/core/testing';
 import { describe, it } from 'vitest';
 import { badge } from '../../portal-shared/components';
 import { createSurfaceRenderer, type RenderHandlers } from '../src/renderer';
 
 /**
  * Checks this portal's renderer against the contracts it claims to offer:
- * the standard ones, with the cases `@sdux/components` publishes, and its own
+ * the standard ones, with the cases `@sduxio/components` publishes, and its own
  * `acme.badge`, with a case written here in the same way.
  */
 

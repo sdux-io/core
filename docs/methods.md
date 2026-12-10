@@ -12,7 +12,7 @@ defend itself against the other's data.
 ## Defining one
 
 ```ts
-import { defineMethod } from '@sdux/core';
+import { defineMethod } from '@sduxio/core';
 
 export const total = defineMethod({
   name: 'billing.total',

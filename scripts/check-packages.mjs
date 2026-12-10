@@ -67,15 +67,15 @@ for (const [name, module] of loaded) {
   // The types, as an extension author and a portal author would use them.
   writeFileSync(
     join(consumer, 'consumer.ts'),
-    `import { ui } from '@sdux/components';
-import { resourceLink, type SduxNode } from '@sdux/core';
-import { connect, type SduxExtension } from '@sdux/core/extension';
-import { applyRegistry, createHost, parseRegistry, type SduxHost } from '@sdux/core/host';
-import { createTestPortal, type TestPortal } from '@sdux/testing';
-import { SduxProvider } from '@sdux/react';
-import { mountDevtools } from '@sdux/devtools';
-import { shareDoc } from '@sdux/yjs/extension';
-import { resolvePreview, type PreviewConfig } from '@sdux/dev';
+    `import { ui } from '@sduxio/components';
+import { resourceLink, type SduxNode } from '@sduxio/core';
+import { connect, type SduxExtension } from '@sduxio/core/extension';
+import { applyRegistry, createHost, parseRegistry, type SduxHost } from '@sduxio/core/host';
+import { createTestPortal, type TestPortal } from '@sduxio/testing';
+import { SduxProvider } from '@sduxio/react';
+import { mountDevtools } from '@sduxio/devtools';
+import { shareDoc } from '@sduxio/yjs/extension';
+import { resolvePreview, type PreviewConfig } from '@sduxio/dev';
 
 export function start(ext: SduxExtension): void {
   ext.route('/', () => {
@@ -100,13 +100,13 @@ export const used = [connect, SduxProvider, mountDevtools, shareDoc, resolvePrev
   // And the harness really runs there.
   writeFileSync(
     join(consumer, 'run.mjs'),
-    `import { ui } from '@sdux/components';
-import { createTestPortal } from '@sdux/testing';
+    `import { ui } from '@sduxio/components';
+import { createTestPortal } from '@sduxio/testing';
 const portal = createTestPortal({ extension: { id: 'demo', start: (ext) => ext.route('/', () => void ext.render('main', ui.text({ text: 'Hello' }))) } });
 await portal.goto('/demo');
 if (!portal.screen.has('Hello') || portal.violations.length > 0) throw new Error('the test portal did not show the page');
 portal.close();
-console.log('  ok  an extension runs in @sdux/testing from the published files');
+console.log('  ok  an extension runs in @sduxio/testing from the published files');
 `,
   );
   process.stdout.write(run('node', ['run.mjs'], consumer));
@@ -116,7 +116,7 @@ console.log('  ok  an extension runs in @sdux/testing from the published files')
   writeFileSync(join(consumer, 'extension.js'), '');
   writeFileSync(
     join(consumer, 'preview.mjs'),
-    `import { resolvePreview, startPreview } from '@sdux/dev';
+    `import { resolvePreview, startPreview } from '@sduxio/dev';
 const preview = await startPreview(resolvePreview({ cwd: process.cwd(), script: 'extension.js', id: 'demo', port: 5290 }), { watch: false });
 try {
   const page = await (await fetch(preview.url + '/demo')).text();
@@ -136,7 +136,7 @@ console.log('  ok  sdux-dev serves its portal from the published files');
   cpSync(join(root, 'templates/extension'), template, { recursive: true });
   const starter = JSON.parse(readFileSync(join(template, 'package.json'), 'utf8'));
   for (const dependencies of [starter.dependencies, starter.devDependencies]) {
-    for (const name of Object.keys(dependencies).filter((dependency) => dependency.startsWith('@sdux/'))) {
+    for (const name of Object.keys(dependencies).filter((dependency) => dependency.startsWith('@sduxio/'))) {
       if (dependencies[name] !== `^${version}`) throw new Error(`The template asks for ${name}@${dependencies[name]}, but the packages are at ${version}: run pnpm version:set`);
       dependencies[name] = `file:${join(tarballs, `${name.slice(1).replace('/', '-')}-${version}.tgz`)}`;
     }

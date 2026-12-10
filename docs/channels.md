@@ -23,7 +23,7 @@ side.
 
 ## Yjs documents
 
-[`@sdux/yjs`](../packages/yjs) is the `yjs` protocol, ready to use. The
+[`@sduxio/yjs`](../packages/yjs) is the `yjs` protocol, ready to use. The
 extension shares a document it keeps in step with its own server, and the
 portal component gets a copy that follows it:
 
@@ -34,7 +34,7 @@ await ext.render('main', editor({ content: notes.ref }));
 
 // portal component
 const binding = bindDoc(host.channel(extensionId, node.props.content));
-// or, with @sdux/react: const shared = useSduxDoc(node.props?.content);
+// or, with @sduxio/react: const shared = useSduxDoc(node.props?.content);
 ```
 
 The rest of this page describes channels themselves, which is what you need
@@ -130,7 +130,7 @@ A channel ends for good when its extension closes it or stops running:
 `channel.closed` becomes true and `onClose` listeners run. Ask the host
 again to get its successor.
 
-With `@sdux/react`, `useSduxChannel(node.props.content)` does all of this for
+With `@sduxio/react`, `useSduxChannel(node.props.content)` does all of this for
 the owning extension:
 
 ```tsx
@@ -164,7 +164,7 @@ that the portal's side also writes, to a component built for it.
 
 For data that only changes on the server, an extension usually needs no
 channel at all: it subscribes to its own backend and lets a live view redraw.
-If that data is already a Yjs document, `watch` from `@sdux/yjs/extension`
+If that data is already a Yjs document, `watch` from `@sduxio/yjs/extension`
 ties a live view to part of it:
 
 ```ts

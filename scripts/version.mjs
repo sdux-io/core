@@ -20,6 +20,6 @@ for (const name of readdirSync(join(root, 'packages'))) {
 }
 // The starter template asks for the packages by version, so it moves with them.
 const template = join(root, 'templates/extension/package.json');
-writeFileSync(template, readFileSync(template, 'utf8').replace(/("@sdux\/[a-z]+":\s*")[^"]+(")/g, `$1^${version}$2`));
-console.log(`templates/extension: @sdux/* -> ^${version}`);
+writeFileSync(template, readFileSync(template, 'utf8').replace(/("@sduxio\/[a-z]+":\s*")[^"]+(")/g, `$1^${version}$2`));
+console.log(`templates/extension: @sduxio/* -> ^${version}`);
 console.log(`\nNow add a "${version}" section to CHANGELOG.md, commit, and tag the commit v${version} once it is on main.`);

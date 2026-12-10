@@ -1,5 +1,5 @@
-import type { OutcomeStatus, ResourceRef } from '@sdux/core';
-import type { ExtensionManifest, ExtensionStatus, OverlayState, RouteCrumb, SduxHost } from '@sdux/core/host';
+import type { OutcomeStatus, ResourceRef } from '@sduxio/core';
+import type { ExtensionManifest, ExtensionStatus, OverlayState, RouteCrumb, SduxHost } from '@sduxio/core/host';
 
 /** Where the portal is, as the host last reported it. */
 export interface SduxRouteState {

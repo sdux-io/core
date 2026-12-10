@@ -1,10 +1,10 @@
 # Previewing an extension
 
-`@sdux/dev` gives an extension author a portal to look at their extension
+`@sduxio/dev` gives an extension author a portal to look at their extension
 in, on their own machine, without the portal it will eventually run in.
 
 ```sh
-npm install --save-dev @sdux/dev
+npm install --save-dev @sduxio/dev
 npx sdux-dev dist/extension.js
 ```
 
@@ -17,11 +17,11 @@ npx sdux-dev dist/extension.js
 ```
 
 It is a real portal, not an imitation of one: the same host, the standard
-components drawn by `@sdux/react`, and your script started in a worker from
+components drawn by `@sduxio/react`, and your script started in a worker from
 a different site, under the network policy in its manifest. What is refused
 there is refused in production, and for the same reason.
 
-[`@sdux/testing`](testing.md) answers "does it behave?" in a test run. This
+[`@sduxio/testing`](testing.md) answers "does it behave?" in a test run. This
 answers "what does it look like, and what happens when I click it?".
 
 ## What you get
@@ -100,7 +100,7 @@ sdux-dev [script] [--id <id>] [--port <port>] [--config <file>] [--no-watch]
 - It does not stand in for the portal you are shipping into. That portal may
   offer other components, surfaces or methods; a component type the preview
   does not know is drawn as unknown. For a portal's own vocabulary, write
-  tests against its published definitions with `@sdux/testing`.
+  tests against its published definitions with `@sduxio/testing`.
 - Its tokens and method answers are stand-ins. Nothing here authenticates
   anyone.
 - It listens on `localhost` only and is not something to deploy.
@@ -111,7 +111,7 @@ The command is a thin layer over two functions, for a build script that
 wants one process:
 
 ```js
-import { resolvePreview, startPreview } from '@sdux/dev';
+import { resolvePreview, startPreview } from '@sduxio/dev';
 
 const preview = await startPreview(resolvePreview({ cwd: process.cwd(), script: 'dist/extension.js' }));
 console.log(preview.url);

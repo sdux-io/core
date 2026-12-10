@@ -1,5 +1,5 @@
-import { isAction, isSafeUrl, type Json, type SduxAction, type SduxNode } from '@sdux/core';
-import { FormController, createComponentRegistry, type ComponentCatalog } from '@sdux/core/host';
+import { isAction, isSafeUrl, type Json, type SduxAction, type SduxNode } from '@sduxio/core';
+import { FormController, createComponentRegistry, type ComponentCatalog } from '@sduxio/core/host';
 
 /**
  * A minimal DOM implementation of the standard component contracts.
