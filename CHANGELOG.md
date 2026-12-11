@@ -3,7 +3,7 @@
 What changed for someone using the packages, newest first. All `@sduxio/*`
 packages are released together under one version.
 
-## Unreleased
+## 0.2.0
 
 - **Registry profiles.** A registry entry can list other versions of an
   extension beside its default (`profiles`): a canary, an older build, a

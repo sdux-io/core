@@ -1,6 +1,6 @@
 {
   "name": "@sduxio/yjs",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Yjs documents over SDUX channels: collaborative state shared between an extension and a portal component",
   "license": "MIT",
   "keywords": [
