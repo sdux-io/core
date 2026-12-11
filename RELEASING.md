@@ -19,6 +19,11 @@ Each package has this under Settings → Trusted Publisher on npmjs.com:
 | Repository | `core` |
 | Workflow filename | `release.yml` |
 | Environment | leave empty |
+| Allowed actions | **npm publish** ticked |
+
+Without "npm publish" among the allowed actions, npm recognises the
+workflow and then refuses it: `403 … OIDC permission denied for this
+action`. A new entry may allow only staged publishing unless you tick it.
 
 ### Adding a package
 
@@ -74,9 +79,11 @@ A version with a suffix, such as `0.2.0-beta.1`, is published under the
 - **Part-way through publishing**: npm does not let a version be published
   twice. Re-run the workflow; packages that are already out are skipped,
   and the rest follow.
-- **npm refuses the publish** (a 404 or "access token expired" for a
-  package that exists): that package's trusted publisher is missing or does
-  not match the table above exactly. Fix it on npmjs.com and re-run.
+- **npm refuses the publish**: a 404 or "access token expired" for a
+  package that exists means its trusted publisher is missing or does not
+  match the table above exactly. A 403 "OIDC permission denied for this
+  action" means it matched but "npm publish" is not among its allowed
+  actions. Fix it on npmjs.com and re-run.
 - **A bad release is out**: publish a fixed one. `npm deprecate` the bad
   version with a message rather than unpublishing it.
 
