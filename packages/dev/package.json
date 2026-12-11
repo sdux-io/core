@@ -1,6 +1,6 @@
 {
   "name": "@sduxio/dev",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Preview an SDUX extension in a local portal: the real host, sandbox and worker, with live reload and developer tools",
   "license": "MIT",
   "keywords": [

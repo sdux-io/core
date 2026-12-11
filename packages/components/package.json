@@ -1,6 +1,6 @@
 {
   "name": "@sduxio/components",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "The standard SDUX component vocabulary: definitions, prop types and builders",
   "license": "MIT",
   "keywords": [
