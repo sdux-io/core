@@ -35,7 +35,7 @@ const host = createHost({
       graph: { audience: 'https://graph.example.com', scopes: ['user.read'] },
     },
     default: 'arm',
-    acquire: async ({ extensionId, resource, audience, scopes, forceRefresh }) => {
+    acquire: async ({ extensionId, profile, resource, audience, scopes, forceRefresh }) => {
       // Talk to your identity provider: token exchange, on-behalf-of, MSAL...
       return { token, expiresAt };        // expiresAt in ms since the epoch
     },
@@ -78,6 +78,11 @@ The core cannot check these; they are the portal's responsibility.
 - **Identify the extension in the token** where your identity provider allows
   (for example an `azp` claim or a per-extension client id), so a backend can
   tell which extension is calling.
+- **Consider which build is asking.** `profile` names the registry profile
+  the extension is running from, and is absent for its default (see
+  [registry.md](registry.md#profiles)). The host sets it; the extension
+  cannot. A canary or a copy on a developer's machine may deserve narrower
+  scopes than the released build, or no token at all.
 - **Reload extensions when the user changes.** The SDK caches tokens in the
   extension's memory. Signing out or switching account should unload every
   extension.

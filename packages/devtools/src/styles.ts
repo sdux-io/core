@@ -77,5 +77,12 @@ summary .type { color: var(--accent); }
 h4 { margin: 8px 0 4px; font-size: 12px; }
 h4:first-child { margin-top: 0; }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.badge[data-kind="profile"] { color: var(--accent); }
+.options { display: grid; gap: 2px; }
+.option { display: flex; gap: 6px; align-items: flex-start; padding: 3px 4px; border-radius: 4px; cursor: pointer; }
+.option:hover { background: var(--bg2); }
+.option input { margin: 2px 0 0; }
+.option .source { display: block; color: var(--muted); font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+.hint { color: var(--muted); }
 .chip { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-family: ui-monospace, monospace; }
 `;

@@ -1,7 +1,7 @@
 import type { OutcomeStatus, ResourceRef } from '@sduxio/core';
 import { bindHistory, type OverlayState, type RouteCrumb } from '@sduxio/core/host';
 import { mountDevtools } from '@sduxio/devtools';
-import { createExampleHost, listApplications, setApplication, syncRegistry, type Application } from '../../portal-shared/host';
+import { createExampleHost, listApplications, offDefault, profilesOf, setApplication, syncRegistry, type Application } from '../../portal-shared/host';
 import { describeOutcome, type OutcomePage } from '../../portal-shared/outcome';
 import { createSurfaceRenderer, type RenderHandlers, type SurfaceRenderer } from './renderer';
 
@@ -17,7 +17,21 @@ const catalogueList = $('catalogue');
 const host = createExampleHost();
 
 // The developer tools: one call, and nothing else here knows about them. Leave this out of a production build.
-mountDevtools(host);
+// Given `profiles`, they also let the user switch an extension to another version the registry offered them.
+const profiles = profilesOf(host);
+mountDevtools(host, { profiles });
+
+// Anything not running as everyone else has it is said plainly, on every page.
+const profileBanner = $('profile-banner');
+function renderProfileBanner(): void {
+  const lines = offDefault(host);
+  profileBanner.hidden = lines.length === 0;
+  const reset = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Back to defaults' });
+  reset.addEventListener('click', () => profiles.reset());
+  profileBanner.replaceChildren(`${lines.join('; ')}.`, reset);
+}
+profiles.subscribe(renderProfileBanner);
+renderProfileBanner();
 
 // ---- one extension is shown at a time ------------------------------------
 

@@ -14,10 +14,10 @@ import {
   type SduxComponent,
 } from '@sduxio/react';
 import { SduxDevtools } from '@sduxio/devtools/react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import { richText } from '../../portal-shared/components';
-import { createExampleHost, listApplications, setApplication, syncRegistry, type Application } from '../../portal-shared/host';
+import { createExampleHost, listApplications, offDefault, profilesOf, setApplication, syncRegistry, type Application } from '../../portal-shared/host';
 import { describeOutcome } from '../../portal-shared/outcome';
 import { RichText } from './editor';
 
@@ -45,6 +45,7 @@ function App() {
   return (
     <SduxProvider host={host} components={components} router={router} onActionError={({ error }) => console.error(`action failed: ${error.message}`)}>
       <Topbar href={(url) => router?.href(url) ?? url} />
+      <ProfileBanner />
       <div className="shell">
         <Nav />
         <Main retry={(url) => void router?.navigate(url, { replace: true })} />
@@ -52,7 +53,8 @@ function App() {
       <Overlays />
       <Toasts />
       {/* The developer tools: nothing else here knows about them. Leave this out of a production build. */}
-      <SduxDevtools />
+      {/* Given `profiles`, they also let the user switch an extension to another version the registry offered them. */}
+      <SduxDevtools profiles={profilesOf(host)} />
     </SduxProvider>
   );
 }
@@ -102,6 +104,25 @@ function Topbar({ href }: { href: (url: string) => string }) {
         {url ?? '/'}
       </span>
     </header>
+  );
+}
+
+/** Anything not running as everyone else has it is said plainly, on every page. */
+function ProfileBanner() {
+  const host = useSduxHost();
+  const profiles = profilesOf(host);
+  const lines = useSyncExternalStore(
+    profiles.subscribe,
+    () => offDefault(host).join('; '),
+  );
+  if (!lines) return null;
+  return (
+    <div id="profile-banner" className="profile-banner" role="status">
+      {lines}.
+      <button type="button" onClick={() => profiles.reset()}>
+        Back to defaults
+      </button>
+    </div>
   );
 }
 

@@ -37,6 +37,13 @@ export interface ExtensionManifest {
   name?: string;
   version?: string;
   /**
+   * Which of the registry's profiles this manifest is, when it is not the
+   * default: `canary`, `local`. A label and nothing more: it shows in
+   * `host.list()` and goes with every token request, so a portal can say
+   * what is running and a token issuer can treat it differently.
+   */
+  profile?: string;
+  /**
    * The URL prefix this extension owns, e.g. `/billing`. Default `/<id>`.
    * Everything below it is the extension's to route. `/` makes it the
    * fallback for URLs no other extension owns.
@@ -78,6 +85,8 @@ export interface ExtensionManifest {
 }
 
 const ID_PATTERN = /^[a-z][a-z0-9-]{0,63}$/;
+/** A profile's name: lowercase letters, digits and dashes. */
+export const PROFILE_PATTERN = /^[a-z][a-z0-9-]{0,31}$/;
 const INTEGRITY_PATTERN = /^sha(256|384|512)-[A-Za-z0-9+/]+={0,2}$/;
 // An origin and nothing more. These go into a content security policy, so nothing else may get in.
 const NETWORK_PATTERN = /^(https?|wss?):\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/;
@@ -91,6 +100,9 @@ export function validateManifest(manifest: ExtensionManifest, reserved: Iterable
   }
   if (manifest.idleAfterMs !== undefined && manifest.idleAfterMs !== false && !(Number.isFinite(manifest.idleAfterMs) && manifest.idleAfterMs > 0)) {
     throw new Error(`Extension "${manifest.id}": idleAfterMs must be a positive number of milliseconds, or false`);
+  }
+  if (manifest.profile !== undefined && !(typeof manifest.profile === 'string' && PROFILE_PATTERN.test(manifest.profile))) {
+    throw new Error(`Extension "${manifest.id}": a profile's name uses lowercase letters, digits and dashes`);
   }
   const source = manifest.script ?? manifest.entry;
   if ((manifest.entry === undefined) === (manifest.script === undefined) || typeof source !== 'string' || source.length === 0) {

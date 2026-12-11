@@ -38,6 +38,12 @@ export interface TokenRequest {
   scopes: string[];
   /** The extension believes its current token is no longer good; do not answer from a cache. */
   forceRefresh: boolean;
+  /**
+   * The registry profile the extension is running from, when it is not the
+   * default. What the portal's page says is running, so a hint for the
+   * issuer (a narrower token for a `local` build), not proof.
+   */
+  profile?: string;
 }
 
 /** What `acquire` returns. */
@@ -166,6 +172,7 @@ export class TokenBroker {
       audience: resource.audience,
       scopes: [...((body.scopes as string[] | undefined) ?? resource.scopes ?? [])],
       forceRefresh: body.forceRefresh === true,
+      ...(manifest.profile === undefined ? {} : { profile: manifest.profile }),
     };
 
     // Several parts of an extension asking at once share one trip to the identity provider.

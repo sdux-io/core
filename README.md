@@ -208,6 +208,12 @@ applyRegistry(host, extensions); // registers what is new, removes what is gone,
 SDUX defines that document, not the service behind it:
 [docs/registry.md](docs/registry.md).
 
+An entry can also list other versions of an extension, as named profiles: a
+canary, or the copy a developer is serving from their own machine. The
+registry decides who is sent which, and the developer tools let that person
+switch between them in the real portal. See
+[profiles](docs/registry.md#profiles).
+
 In React, `@sduxio/react` does the drawing:
 
 ```tsx

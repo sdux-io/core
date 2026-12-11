@@ -53,6 +53,7 @@ const options = {
     __SYNC_URL__: JSON.stringify(`ws://127.0.0.1:${SYNC_PORT}`),
     __PORTAL_ORIGIN__: JSON.stringify(`http://localhost:${PORTAL_PORT}`),
     'process.env.NODE_ENV': JSON.stringify(process.env.NODE_ENV ?? 'development'),
+    __CANARY__: 'false',
   },
   entryPoints: {
     'portal-vanilla/dist/portal': join(root, 'portal-vanilla/src/main.ts'),
@@ -65,6 +66,13 @@ const options = {
     'extension-rogue/dist/extension': join(root, 'extension-rogue/src/main.ts'),
   },
   outdir: root,
+};
+
+// A second version of one extension, for the registry to offer as a profile (docs/registry.md).
+const canary = {
+  ...options,
+  define: { ...options.define, __CANARY__: 'true' },
+  entryPoints: { 'extension-storage/dist/extension.canary': join(root, 'extension-storage/src/main.ts') },
 };
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
@@ -100,8 +108,8 @@ function serve(dir, port, host, spa = false, shared) {
 }
 
 export async function start() {
-  if (watch) await (await context(options)).watch();
-  else await build(options);
+  if (watch) await Promise.all([options, canary].map(async (each) => (await context(each)).watch()));
+  else await Promise.all([build(options), build(canary)]);
   const servers = [
     await serve('portal-vanilla', PORTAL_PORT, 'localhost', true),
     await serve('portal-react', REACT_PORTAL_PORT, 'localhost', true, 'portal-vanilla'),

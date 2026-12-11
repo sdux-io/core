@@ -1,5 +1,5 @@
 import type { SduxHost } from './host';
-import { validateManifest, type ExtensionManifest } from './manifest';
+import { PROFILE_PATTERN, validateManifest, type ExtensionManifest } from './manifest';
 
 /**
  * The document a portal reads to learn which extensions it has: a list of
@@ -18,7 +18,29 @@ export interface RegistryDocument {
   sdux: 'registry';
   /** The version of this format. */
   v: 1;
-  extensions: ExtensionManifest[];
+  extensions: RegistryEntry[];
+}
+
+/**
+ * What a profile changes: any field of the manifest but its id. A field
+ * given replaces the entry's; `null` takes the entry's away (a local build
+ * has no `integrity` to match).
+ */
+export type RegistryProfile = { [Field in Exclude<keyof ExtensionManifest, 'id' | 'profile'>]?: ExtensionManifest[Field] | null };
+
+/**
+ * An entry of a registry document: a manifest, and optionally other
+ * versions of it by name.
+ *
+ *     { "id": "billing", "script": "https://cdn/billing/1.4.0/extension.js", "integrity": "sha384-…",
+ *       "profiles": { "canary": { "script": "https://cdn/billing/1.5.0-rc.1/extension.js", "integrity": "sha384-…" } } }
+ *
+ * The entry itself is the default: what runs unless something else is
+ * chosen. Whoever serves the document decides which profiles a reader is
+ * sent (`filterProfiles`); the portal can only ever run one it was sent.
+ */
+export interface RegistryEntry extends ExtensionManifest {
+  profiles?: Record<string, RegistryProfile>;
 }
 
 /** An entry of a registry document that could not be used, and why. */
@@ -27,12 +49,20 @@ export interface RegistryProblem {
   index: number;
   /** Its id, if it had a usable one. */
   id?: string;
+  /** The profile that could not be used. The entry itself, and its other profiles, still can. */
+  profile?: string;
   message: string;
 }
 
 export interface ParsedRegistry {
-  /** The manifests that can be registered, in the document's order. */
+  /** The manifests that can be registered, in the document's order: each entry's default. */
   extensions: ExtensionManifest[];
+  /**
+   * The other versions this reader was offered, by extension id and then by
+   * profile name: each a whole manifest, labelled with its `profile`.
+   * Extensions with none are not listed.
+   */
+  profiles: Record<string, Record<string, ExtensionManifest>>;
   /** The entries that cannot. One bad entry does not cost the portal the others. */
   problems: RegistryProblem[];
 }
@@ -43,7 +73,7 @@ export interface ParseRegistryOptions {
 }
 
 // The fields of a manifest. Anything else in an entry is left out, so a newer registry does not break an older portal.
-const FIELDS = ['id', 'entry', 'script', 'integrity', 'network', 'name', 'version', 'mount', 'resources', 'surfaces', 'requires', 'permits', 'methods', 'idleAfterMs', 'tokens'] as const;
+const FIELDS = ['id', 'profile', 'entry', 'script', 'integrity', 'network', 'name', 'version', 'mount', 'resources', 'surfaces', 'requires', 'permits', 'methods', 'idleAfterMs', 'tokens'] as const;
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const isStrings = (value: unknown): boolean => Array.isArray(value) && value.every((item) => typeof item === 'string');
@@ -54,7 +84,7 @@ function readEntry(entry: unknown, base: string | undefined): ExtensionManifest 
   const manifest: Record<string, unknown> = {};
   for (const field of FIELDS) if (entry[field] !== undefined && entry[field] !== null) manifest[field] = entry[field];
   const where = `Extension "${entry.id}"`;
-  for (const field of ['entry', 'script', 'integrity', 'name', 'version', 'mount'] as const) {
+  for (const field of ['profile', 'entry', 'script', 'integrity', 'name', 'version', 'mount'] as const) {
     if (manifest[field] !== undefined && typeof manifest[field] !== 'string') throw new Error(`${where}: ${field} must be a string`);
   }
   if (manifest.surfaces !== undefined && !isStrings(manifest.surfaces)) throw new Error(`${where}: surfaces must be a list of names`);
@@ -89,6 +119,7 @@ export function parseRegistry(document: unknown, options: ParseRegistryOptions =
   if (document.v !== 1) throw new Error(`Unsupported registry document version ${JSON.stringify(document.v)}: this portal reads version 1`);
   if (!Array.isArray(document.extensions)) throw new Error('A registry document needs an "extensions" list');
   const extensions: ExtensionManifest[] = [];
+  const profiles: Record<string, Record<string, ExtensionManifest>> = {};
   const problems: RegistryProblem[] = [];
   const seen = new Set<string>();
   document.extensions.forEach((entry: unknown, index) => {
@@ -100,9 +131,75 @@ export function parseRegistry(document: unknown, options: ParseRegistryOptions =
       extensions.push(manifest);
     } catch (error) {
       problems.push({ index, ...(id === undefined ? {} : { id }), message: (error as Error).message });
+      return;
+    }
+    // A profile is the entry with some fields changed. One that does not make a usable manifest costs only itself.
+    const offered = (entry as Record<string, unknown>).profiles;
+    if (offered === undefined || offered === null) return;
+    if (!isObject(offered)) return void problems.push({ index, id: id!, message: `Extension "${id}": profiles must be an object, by profile name` });
+    for (const [name, changes] of Object.entries(offered)) {
+      try {
+        if (!PROFILE_PATTERN.test(name)) throw new Error(`Extension "${id}": "${name.slice(0, 40)}" is not a usable profile name: use lowercase letters, digits and dashes`);
+        if (!isObject(changes)) throw new Error(`Extension "${id}", profile "${name}": a profile must be an object`);
+        const { id: _id, profile: _profile, profiles: _profiles, ...fields } = changes;
+        (profiles[id!] ??= {})[name] = readEntry({ ...(entry as object), ...fields, id, profile: name }, options.base);
+      } catch (error) {
+        problems.push({ index, id: id!, profile: name, message: (error as Error).message });
+      }
     }
   });
-  return { extensions, problems };
+  return { extensions, profiles, problems };
+}
+
+/**
+ * For whoever serves a registry document: leave in it only the profiles
+ * this reader may use. `allow` is asked about each one. The document that
+ * comes back is the one to send; the original is not changed.
+ *
+ *     const forThem = filterProfiles(document, (extensionId, profile) => user.develops(extensionId) || profile === 'canary' && user.isStaff);
+ *
+ * This is where it is decided who may run what. A portal can switch between
+ * the profiles it was sent and no others, so a profile that is filtered out
+ * here cannot be run from that reader's browser by any means.
+ */
+export function filterProfiles(document: RegistryDocument, allow: (extensionId: string, profile: string, entry: RegistryEntry) => boolean): RegistryDocument {
+  return {
+    ...document,
+    extensions: document.extensions.map((entry) => {
+      const { profiles, ...manifest } = entry;
+      const kept = Object.entries(isObject(profiles) ? profiles : {}).filter(([name]) => allow(entry.id, name, entry));
+      return kept.length === 0 ? manifest : { ...manifest, profiles: Object.fromEntries(kept) as Record<string, RegistryProfile> };
+    }),
+  };
+}
+
+/**
+ * For whoever serves a registry document: settle which version each
+ * extension is, so the reader gets one manifest per extension and no
+ * choice. `choose` names the profile for an extension, or nothing for its
+ * default. For pinning a customer to a version, or a staged rollout.
+ *
+ *     const forThem = resolveProfiles(document, (extensionId) => rollout.profileFor(extensionId, user));
+ *
+ * A name that the entry does not have is ignored: the default is used.
+ */
+export function resolveProfiles(document: RegistryDocument, choose: (extensionId: string, entry: RegistryEntry) => string | undefined): RegistryDocument {
+  return {
+    ...document,
+    extensions: document.extensions.map((entry) => {
+      const { profiles, ...manifest } = entry;
+      const name = choose(entry.id, entry);
+      const changes = name !== undefined && isObject(profiles) && Object.hasOwn(profiles, name) ? profiles[name] : undefined;
+      if (name === undefined || !isObject(changes)) return manifest;
+      const merged: Record<string, unknown> = { ...manifest };
+      for (const [field, value] of Object.entries(changes)) {
+        if (field === 'id' || field === 'profile' || field === 'profiles') continue;
+        if (value === null) delete merged[field];
+        else merged[field] = value;
+      }
+      return { ...merged, profile: name } as RegistryEntry;
+    }),
+  };
 }
 
 export interface FetchRegistryOptions {

@@ -652,6 +652,56 @@ async function walk(browser, portal, url, registry) {
       assert.equal(new URL(page.url()).pathname, '/storage/instnaces/media');
     });
 
+    await step('a profile the registry offers this user is chosen in the developer tools, and nobody gets one they were not sent', async () => {
+      const tools = page.locator('[data-sdux-devtools]');
+      const entry = async (user) => (await (await fetch(`${registry}/registry.json${user ? `?user=${user}` : ''}`)).json()).extensions.find(({ id }) => id === 'storage');
+      // The registry decides who is offered what: this portal's user gets a second version, pinned like the first. A guest gets no choice.
+      const offered = await entry('ada');
+      assert.deepEqual(Object.keys(offered.profiles), ['canary', 'local']);
+      // The local one is an address on the developer's own machine, fixed by the registry and not pinned to a file.
+      assert.equal(new URL(offered.profiles.local.script).hostname, '127.0.0.1');
+      assert.equal(offered.profiles.local.integrity, null);
+      assert.match(offered.profiles.canary.integrity, /^sha384-/);
+      assert.notEqual(offered.profiles.canary.integrity, offered.integrity);
+      assert.equal((await entry('guest')).profiles, undefined);
+      assert.equal((await entry()).profiles, undefined);
+
+      await page.goto(`${server.url}storage`);
+      await main.getByRole('heading', { name: 'Storage accounts', level: 1 }).waitFor();
+      assert.equal(await main.getByText('Canary build').count(), 0);
+      assert.equal(await page.locator('#profile-banner').isVisible(), false);
+
+      if (!(await tools.locator('.panel').isVisible())) await tools.locator('.launcher').click();
+      await tools.locator('[data-tab="profiles"]').click();
+      // Only extensions with a choice are listed, and only what was offered.
+      assert.deepEqual(await tools.locator('[data-profiles]').evaluateAll((cards) => cards.map((card) => card.dataset.profiles)), ['storage']);
+      assert.deepEqual(await tools.locator('[data-profiles="storage"] .option').evaluateAll((options) => options.map((option) => option.dataset.profile)), ['', 'canary', 'local']);
+      await tools.locator('[data-profiles="storage"] .option[data-profile="canary"] input').check();
+      // The extension is replaced where it stands, and the page the user is on is drawn by the new one.
+      await main.getByText('Canary build').waitFor();
+      const running = () => page.evaluate(() => window.sduxHost.list().find(({ manifest }) => manifest.id === 'storage').manifest);
+      assert.equal((await running()).profile, 'canary');
+      assert.equal((await running()).script, offered.profiles.canary.script);
+      // The portal says so on every page.
+      await page.locator('#profile-banner').getByText('Storage accounts is running from its “canary” profile').waitFor();
+      await shot('profiles');
+      // The choice lasts as long as the tab.
+      await page.reload();
+      await main.getByText('Canary build').waitFor();
+      await page.locator('#profile-banner').waitFor();
+      // A page cannot run a profile it was not sent, whatever it asks for or has stored.
+      await page.evaluate(() => sessionStorage.setItem('sdux.profiles', JSON.stringify({ storage: 'canary', hello: 'local' })));
+      await page.reload();
+      await main.getByText('Canary build').waitFor();
+      assert.equal(await page.evaluate(() => window.sduxHost.list().find(({ manifest }) => manifest.id === 'hello').manifest.profile), undefined);
+      // And back, from the portal's own banner.
+      await page.locator('#profile-banner').getByRole('button', { name: 'Back to defaults' }).click();
+      await main.getByRole('heading', { name: 'Storage accounts', level: 1 }).waitFor();
+      await page.waitForFunction(() => !document.body.textContent.includes('Canary build'));
+      assert.equal((await running()).profile, undefined);
+      assert.equal(await page.locator('#profile-banner').isVisible(), false);
+    });
+
     await step('what was added survives a reload, and can be taken away again', async () => {
       await page.goto(`${server.url}storage/instances/backups/access`);
       await page.reload();
