@@ -3,6 +3,19 @@
 What changed for someone using the packages, newest first. All `@sduxio/*`
 packages are released together under one version.
 
+## Unreleased
+
+- **Registry profiles.** A registry entry can list other versions of an
+  extension beside its default (`profiles`): a canary, an older build, a
+  copy on a developer's own machine. The registry decides, per person, which
+  are in the document it sends (`filterProfiles`, `resolveProfiles`); the
+  portal switches between those and no others (`createProfiles`).
+  `parseRegistry` now also returns `profiles`.
+- **`@sduxio/devtools`**: a Profiles tab for choosing among them, when given
+  `profiles`.
+- A manifest can carry a `profile` label, which the portal's token issuer
+  is told (`TokenRequest.profile`).
+
 ## 0.1.1
 
 No changes to the packages. The first release published without an npm

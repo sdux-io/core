@@ -47,7 +47,15 @@ take the portal down.
 - **Keep the default sandbox.** `allow-same-origin` is only safe when the
   extension is on a different origin from the portal, and never add
   `allow-top-navigation` or `allow-popups` without a reason.
-- **Set a Content-Security-Policy** with a `frame-src` allow-list of extension origins.
+- **Set a Content-Security-Policy** with a `frame-src` allow-list of extension origins,
+  and a `connect-src` that lists the origins extensions' scripts are served
+  from: the portal's page fetches each script, so one from an origin that is
+  not listed does not start.
+- **Decide on the server who is offered which profile.** A registry can list
+  other versions of an extension ([profiles](registry.md#profiles)); a portal
+  can switch only between those in the document it was sent. Filter them per
+  person where the document is served, and offer a profile that loads from
+  the reader's own machine only to people who develop that extension.
 - **Decide what `navigate` and `notify` may do.** They are events, not
   commands; the portal chooses whether and how to honour them.
 - **Frame overlays yourself.** Draw every dialog and aside with your own

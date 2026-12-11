@@ -95,6 +95,14 @@ describe('tokens', () => {
     expect((await extensions.files!.getToken('self')).token).toBe('files>api://files#1');
   });
 
+  it('tells the issuer which registry profile the extension is running from', async () => {
+    await start({ acquire: issue }, { files: { tokens: { self: { audience: 'api://files' } } }, drafts: { profile: 'local', tokens: { self: { audience: 'api://drafts' } } } });
+    await extensions.files!.getToken('self');
+    await extensions.drafts!.getToken('self');
+    expect(requests.map(({ extensionId, profile }) => [extensionId, profile])).toEqual([['files', undefined], ['drafts', 'local']]);
+    expect('profile' in requests[0]!).toBe(false);
+  });
+
   it('caches in the SDK until shortly before expiry and shares concurrent requests', async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));

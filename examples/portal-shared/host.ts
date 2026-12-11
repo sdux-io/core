@@ -1,11 +1,34 @@
 import { standardDefinitions } from '@sduxio/components';
 import type { AnyComponentDefinition } from '@sduxio/core';
-import { applyRegistry, createHost, fetchRegistry, type RegistryChanges, type SduxHost, type TokenGrant, type TokenRequest } from '@sduxio/core/host';
+import { createHost, createProfiles, fetchRegistry, type RegistryChanges, type SduxHost, type SduxProfiles, type TokenGrant, type TokenRequest } from '@sduxio/core/host';
 import { badge } from './components';
 import { getUser } from './methods';
 
 /** Injected by the dev server: the example registry, a service of its own. */
 declare const __REGISTRY_URL__: string;
+
+/** Who is signed in to the example portals. */
+const USER = 'ada';
+
+const profiles = new WeakMap<SduxHost, SduxProfiles>();
+
+/**
+ * Which version of each extension runs, where the registry offered this
+ * user more than one. The developer tools are given this to let them choose.
+ */
+export function profilesOf(host: SduxHost): SduxProfiles {
+  let found = profiles.get(host);
+  if (!found) profiles.set(host, (found = createProfiles(host)));
+  return found;
+}
+
+/** What to tell the user is not as everyone else has it: one line per extension running from a profile. */
+export function offDefault(host: SduxHost): string[] {
+  return profilesOf(host)
+    .list()
+    .filter(({ active }) => active !== undefined)
+    .map(({ extensionId, name, active }) => `${name ?? extensionId} is running from its “${active}” profile`);
+}
 
 /**
  * Bring the portal in line with the registry: which extensions it has, where
@@ -13,9 +36,13 @@ declare const __REGISTRY_URL__: string;
  * into the portal. Called at startup and whenever the registry may have changed.
  */
 export async function syncRegistry(host: SduxHost): Promise<RegistryChanges> {
-  const { extensions, problems } = await fetchRegistry(`${__REGISTRY_URL__}/registry.json`);
-  for (const problem of problems) console.warn(`[portal] registry entry ${problem.id ?? `#${problem.index}`} left out: ${problem.message}`);
-  const changes = applyRegistry(host, extensions);
+  // The registry is told who is asking, and answers with what that person may run. `user` stands in for a session.
+  const registry = await fetchRegistry(`${__REGISTRY_URL__}/registry.json?user=${encodeURIComponent(USER)}`);
+  for (const problem of registry.problems) {
+    console.warn(`[portal] registry entry ${problem.id ?? `#${problem.index}`}${problem.profile ? ` (profile ${problem.profile})` : ''} left out: ${problem.message}`);
+  }
+  // Each extension runs from the profile chosen for it in the developer tools, or from its default.
+  const changes = profilesOf(host).apply(registry);
   for (const failure of changes.failed) console.warn(`[portal] ${failure.id} could not be registered: ${failure.message}`);
   // Surface misconfigured grants now rather than when a user reaches them.
   for (const unmet of host.unmetRequirements()) {
@@ -57,7 +84,7 @@ export async function setApplication(host: SduxHost, id: string, enabled: boolea
 function demoToken({ extensionId, audience, scopes }: TokenRequest): TokenGrant {
   const expiresAt = Date.now() + 5 * 60_000;
   const part = (value: object) => btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  const claims = { sub: 'ada', aud: audience, azp: extensionId, scp: scopes.join(' '), exp: Math.floor(expiresAt / 1000) };
+  const claims = { sub: USER, aud: audience, azp: extensionId, scp: scopes.join(' '), exp: Math.floor(expiresAt / 1000) };
   return { token: `${part({ alg: 'none', typ: 'JWT' })}.${part(claims)}.`, expiresAt };
 }
 

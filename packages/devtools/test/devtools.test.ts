@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { connect, type SduxExtension } from '@sduxio/core/extension';
-import { createHost, type SduxHost } from '@sduxio/core/host';
+import { createHost, createProfiles, filterProfiles, parseRegistry, type RegistryDocument, type SduxHost } from '@sduxio/core/host';
 import { createMemoryConnector } from '@sduxio/core/testing';
 import { createInspector, mountDevtools, type Devtools } from '../src';
 
@@ -381,6 +381,64 @@ describe('the panel', () => {
     await drawn();
     expect(root().querySelector('[data-push]')!.getAttribute('aria-pressed')).toBe('true');
     page.style.paddingBottom = '';
+  });
+
+  it('has no Profiles tab unless the portal has profiles', async () => {
+    start({ billing: () => {} });
+    devtools = mountDevtools(host, { open: true });
+    expect(text('[role="tab"]')).toEqual(['Extensions', 'Events', 'Messages', 'Surfaces', 'Portal']);
+  });
+
+  it('switches an extension between the profiles the registry offered, and no others', async () => {
+    const registry: RegistryDocument = {
+      sdux: 'registry',
+      v: 1,
+      extensions: [
+        {
+          id: 'billing',
+          name: 'Billing',
+          version: '1.4.0',
+          script: 'https://billing.example.com/1.4.0/extension.js',
+          profiles: { canary: { script: 'https://billing.example.com/1.5.0/extension.js', version: '1.5.0' }, local: { script: 'http://127.0.0.1:5171/billing/extension.js' } },
+        },
+        { id: 'reports', script: 'https://reports.example.com/extension.js' },
+      ],
+    };
+    start({});
+    const profiles = createProfiles(host, { store: false });
+    // This reader is sent the canary and not the local build.
+    profiles.apply(parseRegistry(filterProfiles(registry, (_id, profile) => profile === 'canary')));
+    devtools = mountDevtools(host, { open: true, tab: 'profiles', profiles });
+    await drawn();
+    expect(text('[role="tab"]').at(-1)).toBe('Profiles');
+    // Only the extension with a choice is listed, with its default first.
+    expect(text('.profiles thead th')).toEqual(['Extension', 'Run', 'Profile', 'Version', 'Source', 'Status']);
+    expect(text('[data-profiles] .extension')).toEqual(['Billingbilling']);
+    expect(text('.option .version')).toEqual(['1.4.0', '1.5.0']);
+    expect(text('.option .name')).toEqual(['default', 'canary']);
+    expect(text('.option .source')).toEqual(['https://billing.example.com/1.4.0/extension.js', 'https://billing.example.com/1.5.0/extension.js']);
+    const chosen = () => root().querySelector<HTMLInputElement>('.option input:checked')!.value;
+    expect(chosen()).toBe('');
+
+    root().querySelector<HTMLInputElement>('.option[data-profile="canary"] input')!.click();
+    await drawn();
+    expect(host.list().find(({ manifest }) => manifest.id === 'billing')!.manifest).toMatchObject({ profile: 'canary', script: 'https://billing.example.com/1.5.0/extension.js' });
+    expect(chosen()).toBe('canary');
+    expect(text('.option[data-active] .name')).toEqual(['canary']);
+    expect(text('.option .state')).toEqual(['', 'in use']);
+    // The extension's own card says which profile it is.
+    await click('[role="tab"]', 'Extensions');
+    expect(text('.card[data-id="billing"] .badge')).toEqual(['registered', 'canary']);
+
+    await click('[role="tab"]', 'Profiles');
+    await click('[data-action="reset-profiles"]');
+    expect(profiles.active('billing')).toBeUndefined();
+    expect(chosen()).toBe('');
+
+    // A change made elsewhere shows here too.
+    profiles.select('billing', 'canary');
+    await drawn();
+    expect(chosen()).toBe('canary');
   });
 
   it('leaves nothing behind when destroyed', async () => {

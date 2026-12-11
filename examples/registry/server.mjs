@@ -6,6 +6,7 @@
 // small API the example portals use to add and remove one.
 //
 //   GET    /registry.json       the registry document: a manifest for each application that is on
+//                               ?user=<name> says who is asking, and decides which profiles they are offered
 //   GET    /applications        the applications that can be added or removed: [{ id, name, enabled }]
 //   PUT    /applications/:id    switch one on
 //   DELETE /applications/:id    switch one off
@@ -53,8 +54,16 @@ const applications = ({ extensions, sync }) => [
   {
     id: 'storage',
     name: 'Storage accounts',
+    version: '1.4.0',
     optional: true,
     script: `${extensions}/extension-storage/dist/extension.js`,
+    // Another version of it, deployed beside the first. Whoever is offered it can switch to it; nobody else can.
+    profiles: {
+      canary: { version: '2.0.0-canary', script: `${extensions}/extension-storage/dist/extension.canary.js` },
+      // The copy a developer is working on, served from their own machine (`sdux-dev`, docs/preview.md).
+      // The address is fixed here: the browser cannot point it anywhere else. No hash: the file changes as they work.
+      local: { version: null, script: 'http://127.0.0.1:5171/storage/extension.js', integrity: null },
+    },
     // The kind of thing it manages. Anyone can now go to an account by type and id; only storage knows its routes.
     resources: {
       'storage.account': { label: 'Storage account', route: '/instances/:id', views: { configuration: '/instances/:id/configuration', access: '/instances/:id/access' } },
@@ -72,6 +81,13 @@ const applications = ({ extensions, sync }) => [
 ];
 
 /**
+ * Who is offered profiles. Stands in for whatever the registry knows about
+ * the person asking: a real one reads that from their session, never from
+ * the address. Everyone else gets each extension's default and no choice.
+ */
+const developers = new Set(['ada']);
+
+/**
  * `extensions`: the origin the extensions' scripts are served from.
  * `sync`: the notes example's sync server.
  * `scriptFile(url)`: where a script URL is on disk, to hash it.
@@ -81,13 +97,25 @@ export function startRegistry({ port, host = '127.0.0.1', extensions, sync, scri
   const enabled = new Set(known.filter((application) => !application.optional).map((application) => application.id));
 
   const integrity = async (script) => `sha384-${createHash('sha384').update(await readFile(scriptFile(script))).digest('base64')}`;
-  const document = async () => ({
+  const pinned = async (fields) => (fields.script && fields.integrity !== null ? { ...fields, integrity: await integrity(fields.script) } : fields);
+  /**
+   * The document for one reader. Profiles they may not use are left out
+   * here, on the server: a portal can switch only between what it was sent.
+   * (`filterProfiles` in `@sduxio/core/host` does the same for a registry written with it.)
+   */
+  const document = async (user) => ({
     sdux: 'registry',
     v: 1,
     extensions: await Promise.all(
       known
         .filter((application) => enabled.has(application.id))
-        .map(async ({ optional, ...manifest }) => (manifest.script ? { ...manifest, integrity: await integrity(manifest.script) } : manifest)),
+        .map(async ({ optional, profiles = {}, ...manifest }) => {
+          const offered = developers.has(user) ? Object.entries(profiles) : [];
+          return {
+            ...(await pinned(manifest)),
+            ...(offered.length ? { profiles: Object.fromEntries(await Promise.all(offered.map(async ([name, fields]) => [name, await pinned(fields)]))) } : {}),
+          };
+        }),
     ),
   });
 
@@ -96,9 +124,9 @@ export function startRegistry({ port, host = '127.0.0.1', extensions, sync, scri
     const headers = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, PUT, DELETE', 'cache-control': 'no-store' };
     const json = (status, body) => res.writeHead(status, { ...headers, 'content-type': 'application/json; charset=utf-8' }).end(JSON.stringify(body));
     try {
-      const path = new URL(req.url, 'http://x').pathname;
+      const { pathname: path, searchParams } = new URL(req.url, 'http://x');
       if (req.method === 'OPTIONS') return void res.writeHead(204, headers).end();
-      if (req.method === 'GET' && path === '/registry.json') return void json(200, await document());
+      if (req.method === 'GET' && path === '/registry.json') return void json(200, await document(searchParams.get('user')));
       if (req.method === 'GET' && path === '/applications') {
         return void json(200, known.filter((application) => application.optional).map(({ id, name }) => ({ id, name, enabled: enabled.has(id) })));
       }

@@ -31,6 +31,9 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0; font: 14px/1.5 system-ui, sans-serif; background: var(--bg); color: var(--text); }
+.profile-banner { display: flex; gap: 12px; align-items: center; padding: 6px 16px; background: #fff4ce; color: #3b2f00; border-bottom: 1px solid #e0c060; font-size: 13px; }
+.profile-banner[hidden] { display: none; }
+.profile-banner button { font: inherit; padding: 2px 8px; }
 .topbar { display: flex; gap: 16px; align-items: center; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--border); }
 .location { font-family: ui-monospace, monospace; color: var(--muted); }
 .shell { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: calc(100vh - 43px - var(--sdux-devtools-bottom, 0px)); }

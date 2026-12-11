@@ -64,11 +64,16 @@ or with `push: false`.
 | Messages | Each call across the boundary, in either direction, with its params, its result or error, and how long the answer took |
 | Surfaces | The tree on each surface and in each overlay, as the portal was given it, node by node with props |
 | Portal | What the portal offers: surfaces, component types and contract versions, portal methods, overlay kinds, channel protocols, token resources, the current location |
+| Profiles | Only with the `profiles` option. Each extension the registry offered this user more than one version of, with where each version comes from; pick one to run it, or go back to the defaults. See [registry.md](registry.md#profiles) |
 
 Events and Messages can be filtered by text and by extension, narrowed to
 problems only, paused and cleared. A problem that repeats without anything
 else happening between, as when an extension is rate-limited, is one line
 with a count.
+
+An extension running from a profile says so on its card in Extensions. The
+Profiles tab can switch only between what the registry sent this user; it
+has no field to type an address into, and neither does anything behind it.
 
 ## Options
 
@@ -85,6 +90,7 @@ mountDevtools(host, {
   storageKey: 'sdux-devtools', // where open, position, size, push and tab are remembered; false for nowhere
   maxEntries: 500,          // how much of the record to keep
   messages: true,           // record wire messages as well as events
+  profiles,                 // from createProfiles(host): adds the Profiles tab
 });
 ```
 

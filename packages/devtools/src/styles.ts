@@ -77,5 +77,23 @@ summary .type { color: var(--accent); }
 h4 { margin: 8px 0 4px; font-size: 12px; }
 h4:first-child { margin-top: 0; }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.badge[data-kind="profile"] { color: var(--accent); }
+.profiles { width: 100%; border-collapse: collapse; border: 1px solid var(--line); background: var(--bg); }
+.profiles th, .profiles td { padding: 5px 8px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+.profiles thead th { position: sticky; top: 0; background: var(--bg2); color: var(--muted); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap; }
+.profiles tbody + tbody tr:first-child > * { border-top: 2px solid var(--line); }
+.profiles .extension { width: 1%; white-space: nowrap; font-weight: 400; border-right: 1px solid var(--line); background: var(--bg); }
+.profiles .extension .id { display: block; margin: 0; }
+.profiles .pick { width: 1%; padding-right: 0; }
+.profiles .pick input { margin: 2px 0 0; }
+.profiles .name, .profiles .version, .profiles .state { width: 1%; white-space: nowrap; }
+.profiles .name label { cursor: pointer; }
+.profiles .version, .profiles .source { font-family: ui-monospace, monospace; }
+.profiles .source { color: var(--muted); overflow-wrap: anywhere; }
+.option { cursor: pointer; }
+.option:hover > td { background: var(--bg2); }
+.option[data-active] > td { background: var(--bg2); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.hint { color: var(--muted); }
 .chip { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-family: ui-monospace, monospace; }
 `;

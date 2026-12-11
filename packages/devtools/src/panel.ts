@@ -1,10 +1,10 @@
 import type { SduxNode } from '@sduxio/core';
-import type { SduxHost } from '@sduxio/core/host';
+import type { SduxHost, SduxProfiles } from '@sduxio/core/host';
 import { createInspector, type InspectedExtension, type Inspector, type InspectorEntry, type InspectorOptions } from './inspector';
 import { icon } from './icons';
 import { STYLES } from './styles';
 
-export type DevtoolsTab = 'extensions' | 'events' | 'messages' | 'surfaces' | 'portal';
+export type DevtoolsTab = 'extensions' | 'events' | 'messages' | 'surfaces' | 'portal' | 'profiles';
 export type DevtoolsPosition = 'bottom' | 'right';
 
 export interface DevtoolsOptions extends InspectorOptions {
@@ -35,6 +35,13 @@ export interface DevtoolsOptions extends InspectorOptions {
   hotkey?: boolean;
   /** Remember open, position, size, push and tab in `localStorage` under this key. Default `sdux-devtools`; `false` to remember nothing. */
   storageKey?: string | false;
+  /**
+   * The portal's profiles (`createProfiles`). With this the panel has a
+   * Profiles tab, to run an extension from another of the versions the
+   * registry offered: a canary build, a local one. Only what was offered
+   * can be chosen.
+   */
+  profiles?: SduxProfiles;
 }
 
 export interface Devtools {
@@ -50,7 +57,7 @@ export interface Devtools {
   destroy(): void;
 }
 
-const TABS: [DevtoolsTab, string][] = [
+const STANDARD_TABS: [DevtoolsTab, string][] = [
   ['extensions', 'Extensions'],
   ['events', 'Events'],
   ['messages', 'Messages'],
@@ -107,6 +114,9 @@ const GLOBAL = '__SDUX_DEVTOOLS__';
 
 export function mountDevtools(host: SduxHost, options: DevtoolsOptions = {}): Devtools {
   const inspector = createInspector(host, options);
+  const profiles = options.profiles;
+  // The Profiles tab is there only for a portal that has profiles to choose between.
+  const TABS: [DevtoolsTab, string][] = profiles ? [...STANDARD_TABS, ['profiles', 'Profiles']] : STANDARD_TABS;
   const storageKey = options.storageKey === undefined ? 'sdux-devtools' : options.storageKey;
   const remembered = ((): { open?: boolean; position?: DevtoolsPosition; tab?: DevtoolsTab; push?: unknown; size?: { bottom?: unknown; right?: unknown } } => {
     if (storageKey === false) return {};
@@ -248,9 +258,12 @@ export function mountDevtools(host: SduxHost, options: DevtoolsOptions = {}): De
         manifest.name ?? id,
         el('span', { class: 'id', text: id }),
         el('span', { class: 'badge', 'data-status': status, text: status }),
+        manifest.profile !== undefined && el('span', { class: 'badge', 'data-kind': 'profile', text: manifest.profile }),
         extension.violations > 0 && el('span', { class: 'badge', 'data-kind': 'bad', text: `${extension.violations} refused` }),
       ]),
       el('dl', {}, [
+        manifest.profile !== undefined && el('dt', { text: 'profile' }),
+        manifest.profile !== undefined && el('dd', { text: manifest.profile }),
         el('dt', { text: 'mount' }),
         el('dd', { text: manifest.mount ?? `/${id}` }),
         el('dt', { text: manifest.script === undefined ? 'entry' : 'script (worker)' }),
@@ -375,7 +388,76 @@ export function mountDevtools(host: SduxHost, options: DevtoolsOptions = {}): De
     items.length > 0 ? el('div', { class: 'chips' }, items.map((item) => el('span', { class: 'chip', text: item }))) : el('p', { class: 'empty', text: 'None.' }),
   ];
 
+  /** What went wrong the last time a profile was chosen, until the next choice. */
+  let profileProblem: string | undefined;
+  const choose = (change: () => { failed: { id: string; message: string }[] }) => {
+    try {
+      const { failed } = change();
+      profileProblem = failed.length > 0 ? failed.map(({ id, message }) => `${id}: ${message}`).join('; ') : undefined;
+    } catch (error) {
+      profileProblem = (error as Error).message;
+    }
+    draw();
+  };
+  /** One extension's rows: its default first, then each profile it was offered. The whole row is the label of its radio button. */
+  const profileRows = (choice: ReturnType<SduxProfiles['list']>[number]): HTMLElement =>
+    el(
+      'tbody',
+      { 'data-profiles': choice.extensionId, role: 'radiogroup', 'aria-label': `Profile for ${choice.extensionId}` },
+      choice.options.map((option, index) => {
+        const inUse = option.profile === choice.active;
+        const id = `sdux-profile:${choice.extensionId}:${option.profile ?? ''}`;
+        const input = el('input', { type: 'radio', id, name: `profile:${choice.extensionId}`, value: option.profile ?? '', checked: inUse });
+        input.addEventListener('change', () => choose(() => profiles!.select(choice.extensionId, option.profile)));
+        const row = el('tr', { class: 'option', 'data-profile': option.profile ?? '', ...(inUse ? { 'data-active': '' } : {}) }, [
+          index === 0 &&
+            el('th', { scope: 'rowgroup', rowspan: String(choice.options.length), class: 'extension' }, [
+              el('strong', { text: choice.name ?? choice.extensionId }),
+              el('span', { class: 'id', text: choice.extensionId }),
+            ]),
+          el('td', { class: 'pick' }, [input]),
+          el('td', { class: 'name' }, [el('label', { for: id }, [el('strong', { text: option.profile ?? 'default' })])]),
+          el('td', { class: 'version', text: option.version ?? '—' }),
+          el('td', { class: 'source', text: option.source }),
+          el('td', { class: 'state' }, [inUse && el('span', { class: 'badge', 'data-kind': 'profile', text: 'in use' })]),
+        ]);
+        // Anywhere on the row chooses it.
+        row.addEventListener('click', (event) => {
+          if (event.target !== input && !(event.target as Element).closest('label') && !input.checked) input.click();
+        });
+        return row;
+      }),
+    );
+  const profileTable = (choices: ReturnType<SduxProfiles['list']>): HTMLElement =>
+    el('table', { class: 'profiles' }, [
+      el('thead', {}, [
+        el('tr', {}, [
+          el('th', { scope: 'col', text: 'Extension' }),
+          el('th', { scope: 'col' }, [el('span', { class: 'sr', text: 'Run' })]),
+          el('th', { scope: 'col', text: 'Profile' }),
+          el('th', { scope: 'col', text: 'Version' }),
+          el('th', { scope: 'col', text: 'Source' }),
+          el('th', { scope: 'col', text: 'Status' }),
+        ]),
+      ]),
+      ...choices.map(profileRows),
+    ]);
+
   const views: Record<DevtoolsTab, { toolbar: () => HTMLElement[]; content: () => (HTMLElement | false)[] }> = {
+    profiles: {
+      toolbar: () => {
+        const reset = el('button', { type: 'button', 'data-action': 'reset-profiles', text: 'Back to defaults' });
+        reset.addEventListener('click', () => choose(() => profiles!.reset()));
+        return [reset, el('span', { class: 'hint', text: 'Choices last until this tab is closed. The registry decides which profiles you are offered.' })];
+      },
+      content: () => {
+        const choices = profiles?.list() ?? [];
+        return [
+          profileProblem !== undefined && el('p', { class: 'note', 'data-level': 'error', text: profileProblem }),
+          choices.length === 0 ? el('p', { class: 'empty', text: 'The registry offered no profiles: every extension runs from its default.' }) : profileTable(choices),
+        ];
+      },
+    },
     extensions: {
       toolbar: () => [],
       content: () => {
@@ -495,12 +577,15 @@ export function mountDevtools(host: SduxHost, options: DevtoolsOptions = {}): De
       destroyed = true;
       reserve(); // gives the page its edge back
       window.removeEventListener('resize', reserve);
+      stopProfiles?.();
       inspector.destroy();
       document.removeEventListener('keydown', onKey);
       element.remove();
       if (handle[GLOBAL] === api) delete handle[GLOBAL];
     },
   };
+
+  const stopProfiles = profiles?.subscribe(() => draw());
 
   // The panel's default size follows the window's.
   window.addEventListener('resize', reserve);

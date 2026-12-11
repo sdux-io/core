@@ -4,6 +4,7 @@ export * from './connector';
 export { workerPolicy } from './worker-bootstrap';
 export * from './registry';
 export * from './manifest-registry';
+export * from './profiles';
 export * from './routing';
 export * from './resources';
 export * from './grants';
