@@ -3,6 +3,11 @@
 What changed for someone using the packages, newest first. All `@sduxio/*`
 packages are released together under one version.
 
+## 0.1.1
+
+No changes to the packages. The first release published without an npm
+token, through npm's trusted publishing.
+
 ## 0.1.0
 
 The first release.

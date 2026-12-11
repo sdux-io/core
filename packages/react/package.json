@@ -1,6 +1,6 @@
 {
   "name": "@sduxio/react",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "React renderer and hooks for building an SDUX portal",
   "license": "MIT",
   "keywords": [
