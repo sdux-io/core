@@ -1,6 +1,7 @@
 name: Release
 
-# Publishes every package to npm when a version tag is pushed: `v0.2.0`.
+# Stages every package on npm when a version tag is pushed: `v0.2.0`.
+# A maintainer then approves each one on npmjs.com before it can be installed.
 # See RELEASING.md for the steps that come before the tag.
 on:
   push:
@@ -15,7 +16,7 @@ permissions:
 
 jobs:
   publish:
-    name: Publish to npm
+    name: Stage on npm
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -28,7 +29,7 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      # Publishing without a token needs npm 11.5.1 or later; Node 22 comes with npm 10.
+      # Staging without a token needs npm 11.15 or later; Node 22 comes with npm 10.
       - run: npm install --global npm@11
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
@@ -37,7 +38,7 @@ jobs:
       # Refuses a tag that is not the packages' version, and anything that would not install outside this repository.
       - run: pnpm check:packages --tag "$GITHUB_REF_NAME"
       # A version with a suffix (0.2.0-beta.1) goes out under `next`, so `npm install` keeps giving the last full release.
-      - name: Publish
+      - name: Stage
         run: |
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then tag=next; else tag=latest; fi
           node scripts/publish.mjs --tag "$tag"
