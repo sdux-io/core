@@ -412,8 +412,10 @@ describe('the panel', () => {
     await drawn();
     expect(text('[role="tab"]').at(-1)).toBe('Profiles');
     // Only the extension with a choice is listed, with its default first.
-    expect(text('[data-profiles] h3')).toEqual(['Billingbilling']);
-    expect(text('.option strong')).toEqual(['default', 'canary']);
+    expect(text('.profiles thead th')).toEqual(['Extension', 'Run', 'Profile', 'Version', 'Source', 'Status']);
+    expect(text('[data-profiles] .extension')).toEqual(['Billingbilling']);
+    expect(text('.option .version')).toEqual(['1.4.0', '1.5.0']);
+    expect(text('.option .name')).toEqual(['default', 'canary']);
     expect(text('.option .source')).toEqual(['https://billing.example.com/1.4.0/extension.js', 'https://billing.example.com/1.5.0/extension.js']);
     const chosen = () => root().querySelector<HTMLInputElement>('.option input:checked')!.value;
     expect(chosen()).toBe('');
@@ -422,7 +424,8 @@ describe('the panel', () => {
     await drawn();
     expect(host.list().find(({ manifest }) => manifest.id === 'billing')!.manifest).toMatchObject({ profile: 'canary', script: 'https://billing.example.com/1.5.0/extension.js' });
     expect(chosen()).toBe('canary');
-    expect(text('[data-profiles] h3 .badge')).toEqual(['canary']);
+    expect(text('.option[data-active] .name')).toEqual(['canary']);
+    expect(text('.option .state')).toEqual(['', 'in use']);
     // The extension's own card says which profile it is.
     await click('[role="tab"]', 'Extensions');
     expect(text('.card[data-id="billing"] .badge')).toEqual(['registered', 'canary']);

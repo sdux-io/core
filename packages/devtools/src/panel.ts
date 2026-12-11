@@ -399,25 +399,48 @@ export function mountDevtools(host: SduxHost, options: DevtoolsOptions = {}): De
     }
     draw();
   };
-  const profileCard = (choice: ReturnType<SduxProfiles['list']>[number]): HTMLElement =>
-    el('article', { class: 'card', 'data-profiles': choice.extensionId }, [
-      el('h3', {}, [choice.name ?? choice.extensionId, el('span', { class: 'id', text: choice.extensionId }), choice.active !== undefined && el('span', { class: 'badge', 'data-kind': 'profile', text: choice.active })]),
-      el(
-        'div',
-        { class: 'options', role: 'radiogroup', 'aria-label': `Profile for ${choice.extensionId}` },
-        choice.options.map((option) => {
-          const input = el('input', { type: 'radio', name: `profile:${choice.extensionId}`, value: option.profile ?? '', checked: option.profile === choice.active });
-          input.addEventListener('change', () => choose(() => profiles!.select(choice.extensionId, option.profile)));
-          return el('label', { class: 'option', 'data-profile': option.profile ?? '' }, [
-            input,
-            el('span', {}, [
-              el('strong', { text: option.profile ?? 'default' }),
-              option.version !== undefined && el('span', { class: 'id', text: ` ${option.version}` }),
-              el('span', { class: 'source', text: option.source }),
+  /** One extension's rows: its default first, then each profile it was offered. The whole row is the label of its radio button. */
+  const profileRows = (choice: ReturnType<SduxProfiles['list']>[number]): HTMLElement =>
+    el(
+      'tbody',
+      { 'data-profiles': choice.extensionId, role: 'radiogroup', 'aria-label': `Profile for ${choice.extensionId}` },
+      choice.options.map((option, index) => {
+        const inUse = option.profile === choice.active;
+        const id = `sdux-profile:${choice.extensionId}:${option.profile ?? ''}`;
+        const input = el('input', { type: 'radio', id, name: `profile:${choice.extensionId}`, value: option.profile ?? '', checked: inUse });
+        input.addEventListener('change', () => choose(() => profiles!.select(choice.extensionId, option.profile)));
+        const row = el('tr', { class: 'option', 'data-profile': option.profile ?? '', ...(inUse ? { 'data-active': '' } : {}) }, [
+          index === 0 &&
+            el('th', { scope: 'rowgroup', rowspan: String(choice.options.length), class: 'extension' }, [
+              el('strong', { text: choice.name ?? choice.extensionId }),
+              el('span', { class: 'id', text: choice.extensionId }),
             ]),
-          ]);
-        }),
-      ),
+          el('td', { class: 'pick' }, [input]),
+          el('td', { class: 'name' }, [el('label', { for: id }, [el('strong', { text: option.profile ?? 'default' })])]),
+          el('td', { class: 'version', text: option.version ?? '—' }),
+          el('td', { class: 'source', text: option.source }),
+          el('td', { class: 'state' }, [inUse && el('span', { class: 'badge', 'data-kind': 'profile', text: 'in use' })]),
+        ]);
+        // Anywhere on the row chooses it.
+        row.addEventListener('click', (event) => {
+          if (event.target !== input && !(event.target as Element).closest('label') && !input.checked) input.click();
+        });
+        return row;
+      }),
+    );
+  const profileTable = (choices: ReturnType<SduxProfiles['list']>): HTMLElement =>
+    el('table', { class: 'profiles' }, [
+      el('thead', {}, [
+        el('tr', {}, [
+          el('th', { scope: 'col', text: 'Extension' }),
+          el('th', { scope: 'col' }, [el('span', { class: 'sr', text: 'Run' })]),
+          el('th', { scope: 'col', text: 'Profile' }),
+          el('th', { scope: 'col', text: 'Version' }),
+          el('th', { scope: 'col', text: 'Source' }),
+          el('th', { scope: 'col', text: 'Status' }),
+        ]),
+      ]),
+      ...choices.map(profileRows),
     ]);
 
   const views: Record<DevtoolsTab, { toolbar: () => HTMLElement[]; content: () => (HTMLElement | false)[] }> = {
@@ -431,7 +454,7 @@ export function mountDevtools(host: SduxHost, options: DevtoolsOptions = {}): De
         const choices = profiles?.list() ?? [];
         return [
           profileProblem !== undefined && el('p', { class: 'note', 'data-level': 'error', text: profileProblem }),
-          choices.length === 0 ? el('p', { class: 'empty', text: 'The registry offered no profiles: every extension runs from its default.' }) : el('div', { class: 'cards' }, choices.map(profileCard)),
+          choices.length === 0 ? el('p', { class: 'empty', text: 'The registry offered no profiles: every extension runs from its default.' }) : profileTable(choices),
         ];
       },
     },
