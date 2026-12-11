@@ -34,6 +34,9 @@ jobs:
       # The packages as a user gets them: packed, installed outside the workspace, imported and type-checked.
       - run: pnpm check:packages
         if: matrix.node == 22
+      # The release's publish step, without publishing: what is not yet on npm is packed and checked.
+      - run: node scripts/publish.mjs --tag latest --dry-run
+        if: matrix.node == 22
 
   e2e:
     name: Browser smoke test

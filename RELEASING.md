@@ -3,16 +3,36 @@
 The packages under `packages/` are published to npm together, under one
 version, by pushing a tag. Nothing is published from a laptop.
 
-## Once, before the first release
+## How npm knows it is us
 
-1. Own the `@sduxio` scope on npm: it belongs to the organisation `sduxio`
-   at npmjs.com.
-2. On npmjs.com, create a **granular access token** on your own account
-   (Access Tokens → Generate New Token): read and write on the `@sduxio`
-   scope, with two-factor authentication bypassed so CI can publish. Save it
-   in this repository as the Actions secret `NPM_TOKEN` (Settings → Secrets
-   and variables → Actions). Tokens that can write expire, so renew it when
-   it does.
+There is no npm token. Each package on npmjs.com names this repository's
+Release workflow as its **trusted publisher**, and npm accepts a publish
+only from a run of that workflow. Nothing secret is stored, and nothing
+expires.
+
+Each package has this under Settings → Trusted Publisher on npmjs.com:
+
+| Field | Value |
+| --- | --- |
+| Publisher | GitHub Actions |
+| Organization or user | `sdux-io` |
+| Repository | `core` |
+| Workflow filename | `release.yml` |
+| Environment | leave empty |
+
+### Adding a package
+
+npm can only be told about a trusted publisher for a package that already
+exists. So a new package under `packages/` needs one publish by hand, from
+a clone at the released tag, by someone in the `sduxio` organisation:
+
+```sh
+pnpm install && pnpm build
+cd packages/<name> && pnpm publish --access public
+```
+
+Then give it the trusted publisher above. From the next release on, the
+workflow publishes it with the rest.
 
 ## Each release
 
@@ -40,6 +60,8 @@ The [Release workflow](.github/workflows/release.yml) then type-checks,
 tests and builds, checks that the tag matches the packages' version and
 that the packed packages install and import outside this repository,
 publishes them all with npm provenance, and creates the GitHub release.
+It needs Node 22.14 or later and npm 11.5.1 or later to publish this way,
+and installs that npm itself.
 
 A version with a suffix, such as `0.2.0-beta.1`, is published under the
 `next` tag: `npm install @sduxio/core` keeps giving the last full release, and
@@ -52,6 +74,9 @@ A version with a suffix, such as `0.2.0-beta.1`, is published under the
 - **Part-way through publishing**: npm does not let a version be published
   twice. Re-run the workflow; packages that are already out are skipped,
   and the rest follow.
+- **npm refuses the publish** (a 404 or "access token expired" for a
+  package that exists): that package's trusted publisher is missing or does
+  not match the table above exactly. Fix it on npmjs.com and re-run.
 - **A bad release is out**: publish a fixed one. `npm deprecate` the bad
   version with a message rather than unpublishing it.
 
