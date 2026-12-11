@@ -22,7 +22,7 @@ import { createServer } from 'node:http';
  * (`network`) and pins the exact script that is started (`integrity`, worked
  * out below from the file as built).
  */
-const applications = ({ extensions, sync }) => [
+const applications = ({ extensions, sync, local }) => [
   {
     id: 'hello',
     name: 'Hello',
@@ -62,7 +62,7 @@ const applications = ({ extensions, sync }) => [
       canary: { version: '2.0.0-canary', script: `${extensions}/extension-storage/dist/extension.canary.js` },
       // The copy a developer is working on, served from their own machine (`sdux-dev`, docs/preview.md).
       // The address is fixed here: the browser cannot point it anywhere else. No hash: the file changes as they work.
-      local: { version: null, script: 'http://127.0.0.1:5171/storage/extension.js', integrity: null },
+      local: { version: null, script: `${local}/storage/extension.js`, integrity: null },
     },
     // The kind of thing it manages. Anyone can now go to an account by type and id; only storage knows its routes.
     resources: {
@@ -90,10 +90,11 @@ const developers = new Set(['ada']);
 /**
  * `extensions`: the origin the extensions' scripts are served from.
  * `sync`: the notes example's sync server.
+ * `local`: the site a developer serves their own copy of an extension from.
  * `scriptFile(url)`: where a script URL is on disk, to hash it.
  */
-export function startRegistry({ port, host = '127.0.0.1', extensions, sync, scriptFile }) {
-  const known = applications({ extensions, sync });
+export function startRegistry({ port, host = '127.0.0.1', extensions, sync, local = 'http://127.0.0.1:5171', scriptFile }) {
+  const known = applications({ extensions, sync, local });
   const enabled = new Set(known.filter((application) => !application.optional).map((application) => application.id));
 
   const integrity = async (script) => `sha384-${createHash('sha384').update(await readFile(scriptFile(script))).digest('base64')}`;

@@ -86,7 +86,11 @@ h4:first-child { margin-top: 0; }
 .profiles .extension .id { display: block; margin: 0; }
 .profiles .pick { width: 1%; padding-right: 0; }
 .profiles .pick input { margin: 2px 0 0; }
-.profiles .name, .profiles .version, .profiles .state { width: 1%; white-space: nowrap; }
+.profiles .name, .profiles .version { width: 1%; white-space: nowrap; }
+.profiles .state { width: 34%; }
+.profiles .state > * { margin-right: 6px; }
+.profiles .state .note { margin: 4px 0 0; white-space: normal; }
+.profiles .follows { color: var(--muted); }
 .profiles .name label { cursor: pointer; }
 .profiles .version, .profiles .source { font-family: ui-monospace, monospace; }
 .profiles .source { color: var(--muted); overflow-wrap: anywhere; }

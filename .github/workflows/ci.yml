@@ -53,6 +53,7 @@ jobs:
       - run: pnpm --filter sdux-examples exec playwright install --with-deps chromium
       - run: pnpm e2e
       - run: pnpm e2e:preview
+      - run: pnpm e2e:local
 
   worker:
     name: Worker loading (${{ matrix.browser }})
@@ -72,5 +73,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter sdux-examples exec playwright install --with-deps ${{ matrix.browser }}
       - run: pnpm e2e:worker
+        env:
+          SDUX_E2E_BROWSER: ${{ matrix.browser }}
+      - run: pnpm e2e:local
         env:
           SDUX_E2E_BROWSER: ${{ matrix.browser }}

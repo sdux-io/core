@@ -2,9 +2,12 @@ import { ui } from '@sduxio/components';
 import { asJsonSchema, type JsonSchema, type SduxNode } from '@sduxio/core';
 import { connect, type SduxExtension } from '@sduxio/core/extension';
 
-/** Set by the build: the same source is built twice, and the registry offers the second as the `canary` profile. */
-declare const __CANARY__: boolean | undefined;
-const canary = typeof __CANARY__ !== 'undefined' && __CANARY__;
+/**
+ * Set by the build, to tell one build of this source from another on the page: the registry offers a second
+ * build as the `canary` profile, and whatever a developer is serving from their own machine as `local`.
+ */
+declare const __BUILD_NOTE__: string | undefined;
+const buildNote = typeof __BUILD_NOTE__ === 'undefined' ? '' : __BUILD_NOTE__;
 
 // One extension for a kind of application; each instance of it is a URL. The portal learns about
 // the kind once, when it is added from the catalogue, and never has to hear about an instance.
@@ -156,7 +159,7 @@ async function main(ext: SduxExtension) {
       'main',
       ui.stack({ gap: 'md' }, [
         ui.heading({ text: 'Storage accounts', level: 1 }),
-        ...(canary ? [ui.text({ text: 'Canary build: the next version, for those the registry offers it to.' })] : []),
+        ...(buildNote ? [ui.text({ text: buildNote })] : []),
         ui.table({
           id: 'instances',
           columns: [
