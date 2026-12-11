@@ -38,7 +38,8 @@ try {
 }
 
 const waiting = ordered.flatMap(({ name, version }) => {
-  const item = staged.find((entry) => entry.packageName === name && entry.version === version);
+  // An entry npm still lists after it was approved or rejected is not waiting for anything.
+  const item = staged.find((entry) => entry.packageName === name && entry.version === version && !/approved|published|rejected/i.test(entry.status ?? ''));
   return item ? [{ name, version, id: item.id, tag: item.tag, by: item.actor }] : [];
 });
 if (waiting.length === 0) {
