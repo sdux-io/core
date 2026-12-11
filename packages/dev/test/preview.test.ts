@@ -1,9 +1,11 @@
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { request } from 'node:https';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { idFromPackageName, resolvePreview, startPreview, type Preview } from '../src/index';
+import { idFromPackageName, resolvePreview, startPreview, type Preview, type PreviewOptions } from '../src/index';
 
 let dir: string;
 let running: Preview | undefined;
@@ -85,12 +87,12 @@ describe('resolvePreview', () => {
 });
 
 describe('startPreview', () => {
-  const start = async (port: number, extra: object = {}) => {
+  const start = async (port: number, extra: object = {}, options: PreviewOptions = {}) => {
     write('portal/index.html', '<!doctype html><div id="root"></div>');
     write('portal/portal.js', '/* portal */');
     write('portal/style.css', 'body{}');
     config({ id: 'billing', script: 'dist/extension.js', manifest: { name: 'Billing' }, methods: { 'portal.getUser': { name: 'Ada' } }, port, ...extra });
-    running = await startPreview(resolvePreview({ cwd: dir }), { portalDir: join(dir, 'portal') });
+    running = await startPreview(resolvePreview({ cwd: dir }), { portalDir: join(dir, 'portal'), ...options });
     return running;
   };
   const sha = (text: string) => `sha384-${createHash('sha384').update(text).digest('base64')}`;
@@ -140,8 +142,45 @@ describe('startPreview', () => {
     write('dist/unrelated.txt', 'x');
     write('dist/extension.js', 'console.log(3)');
     const { value } = await reader.read();
-    expect(decoder.decode(value)).toBe('event: changed\ndata: {}\n\n');
+    expect(decoder.decode(value)).toBe('event: changed\ndata: {"extensions":["billing"]}\n\n');
     await reader.cancel();
+  });
+
+  it('tells a portal on another site too, from where the scripts are served', async () => {
+    const preview = await start(5281);
+    expect(preview.scripts).toEqual({ billing: 'http://127.0.0.1:5282/billing/extension.js' });
+    const events = await fetch(`${preview.extensionOrigin}/_sdux/events`);
+    expect(events.headers.get('access-control-allow-origin')).toBe('*');
+    expect(events.headers.get('content-type')).toBe('text/event-stream');
+    const reader = events.body!.getReader();
+    const decoder = new TextDecoder();
+    expect(decoder.decode((await reader.read()).value)).toContain(': connected');
+    write('dist/extension.js', 'console.log(4)');
+    expect(decoder.decode((await reader.read()).value)).toContain('event: changed');
+    await reader.cancel();
+  });
+
+  it('serves over https when given a certificate', async ({ skip }) => {
+    try {
+      execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', join(dir, 'key.pem'), '-out', join(dir, 'cert.pem'), '-days', '1', '-subj', '/CN=localhost'], { stdio: 'ignore' });
+    } catch {
+      return skip(); // no openssl here to make a certificate with
+    }
+    const preview = await start(5283, {}, { tls: { cert: readFileSync(join(dir, 'cert.pem'), 'utf8'), key: readFileSync(join(dir, 'key.pem'), 'utf8') } });
+    expect(preview.url).toBe('https://localhost:5283');
+    expect(preview.scripts).toEqual({ billing: 'https://127.0.0.1:5284/billing/extension.js' });
+    const get = (url: string) =>
+      new Promise<string>((done, fail) => {
+        request(url, { rejectUnauthorized: false }, (res) => {
+          let body = '';
+          res.on('data', (chunk: Buffer) => (body += chunk.toString()));
+          res.on('end', () => done(body));
+        })
+          .on('error', fail)
+          .end();
+      });
+    expect(await get(preview.scripts.billing!)).toBe('console.log(1)');
+    expect((JSON.parse(await get(preview.registryUrl)) as { extensions: { script: string }[] }).extensions[0]!.script).toBe('https://127.0.0.1:5284/billing/extension.js');
   });
 
   it('says so when the port is taken', async () => {

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { CONFIG_FILE, resolvePreview } from './config';
 import { startPreview } from './server';
@@ -14,6 +15,8 @@ const HELP = `sdux-dev: preview an SDUX extension in a local portal
   --port <port>      The portal's port; scripts are served from the next one up. Default 5170.
   --config <file>    A config file other than ./${CONFIG_FILE}.
   --no-watch         Do not reload the extension when its script is rebuilt.
+  --cert <file>      Serve over https with this certificate (PEM), with --key.
+  --key <file>       The certificate's private key (PEM).
   -h, --help
 
 The preview serves the built script and reloads the extension when the file
@@ -29,6 +32,11 @@ methods answer, and other extensions to load beside yours:
     "methods": { "portal.getUser": { "name": "Ada" } },
     "extensions": [{ "id": "customers", "script": "../customers/dist/extension.js" }]
   }
+
+To run your copy in a deployed portal instead, its registry offers you a
+profile whose script is the "Served at" address printed at startup; choose it
+in that portal's developer tools. A portal on https needs --cert and --key in
+browsers that refuse http from it (Safari): mkcert localhost 127.0.0.1
 `;
 
 async function main(): Promise<void> {
@@ -39,6 +47,8 @@ async function main(): Promise<void> {
       port: { type: 'string' },
       config: { type: 'string' },
       'no-watch': { type: 'boolean' },
+      cert: { type: 'string' },
+      key: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
     },
   });
@@ -52,11 +62,13 @@ async function main(): Promise<void> {
     ...(values.port === undefined ? {} : { port: Number(values.port) }),
     ...(values.config === undefined ? {} : { config: values.config }),
   });
-  const running = await startPreview(preview, { watch: !values['no-watch'] });
+  if ((values.cert === undefined) !== (values.key === undefined)) throw new Error('Give --cert and --key together.');
+  const tls = values.cert !== undefined && values.key !== undefined ? { cert: readFileSync(values.cert, 'utf8'), key: readFileSync(values.key, 'utf8') } : undefined;
+  const running = await startPreview(preview, { watch: !values['no-watch'], ...(tls ? { tls } : {}) });
   const [first, ...others] = preview.extensions;
   const mount = typeof first!.manifest?.mount === 'string' ? first!.manifest.mount : `/${first!.id}`;
   process.stdout.write(
-    `\n  SDUX preview\n\n  Open        ${running.url}${mount}\n  Extension   ${first!.id}  (${first!.script})\n${others.map((other) => `  Beside it   ${other.id}  (${other.script})\n`).join('')}  Registry    ${running.registryUrl}\n\n  The extension runs in a worker the portal started, under the network policy in its manifest.\n  ${values['no-watch'] ? 'Reload the page after a rebuild.' : 'It is reloaded when its script is rebuilt.'} Ctrl+C to stop.\n\n`,
+    `\n  SDUX preview\n\n  Open        ${running.url}${mount}\n  Extension   ${first!.id}  (${first!.script})\n${others.map((other) => `  Beside it   ${other.id}  (${other.script})\n`).join('')}  Registry    ${running.registryUrl}\n${preview.extensions.map(({ id }) => `  Served at   ${running.scripts[id]}\n`).join('')}\n  The extension runs in a worker the portal started, under the network policy in its manifest.\n  ${values['no-watch'] ? 'Reload the page after a rebuild.' : 'It is reloaded when its script is rebuilt.'} Ctrl+C to stop.\n\n`,
   );
   const stop = () => void running.close().then(() => process.exit(0));
   process.on('SIGINT', stop);

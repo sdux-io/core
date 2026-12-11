@@ -13,6 +13,12 @@ packages are released together under one version.
   `parseRegistry` now also returns `profiles`.
 - **`@sduxio/devtools`**: a Profiles tab for choosing among them, when given
   `profiles`.
+- **Local profiles, end to end.** `sdux-dev` prints where each script is
+  served, tells portals on other sites about rebuilds, and can serve over
+  `https` (`--cert`, `--key`; `tls` in `startPreview`). The developer tools
+  reload an extension running from a profile on the developer's machine when
+  it is rebuilt, and show the state of the profile in use with a way to try
+  again when it would not start.
 - A manifest can carry a `profile` label, which the portal's token issuer
   is told (`TokenRequest.profile`).
 

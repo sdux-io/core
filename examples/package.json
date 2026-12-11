@@ -8,7 +8,8 @@
     "e2e:worker": "node e2e/worker.cjs",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "e2e:preview": "node e2e/preview.cjs"
+    "e2e:preview": "node e2e/preview.cjs",
+    "e2e:local": "node e2e/local.cjs"
   },
   "dependencies": {
     "@hocuspocus/provider": "^4.9.0",

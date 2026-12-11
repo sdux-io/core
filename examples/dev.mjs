@@ -7,6 +7,8 @@
 //   sync        ws://127.0.0.1:5176
 // and a reference registry, which tells the portals which extensions they have:
 //   registry    http://127.0.0.1:5177/registry.json
+// The registry also offers the storage extension from a developer's own machine
+// (its `local` profile), at http://127.0.0.1:5171: run `sdux-dev` there.
 import { Server as SyncServer } from '@hocuspocus/server';
 import { build, context } from 'esbuild';
 import { createServer } from 'node:http';
@@ -26,6 +28,8 @@ export const REACT_PORTAL_PORT = Number(process.env.REACT_PORTAL_PORT ?? 5175);
 export const EXTENSION_PORT = Number(process.env.EXTENSION_PORT ?? 5174);
 export const SYNC_PORT = Number(process.env.SYNC_PORT ?? 5176);
 export const REGISTRY_PORT = Number(process.env.REGISTRY_PORT ?? 5177);
+/** Where a developer serves their own copy of an extension: `sdux-dev`'s script site, by default. The registry's `local` profiles point here. */
+export const LOCAL_ORIGIN = process.env.LOCAL_ORIGIN ?? 'http://127.0.0.1:5171';
 
 const options = {
   bundle: true,
@@ -53,7 +57,7 @@ const options = {
     __SYNC_URL__: JSON.stringify(`ws://127.0.0.1:${SYNC_PORT}`),
     __PORTAL_ORIGIN__: JSON.stringify(`http://localhost:${PORTAL_PORT}`),
     'process.env.NODE_ENV': JSON.stringify(process.env.NODE_ENV ?? 'development'),
-    __CANARY__: 'false',
+    __BUILD_NOTE__: '""',
   },
   entryPoints: {
     'portal-vanilla/dist/portal': join(root, 'portal-vanilla/src/main.ts'),
@@ -71,7 +75,7 @@ const options = {
 // A second version of one extension, for the registry to offer as a profile (docs/registry.md).
 const canary = {
   ...options,
-  define: { ...options.define, __CANARY__: 'true' },
+  define: { ...options.define, __BUILD_NOTE__: JSON.stringify('Canary build: the next version, for those the registry offers it to.') },
   entryPoints: { 'extension-storage/dist/extension.canary': join(root, 'extension-storage/src/main.ts') },
 };
 
@@ -119,6 +123,7 @@ export async function start() {
       port: REGISTRY_PORT,
       extensions: `http://127.0.0.1:${EXTENSION_PORT}`,
       sync: `ws://127.0.0.1:${SYNC_PORT}`,
+      local: LOCAL_ORIGIN,
       scriptFile: (url) => join(root, new URL(url).pathname),
     }),
   ];

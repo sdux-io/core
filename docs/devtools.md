@@ -74,6 +74,15 @@ with a count.
 An extension running from a profile says so on its card in Extensions. The
 Profiles tab can switch only between what the registry sent this user; it
 has no field to type an address into, and neither does anything behind it.
+The row in use shows how that version is doing. One that would not start
+says why and offers **Try again**; for a profile served from this machine,
+the usual reason is that nothing is serving it.
+
+An extension running from a profile on this machine is reloaded when it is
+rebuilt, if whatever serves it says when that happens, as `sdux-dev` does
+(see [preview.md](preview.md#in-a-portal-that-is-not-yours)). The tools
+listen only at the origin the registry named for that profile, and only
+while it is the one in use; `followRebuilds: false` turns it off.
 
 ## Options
 
@@ -91,6 +100,7 @@ mountDevtools(host, {
   maxEntries: 500,          // how much of the record to keep
   messages: true,           // record wire messages as well as events
   profiles,                 // from createProfiles(host): adds the Profiles tab
+  followRebuilds: true,     // reload an extension running from a profile on this machine when it is rebuilt
 });
 ```
 

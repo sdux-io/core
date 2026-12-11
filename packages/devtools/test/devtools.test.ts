@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { connect, type SduxExtension } from '@sduxio/core/extension';
 import { createHost, createProfiles, filterProfiles, parseRegistry, type RegistryDocument, type SduxHost } from '@sduxio/core/host';
 import { createMemoryConnector } from '@sduxio/core/testing';
-import { createInspector, mountDevtools, type Devtools } from '../src';
+import { createInspector, followRebuilds, isLoopback, mountDevtools, type Devtools, type RebuildStream } from '../src';
 
 type Boot = (ext: SduxExtension) => void | Promise<void>;
 
@@ -412,7 +412,7 @@ describe('the panel', () => {
     await drawn();
     expect(text('[role="tab"]').at(-1)).toBe('Profiles');
     // Only the extension with a choice is listed, with its default first.
-    expect(text('.profiles thead th')).toEqual(['Extension', 'Run', 'Profile', 'Version', 'Source', 'Status']);
+    expect(text('.profiles thead th')).toEqual(['Extension', 'Run', 'Profile', 'Version', 'Source', 'State']);
     expect(text('[data-profiles] .extension')).toEqual(['Billingbilling']);
     expect(text('.option .version')).toEqual(['1.4.0', '1.5.0']);
     expect(text('.option .name')).toEqual(['default', 'canary']);
@@ -425,7 +425,7 @@ describe('the panel', () => {
     expect(host.list().find(({ manifest }) => manifest.id === 'billing')!.manifest).toMatchObject({ profile: 'canary', script: 'https://billing.example.com/1.5.0/extension.js' });
     expect(chosen()).toBe('canary');
     expect(text('.option[data-active] .name')).toEqual(['canary']);
-    expect(text('.option .state')).toEqual(['', 'in use']);
+    expect(text('.option .state')).toEqual(['', 'in useregistered']);
     // The extension's own card says which profile it is.
     await click('[role="tab"]', 'Extensions');
     expect(text('.card[data-id="billing"] .badge')).toEqual(['registered', 'canary']);
@@ -441,6 +441,38 @@ describe('the panel', () => {
     expect(chosen()).toBe('canary');
   });
 
+  it('says so where it was chosen when a profile will not start, and tries again when asked', async () => {
+    let serving = false;
+    const memory = createMemoryConnector(async (transport) => void (await connect({ transport })));
+    host = createHost({
+      surfaces: ['main'],
+      heartbeat: false,
+      // As the real connector does when the script cannot be fetched.
+      connector: (manifest, options) => (serving ? memory(manifest, options) : Promise.reject(new Error(`Extension "${manifest.id}" could not be started: Failed to fetch`))),
+    });
+    const profiles = createProfiles(host, { store: false });
+    profiles.apply(
+      parseRegistry({
+        sdux: 'registry',
+        v: 1,
+        extensions: [{ id: 'billing', script: 'https://billing.example.com/extension.js', profiles: { local: { script: 'http://127.0.0.1:5171/billing/extension.js' } } }],
+      }),
+    );
+    profiles.select('billing', 'local');
+    devtools = mountDevtools(host, { open: true, tab: 'profiles', profiles, followRebuilds: false });
+    await host.load('billing').catch(() => undefined);
+    await drawn();
+    expect(text('.option[data-active] .state .badge')).toEqual(['in use', 'failed']);
+    expect(text('.option[data-active] .note')[0]).toContain('Is something serving http://127.0.0.1:5171? Start sdux-dev there, then try again.');
+
+    serving = true;
+    await click('[data-action="retry-profile"]');
+    await vi.waitFor(() => expect(text('.option[data-active] .state .badge')).toEqual(['in use', 'active']));
+    expect(text('.option[data-active] .note')).toEqual([]);
+    // Trying again did not change which profile runs.
+    expect(profiles.active('billing')).toBe('local');
+  });
+
   it('leaves nothing behind when destroyed', async () => {
     start({ billing: () => {} });
     devtools = mountDevtools(host, { open: true });
@@ -452,5 +484,108 @@ describe('the panel', () => {
     expect(document.body.contains(element)).toBe(false);
     await load('billing');
     expect(inspector.entries()).toEqual([]);
+  });
+});
+
+describe('following rebuilds', () => {
+  const streams: { url: string; closed: boolean; emit(type: string, data?: string): void }[] = [];
+  const connectStream = (url: string): RebuildStream => {
+    const listeners = new Map<string, ((event: { data?: unknown }) => void)[]>();
+    const stream = { url, closed: false, emit: (type: string, data?: string) => listeners.get(type)?.forEach((listener) => listener({ data })) };
+    streams.push(stream);
+    return {
+      addEventListener: (type, listener) => void listeners.set(type, [...(listeners.get(type) ?? []), listener]),
+      close: () => void (stream.closed = true),
+    };
+  };
+  const open = () => streams.filter(({ closed }) => !closed).map(({ url }) => url);
+  let starts = 0;
+  const begin = () => {
+    streams.length = 0;
+    starts = 0;
+    host = createHost({
+      surfaces: ['main'],
+      heartbeat: false,
+      connector: createMemoryConnector(async (transport) => {
+        starts++;
+        await connect({ transport });
+      }),
+    });
+    const profiles = createProfiles(host, { store: false });
+    profiles.apply(
+      parseRegistry({
+        sdux: 'registry',
+        v: 1,
+        extensions: [
+          { id: 'billing', script: 'https://billing.example.com/extension.js', profiles: { canary: { script: 'https://billing.example.com/next/extension.js' }, local: { script: 'http://127.0.0.1:5171/billing/extension.js' } } },
+          // On this machine, but not from a profile: a portal in development. Nothing is asked of it.
+          { id: 'reports', script: 'http://localhost:9000/reports/extension.js' },
+        ],
+      }),
+    );
+    return profiles;
+  };
+
+  it('knows this machine from any other', () => {
+    expect(['http://127.0.0.1:5171/a.js', 'https://localhost/a.js', 'http://[::1]:8080/a.js', 'http://dev.localhost/a.js'].map(isLoopback)).toEqual([true, true, true, true]);
+    expect(['https://cdn.example.com/a.js', 'https://127.0.0.1.example.com/a.js', 'https://localhost.example.com/a.js', 'not a url'].map(isLoopback)).toEqual([false, false, false, false]);
+  });
+
+  it('listens only for an extension running from a profile on this machine, where its script is served', async () => {
+    const profiles = begin();
+    const changes = vi.fn();
+    const follower = followRebuilds(host, { connect: connectStream, onChange: changes });
+    expect(open()).toEqual([]);
+    profiles.select('billing', 'canary');
+    expect(open()).toEqual([]);
+    profiles.select('billing', 'local');
+    expect(open()).toEqual(['http://127.0.0.1:5171/_sdux/events']);
+    expect(follower.following('billing')).toBe(false);
+    streams[0]!.emit('open');
+    expect(follower.following('billing')).toBe(true);
+    expect(changes).toHaveBeenCalledTimes(1);
+
+    // Back to the default: nothing more is heard from the developer's machine.
+    profiles.reset();
+    expect(open()).toEqual([]);
+    expect(follower.following('billing')).toBe(false);
+    follower.destroy();
+  });
+
+  it('restarts a running extension when its script is rebuilt, and leaves one nobody opened alone', async () => {
+    const profiles = begin();
+    profiles.select('billing', 'local');
+    const follower = followRebuilds(host, { connect: connectStream });
+    streams[0]!.emit('open');
+    streams[0]!.emit('changed', '{"extensions":["billing"]}');
+    expect(starts).toBe(0);
+
+    await host.load('billing');
+    expect(starts).toBe(1);
+    // Somebody else's rebuild, from the same server.
+    streams[0]!.emit('changed', '{"extensions":["customers"]}');
+    expect(starts).toBe(1);
+    streams[0]!.emit('changed', '{"extensions":["billing"]}');
+    await vi.waitFor(() => expect(host.list().find(({ manifest }) => manifest.id === 'billing')!.status).toBe('active'));
+    expect(starts).toBe(2);
+    expect(open()).toHaveLength(1);
+    follower.destroy();
+    expect(open()).toEqual([]);
+  });
+
+  it('asks a server that offers nothing once, and again only when the extension is next started', async () => {
+    const profiles = begin();
+    profiles.select('billing', 'local');
+    const follower = followRebuilds(host, { connect: connectStream });
+    streams[0]!.emit('error');
+    expect(open()).toEqual([]);
+    // Other things happening in the portal do not start it asking again.
+    await host.load('reports');
+    expect(streams).toHaveLength(1);
+    await host.load('billing');
+    expect(streams).toHaveLength(2);
+    streams[1]!.emit('open');
+    expect(follower.following('billing')).toBe(true);
+    follower.destroy();
   });
 });

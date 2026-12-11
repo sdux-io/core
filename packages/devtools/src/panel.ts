@@ -1,4 +1,5 @@
 import type { SduxNode } from '@sduxio/core';
+import { followRebuilds, isLoopback, type RebuildFollower } from './rebuilds';
 import type { SduxHost, SduxProfiles } from '@sduxio/core/host';
 import { createInspector, type InspectedExtension, type Inspector, type InspectorEntry, type InspectorOptions } from './inspector';
 import { icon } from './icons';
@@ -42,6 +43,13 @@ export interface DevtoolsOptions extends InspectorOptions {
    * can be chosen.
    */
   profiles?: SduxProfiles;
+  /**
+   * Reload an extension when the copy on the developer's machine is
+   * rebuilt. Applies only to an extension running from a profile whose
+   * script is on this machine, and listens only where that script is served
+   * (as `sdux-dev` offers). Default true when `profiles` is given.
+   */
+  followRebuilds?: boolean;
 }
 
 export interface Devtools {
@@ -388,6 +396,7 @@ export function mountDevtools(host: SduxHost, options: DevtoolsOptions = {}): De
     items.length > 0 ? el('div', { class: 'chips' }, items.map((item) => el('span', { class: 'chip', text: item }))) : el('p', { class: 'empty', text: 'None.' }),
   ];
 
+  let rebuilds: RebuildFollower | undefined;
   /** What went wrong the last time a profile was chosen, until the next choice. */
   let profileProblem: string | undefined;
   const choose = (change: () => { failed: { id: string; message: string }[] }) => {
@@ -399,6 +408,32 @@ export function mountDevtools(host: SduxHost, options: DevtoolsOptions = {}): De
     }
     draw();
   };
+  /** How the version in use is doing: a script that would not start is said here, where it was chosen. */
+  const profileState = (extensionId: string, source: string): (HTMLElement | false)[] => {
+    const extension = inspector.extensions().find(({ manifest }) => manifest.id === extensionId);
+    const failed = extension?.status === 'failed';
+    const local = isLoopback(source);
+    const retry = el('button', { type: 'button', 'data-action': 'retry-profile', text: 'Try again' });
+    retry.addEventListener('click', (event) => {
+      event.stopPropagation();
+      host.unload(extensionId, 'devtools');
+      host.load(extensionId).catch(() => undefined); // shown here once the host reports it
+    });
+    return [
+      el('span', { class: 'badge', 'data-kind': 'profile', text: 'in use' }),
+      extension !== undefined && el('span', { class: 'badge', 'data-status': extension.status, text: extension.status }),
+      rebuilds?.following(extensionId) === true && el('span', { class: 'follows', title: 'Reloaded when the script is rebuilt', text: 'follows rebuilds' }),
+      failed && retry,
+      failed &&
+        el('p', {
+          class: 'note',
+          'data-level': 'error',
+          // The browser says little about why a file would not load; for one on this machine the usual reason is that nothing is serving it.
+          text: `${(extension.reason ?? 'It could not be started').replace(/\.$/, '')}.${local ? ` Is something serving ${new URL(source).origin}? Start sdux-dev there, then try again.` : ''}`,
+        }),
+    ];
+  };
+
   /** One extension's rows: its default first, then each profile it was offered. The whole row is the label of its radio button. */
   const profileRows = (choice: ReturnType<SduxProfiles['list']>[number]): HTMLElement =>
     el(
@@ -419,7 +454,7 @@ export function mountDevtools(host: SduxHost, options: DevtoolsOptions = {}): De
           el('td', { class: 'name' }, [el('label', { for: id }, [el('strong', { text: option.profile ?? 'default' })])]),
           el('td', { class: 'version', text: option.version ?? '—' }),
           el('td', { class: 'source', text: option.source }),
-          el('td', { class: 'state' }, [inUse && el('span', { class: 'badge', 'data-kind': 'profile', text: 'in use' })]),
+          el('td', { class: 'state' }, inUse ? profileState(choice.extensionId, option.source) : []),
         ]);
         // Anywhere on the row chooses it.
         row.addEventListener('click', (event) => {
@@ -437,7 +472,7 @@ export function mountDevtools(host: SduxHost, options: DevtoolsOptions = {}): De
           el('th', { scope: 'col', text: 'Profile' }),
           el('th', { scope: 'col', text: 'Version' }),
           el('th', { scope: 'col', text: 'Source' }),
-          el('th', { scope: 'col', text: 'Status' }),
+          el('th', { scope: 'col', text: 'State' }),
         ]),
       ]),
       ...choices.map(profileRows),
@@ -578,6 +613,7 @@ export function mountDevtools(host: SduxHost, options: DevtoolsOptions = {}): De
       reserve(); // gives the page its edge back
       window.removeEventListener('resize', reserve);
       stopProfiles?.();
+      rebuilds?.destroy();
       inspector.destroy();
       document.removeEventListener('keydown', onKey);
       element.remove();
@@ -636,6 +672,7 @@ export function mountDevtools(host: SduxHost, options: DevtoolsOptions = {}): De
   });
   if (options.hotkey !== false) document.addEventListener('keydown', onKey);
   inspector.subscribe(draw);
+  rebuilds = profiles && options.followRebuilds !== false ? followRebuilds(host, { onChange: draw }) : undefined;
   (options.container ?? document.body).append(element);
   drawNow();
   // For the browser console and for browser tests: `__SDUX_DEVTOOLS__.inspector.entries()`.

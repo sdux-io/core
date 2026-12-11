@@ -91,8 +91,59 @@ operator: the network policy and the grants are what the preview enforces.
 ## The command
 
 ```
-sdux-dev [script] [--id <id>] [--port <port>] [--config <file>] [--no-watch]
+sdux-dev [script] [--id <id>] [--port <port>] [--config <file>] [--no-watch] [--cert <file> --key <file>]
 ```
+
+## In a portal that is not yours
+
+The preview portal is yours alone. To see your copy inside a deployed
+portal instead, signed in, beside the extensions it lives with, that
+portal's registry has to offer you a **profile** for your extension whose
+script is an address on your own machine (see
+[registry.md](registry.md#a-profile-on-the-developers-own-machine)). Whoever
+runs the registry sets that up once, for the people who develop the
+extension; nothing you type in the browser can point a portal at your
+machine.
+
+Then:
+
+1. Run `sdux-dev` as usual. It prints where each script is served:
+
+   ```
+     Served at   http://127.0.0.1:5171/billing/extension.js
+   ```
+
+   That is the address the profile names: the id and file name come from
+   your project, the port from `--port` plus one.
+2. Open the portal, open its developer tools (**SDUX**, or Alt+Shift+D),
+   and on **Profiles** choose your local profile.
+
+The portal now runs your file, under the manifest its registry gave: the
+real grants, tokens and network policy, not the ones in `sdux.dev.json`.
+Each rebuild reloads the extension where it stands; the row says
+**follows rebuilds** while that is so. If nothing is serving the address,
+the row says so and offers **Try again**.
+
+The developer tools hear about rebuilds from `/_sdux/events` beside the
+script, a stream of server-sent `changed` events that names the extensions
+rebuilt. Another server can offer the same; one that does not is asked once
+and left alone, and the extension is reloaded by hand.
+
+### A portal on `https`
+
+Chromium and Firefox let an `https` page load from `http://127.0.0.1`.
+Safari does not. For that, serve over `https` with a certificate your
+browser trusts for this machine, and have the profile name the `https`
+address:
+
+```sh
+mkcert -install && mkcert localhost 127.0.0.1
+npx sdux-dev dist/extension.js --cert localhost+1.pem --key localhost+1-key.pem
+```
+
+The portal's own Content-Security-Policy must list the address in
+`connect-src`, in whichever scheme, or the browser stops the script before
+any of this matters.
 
 ## What it does not do
 
@@ -114,6 +165,6 @@ wants one process:
 import { resolvePreview, startPreview } from '@sduxio/dev';
 
 const preview = await startPreview(resolvePreview({ cwd: process.cwd(), script: 'dist/extension.js' }));
-console.log(preview.url);
+console.log(preview.url, preview.scripts); // the portal, and where each extension's script is served
 // later: await preview.close();
 ```

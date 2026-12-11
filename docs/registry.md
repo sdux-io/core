@@ -200,9 +200,11 @@ to give a canary or a local build less than the released one.
 
 Nothing special: a profile whose `script` is a loopback address, offered to
 the people who develop that extension. They run `sdux-dev` (see
-[preview.md](preview.md)) or any server, pick **local** in the developer
-tools, and the real portal, with real sign-in and real neighbours, runs
-their copy. Leave `integrity` out (`null`), since the file changes as they
+[preview.md](preview.md#in-a-portal-that-is-not-yours)) or any server, pick
+**local** in the developer tools, and the real portal, with real sign-in and
+real neighbours, runs their copy. With `sdux-dev` serving it, the developer
+tools reload the extension each time it is rebuilt, and say so where the
+profile was chosen when nothing is serving it. Leave `integrity` out (`null`), since the file changes as they
 work, and add to `network` whatever their local backend needs.
 
 The address is fixed by the registry. A developer who serves on another port
@@ -215,7 +217,7 @@ tried with this repository's portal in December 2026:
 | --- | --- |
 | Chromium 158 | Loads. Loopback counts as a secure address. |
 | Firefox 155 | Loads, likewise. |
-| WebKit 26.6 | Blocked as mixed content. Serve the local copy over `https`, or develop against a portal that is itself on `localhost`. |
+| WebKit 26.6 | Blocked as mixed content. Serve the local copy over `https` (`sdux-dev --cert … --key …`, with the profile's `script` an `https://127.0.0.1` address), which loads in all three; or develop against a portal that is itself on `localhost`. |
 
 Chromium may also ask the person for permission before a public site
 reaches their own machine; that could not be tried here.
