@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write # the GitHub release
-      id-token: write # npm provenance: ties each package to this run
+      id-token: write # lets npm see which workflow this is: there is no npm token (RELEASING.md)
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -28,7 +28,8 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-          registry-url: https://registry.npmjs.org
+      # Publishing without a token needs npm 11.5.1 or later; Node 22 comes with npm 10.
+      - run: npm install --global npm@11
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test
@@ -39,9 +40,7 @@ jobs:
       - name: Publish
         run: |
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then tag=next; else tag=latest; fi
-          pnpm -r publish --no-git-checks --tag "$tag"
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          node scripts/publish.mjs --tag "$tag"
       - name: GitHub release
         run: |
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then pre=--prerelease; else pre=; fi
