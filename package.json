@@ -16,7 +16,8 @@
     "e2e:worker": "pnpm --filter sdux-examples e2e:worker",
     "check:packages": "node scripts/check-packages.mjs",
     "version:set": "node scripts/version.mjs",
-    "e2e:preview": "pnpm --filter @sduxio/dev build && pnpm --filter sdux-examples e2e:preview"
+    "e2e:preview": "pnpm --filter @sduxio/dev build && pnpm --filter sdux-examples e2e:preview",
+    "release:approve": "node scripts/approve.mjs"
   },
   "devDependencies": {
     "typescript": "^5.9.0"
