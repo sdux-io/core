@@ -1,14 +1,21 @@
 # Releasing
 
-The packages under `packages/` are published to npm together, under one
-version, by pushing a tag. Nothing is published from a laptop.
+The packages under `packages/` are released together, under one version.
+Pushing a tag makes the Release workflow **stage** them on npm; a maintainer
+then **approves** each one on npmjs.com. Nothing is published from a laptop,
+and nothing goes live without a person and their second factor.
 
 ## How npm knows it is us
 
 There is no npm token. Each package on npmjs.com names this repository's
-Release workflow as its **trusted publisher**, and npm accepts a publish
+Release workflow as its **trusted publisher**, and npm accepts an upload
 only from a run of that workflow. Nothing secret is stored, and nothing
 expires.
+
+The workflow is trusted to stage, not to publish. A staged version sits on
+npm where no install can see it until someone with publish access approves
+it, which asks for two-factor authentication. So taking over this
+repository is not enough to ship a release.
 
 Each package has this under Settings → Trusted Publisher on npmjs.com:
 
@@ -19,11 +26,7 @@ Each package has this under Settings → Trusted Publisher on npmjs.com:
 | Repository | `core` |
 | Workflow filename | `release.yml` |
 | Environment | leave empty |
-| Allowed actions | **npm publish** ticked |
-
-Without "npm publish" among the allowed actions, npm recognises the
-workflow and then refuses it: `403 … OIDC permission denied for this
-action`. A new entry may allow only staged publishing unless you tick it.
+| Allowed actions | **npm stage publish** only; leave "npm publish" off |
 
 ### Adding a package
 
@@ -37,7 +40,7 @@ cd packages/<name> && pnpm publish --access public
 ```
 
 Then give it the trusted publisher above. From the next release on, the
-workflow publishes it with the rest.
+workflow stages it with the rest.
 
 ## Each release
 
@@ -64,9 +67,21 @@ workflow publishes it with the rest.
 The [Release workflow](.github/workflows/release.yml) then type-checks,
 tests and builds, checks that the tag matches the packages' version and
 that the packed packages install and import outside this repository,
-publishes them all with npm provenance, and creates the GitHub release.
-It needs Node 22.14 or later and npm 11.5.1 or later to publish this way,
-and installs that npm itself.
+stages them all on npm with provenance, and creates the GitHub release.
+
+4. Approve the staged versions. On npmjs.com each package shows the staged
+   version with an Approve action; or, signed in on your own machine with
+   npm 11.15 or later:
+
+   ```sh
+   npm stage list                 # the stage ids
+   npm stage approve <stage-id>   # asks for your second factor
+   ```
+
+   Approve in the order the workflow's last lines give: `@sduxio/core`
+   first, because the others depend on it at the new version. Until the
+   last one is approved the release is only partly installable, so do them
+   in one sitting. `npm stage reject <stage-id>` throws one away.
 
 A version with a suffix, such as `0.2.0-beta.1`, is published under the
 `next` tag: `npm install @sduxio/core` keeps giving the last full release, and
@@ -74,16 +89,17 @@ A version with a suffix, such as `0.2.0-beta.1`, is published under the
 
 ## If it fails
 
-- **Before publishing** (a test, the package check): fix it on `main`,
+- **Before staging** (a test, the package check): fix it on `main`,
   delete the tag (`git push origin :v0.2.0`), tag the new commit.
-- **Part-way through publishing**: npm does not let a version be published
-  twice. Re-run the workflow; packages that are already out are skipped,
-  and the rest follow.
-- **npm refuses the publish**: a 404 or "access token expired" for a
+- **Part-way through staging**: re-run the workflow. Versions that are
+  already published or already staged are skipped, and the rest follow.
+- **npm refuses the upload**: a 404 or "access token expired" for a
   package that exists means its trusted publisher is missing or does not
   match the table above exactly. A 403 "OIDC permission denied for this
-  action" means it matched but "npm publish" is not among its allowed
+  action" means it matched but "npm stage publish" is not among its allowed
   actions. Fix it on npmjs.com and re-run.
+- **A staged version is wrong**: reject it, fix `main`, and release the
+  next version. A version number can be staged only once.
 - **A bad release is out**: publish a fixed one. `npm deprecate` the bad
   version with a message rather than unpublishing it.
 

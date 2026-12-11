@@ -1,16 +1,20 @@
-// Publishes every package under packages/ to npm, from the Release workflow.
+// Stages every package under packages/ on npm, from the Release workflow.
 //
 //   node scripts/publish.mjs --tag latest
-//   node scripts/publish.mjs --tag latest --dry-run     pack and check, publish nothing
+//   node scripts/publish.mjs --tag latest --dry-run     pack and check, send nothing
+//
+// Staged, not published: each version waits on npm, invisible to installs,
+// until a maintainer approves it there with their second factor. So a
+// release needs a person as well as this workflow (see RELEASING.md).
 //
 // There is no token: npm trusts this repository's Release workflow for each
-// package (see RELEASING.md), and the npm CLI proves which workflow it is
-// running in. pnpm packs, because it knows how to turn `workspace:` ranges
-// into real ones; npm publishes the tarballs, because it does the proving.
+// package, and the npm CLI proves which workflow it is running in. pnpm
+// packs, because it knows how to turn `workspace:` ranges into real ones;
+// npm stages the tarballs, because it does the proving.
 //
-// A version that is already on npm is skipped, so a run that failed part-way
-// can simply be run again.
-import { execFileSync } from 'node:child_process';
+// A version that is already on npm, or already staged, is skipped, so a run
+// that failed part-way can simply be run again. Needs npm 11.15 or later.
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -52,7 +56,22 @@ function published(name, version) {
   }
 }
 
+/**
+ * Stage one tarball. npm keeps one slot per version, staged or published, and this workflow may not
+ * list what is staged; so "that version is taken" on a version that is not published means it is staged.
+ */
+function stage(tarball) {
+  const result = spawnSync('npm', ['stage', 'publish', tarball, '--access', 'public', '--tag', tag, ...(dryRun ? ['--dry-run'] : [])], { encoding: 'utf8' });
+  process.stdout.write(result.stdout ?? '');
+  process.stderr.write(result.stderr ?? '');
+  if (result.error) throw result.error;
+  if (result.status === 0) return 'staged';
+  if (/E409|EPUBLISHCONFLICT|already (exists|staged|been staged)|previously (published|staged)/i.test(`${result.stdout}${result.stderr}`)) return 'taken';
+  throw new Error(`npm stage publish failed for ${tarball}`);
+}
+
 const tarballs = mkdtempSync(join(tmpdir(), 'sdux-publish-'));
+const waiting = [];
 try {
   for (const { dir, manifest } of ordered) {
     const { name, version } = manifest;
@@ -61,10 +80,13 @@ try {
       continue;
     }
     execFileSync('pnpm', ['pack', '--pack-destination', tarballs], { cwd: dir, stdio: ['ignore', 'ignore', 'inherit'] });
-    const tarball = join(tarballs, `${name.slice(1).replace('/', '-')}-${version}.tgz`);
-    execFileSync('npm', ['publish', tarball, '--access', 'public', '--tag', tag, ...(dryRun ? ['--dry-run'] : [])], { stdio: 'inherit' });
-    console.log(`  ${dryRun ? 'would publish' : 'published'}  ${name}@${version} as ${tag}`);
+    const outcome = stage(join(tarballs, `${name.slice(1).replace('/', '-')}-${version}.tgz`));
+    waiting.push(`${name}@${version}`);
+    console.log(outcome === 'taken' ? `  skip  ${name}@${version} is already staged` : `  ${dryRun ? 'would stage' : 'staged'}  ${name}@${version} as ${tag}`);
   }
 } finally {
   rmSync(tarballs, { recursive: true, force: true });
+}
+if (waiting.length > 0 && !dryRun) {
+  console.log(`\nNothing is installable yet. Approve these on npmjs.com, in this order:\n${waiting.map((entry) => `  ${entry}`).join('\n')}`);
 }
