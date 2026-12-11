@@ -69,19 +69,22 @@ tests and builds, checks that the tag matches the packages' version and
 that the packed packages install and import outside this repository,
 stages them all on npm with provenance, and creates the GitHub release.
 
-4. Approve the staged versions. On npmjs.com each package shows the staged
-   version with an Approve action; or, signed in on your own machine with
-   npm 11.15 or later:
+4. Approve the staged versions, from a checkout of the released commit,
+   signed in to npm (`npm login`) with npm 11.15 or later:
 
    ```sh
-   npm stage list                 # the stage ids
-   npm stage approve <stage-id>   # asks for your second factor
+   pnpm release:approve
    ```
 
-   Approve in the order the workflow's last lines give: `@sduxio/core`
-   first, because the others depend on it at the new version. Until the
-   last one is approved the release is only partly installable, so do them
-   in one sitting. `npm stage reject <stage-id>` throws one away.
+   It lists what is staged for this version, asks once, then approves each
+   package in dependency order, `@sduxio/core` first; npm asks for your
+   second factor. If it stops part-way, run it again. Until the last one is
+   approved the release is only partly installable, so let it finish.
+
+   The same can be done by hand: on npmjs.com each package shows the staged
+   version with an Approve action, and `npm stage list`,
+   `npm stage approve <stage-id>` and `npm stage reject <stage-id>` work
+   from a terminal.
 
 A version with a suffix, such as `0.2.0-beta.1`, is published under the
 `next` tag: `npm install @sduxio/core` keeps giving the last full release, and
