@@ -1,6 +1,6 @@
 import { standardDefinitions } from '@sduxio/components';
 import type { AnyComponentDefinition } from '@sduxio/core';
-import { createHost, createProfiles, fetchRegistry, type RegistryChanges, type SduxHost, type SduxProfiles, type TokenGrant, type TokenRequest } from '@sduxio/core/host';
+import { createHost, createIframeConnector, createProfiles, fetchRegistry, type RegistryChanges, type SduxHost, type SduxProfiles, type TokenGrant, type TokenRequest } from '@sduxio/core/host';
 import { badge } from './components';
 import { getUser } from './methods';
 
@@ -95,8 +95,11 @@ function demoToken({ extensionId, audience, scopes }: TokenRequest): TokenGrant 
  * own way. `extra` is for contracts only one of them offers.
  */
 export function createExampleHost(extra: AnyComponentDefinition[] = []): SduxHost {
+  // The page's own policy covers the pages that start extensions, so those need its nonce (docs/security.md).
+  const nonce = document.querySelector<HTMLScriptElement>('script[nonce]')?.nonce;
   const host = createHost({
     surfaces: ['main'],
+    connector: createIframeConnector(nonce ? { nonce } : {}),
     // The contracts this portal offers. The host checks every node an extension sends against them.
     components: [...standardDefinitions, badge, ...extra],
     metadata: { theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light', locale: navigator.language },

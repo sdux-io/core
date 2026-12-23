@@ -32,7 +32,9 @@ It fetches `manifest.script` without credentials (and with
 `manifest.integrity`, if given), starts the body as a worker from a blob URL,
 and then relays: the worker's `ready` to the host, and the host's `connect`,
 with its port, to the worker. Steps 2–4 are otherwise unchanged, and the
-worker inherits the policy.
+worker inherits the policy. The nonce is a new random one for each extension,
+or the portal page's own where that page has a policy too
+(`IframeConnectorOptions.nonce`).
 
 If the script cannot be fetched, does not match its integrity hash, or
 throws while starting, the page posts instead:

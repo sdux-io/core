@@ -11,6 +11,7 @@
 // (its `local` profile), at http://127.0.0.1:5171: run `sdux-dev` there.
 import { Server as SyncServer } from '@hocuspocus/server';
 import { build, context } from 'esbuild';
+import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve } from 'node:path';
@@ -81,6 +82,19 @@ const canary = {
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 
+/**
+ * A portal's page, with a policy of the kind a real one should have: only its
+ * own scripts run. The nonce is new each time, and the portal passes it on to
+ * the host for the pages that start extensions.
+ */
+async function portalPage(file) {
+  const nonce = randomBytes(16).toString('base64');
+  return {
+    policy: `script-src 'self' 'nonce-${nonce}'; worker-src blob:; object-src 'none'; base-uri 'none'`,
+    body: (await readFile(file, 'utf8')).replace('<script ', `<script nonce="${nonce}" `),
+  };
+}
+
 /** `shared`: a second directory to look in, so both portals can use one stylesheet. */
 function serve(dir, port, host, spa = false, shared) {
   const base = resolve(root, dir);
@@ -89,6 +103,13 @@ function serve(dir, port, host, spa = false, shared) {
     if (path.endsWith('/')) path += 'index.html';
     const file = normalize(join(base, path));
     if (!file.startsWith(base)) return void res.writeHead(403).end();
+    const sendPage = async () => {
+      const { policy, body } = await portalPage(join(base, 'index.html'));
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': policy });
+      res.end(body);
+    };
+    // The portal is a single page: any path that is not a file is a route.
+    if (spa && ['', '.html'].includes(extname(file))) return void (await sendPage());
     try {
       const body = await readFile(file).catch((error) => {
         if (!shared) throw error;
@@ -102,10 +123,7 @@ function serve(dir, port, host, spa = false, shared) {
       });
       res.end(body);
     } catch {
-      // The portal is a single page: any path that is not a file is a route.
-      if (!spa || extname(file)) return void res.writeHead(404).end('Not found');
-      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
-      res.end(await readFile(join(base, 'index.html')));
+      res.writeHead(404).end('Not found');
     }
   });
   return new Promise((done) => server.listen(port, host, () => done(server)));
