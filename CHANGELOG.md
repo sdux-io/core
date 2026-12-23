@@ -3,6 +3,13 @@
 What changed for someone using the packages, newest first. All `@sduxio/*`
 packages are released together under one version.
 
+## Unreleased
+
+- **Portals with a strict Content-Security-Policy.** `createIframeConnector`
+  takes the `nonce` of the portal page's own `script-src`. The page that
+  starts an extension's script inherits the portal's policy, so without this
+  a policy with no `'unsafe-inline'` refused it and the extension timed out.
+
 ## 0.2.0
 
 - **Registry profiles.** A registry entry can list other versions of an

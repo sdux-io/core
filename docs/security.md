@@ -92,9 +92,18 @@ take the portal down.
   (`examples/e2e/worker.cjs`). The WebKit there is Playwright's build, not
   Safari itself, so check Safari if you depend on it.
   A portal page with a policy of its own passes that on to the bootstrap page
-  as well, so it must itself allow inline scripts by nonce, `worker-src
-  blob:` and the extensions' origins in `connect-src`. An `entry` page is
-  under no policy but its own.
+  as well, so it must itself allow `worker-src blob:`, the extensions'
+  origins in `connect-src`, and the bootstrap page's inline script. For that
+  last one, put a nonce in `script-src` and give the host the same one:
+
+  ```ts
+  // <script src="/portal.js" nonce="…"> — a new nonce each time the page is served
+  const { nonce } = document.currentScript as HTMLScriptElement; // in a module: document.querySelector('script[nonce]')
+  createHost({ connector: createIframeConnector({ nonce }), … });
+  ```
+
+  Extensions never see it: they run in the worker, not in that page. An
+  `entry` page is under no policy but its own.
 - **Regular expressions.** A form schema's `pattern` runs in the portal.
   Patterns are capped at 1 000 characters and never run against input longer
   than 10 000, which bounds but does not eliminate pathological backtracking.

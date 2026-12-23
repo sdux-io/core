@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createHost, validateManifest, workerPolicy } from '../src/host';
+import { createIframeConnector } from '../src/host/connector';
 import { workerBootstrapDocument, workerConnectSources } from '../src/host/worker-bootstrap';
 
 const script = 'https://cdn.example.com/billing/extension.js';
@@ -63,5 +64,16 @@ describe('the portal’s bootstrap page', () => {
     expect(workerBootstrapDocument({ id: 'billing' }, script)).not.toContain(nonce);
     const hostile = workerBootstrapDocument({ id: 'billing' }, 'https://cdn.example.com/x.js?</script><script>alert(1)</script>');
     expect(hostile.match(/<\/script>/g)).toHaveLength(1);
+  });
+
+  it('uses the nonce of the portal’s own policy when given it', () => {
+    const page = workerBootstrapDocument({ id: 'billing' }, script, 'cG9ydGFs+/_-==');
+    expect(page).toContain("script-src 'nonce-cG9ydGFs+/_-=='");
+    expect(page).toContain('<script nonce="cG9ydGFs+/_-==">');
+  });
+
+  it('refuses a nonce that could add to the policy', () => {
+    for (const nonce of ['', "x' *", 'x"', 'a b', 'x;']) expect(() => createIframeConnector({ nonce })).toThrow('base64');
+    expect(() => createIframeConnector({ nonce: 'cG9ydGFs' })).not.toThrow();
   });
 });

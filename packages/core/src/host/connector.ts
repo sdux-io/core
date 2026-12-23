@@ -25,6 +25,14 @@ export interface IframeConnectorOptions {
    * since the page around it is the portal's own.
    */
   sandbox?: string;
+  /**
+   * The nonce in the `script-src` of the portal page's own
+   * Content-Security-Policy. Needed if the page has such a policy: the page a
+   * `script` is started from inherits it, and its inline script runs only with
+   * a nonce that both allow. Not given to extensions. Default: a random one
+   * for each extension.
+   */
+  nonce?: string;
 }
 
 /**
@@ -41,6 +49,8 @@ export interface IframeConnectorOptions {
  * worker and does nothing else.
  */
 export function createIframeConnector(options: IframeConnectorOptions = {}): Connector {
+  // It is written into a policy, so it must not be able to add to one.
+  if (options.nonce !== undefined && !/^[A-Za-z0-9+/_-]+={0,2}$/.test(options.nonce)) throw new Error('The nonce must be base64 text');
   return (manifest, { timeoutMs }) =>
     new Promise<Connection>((resolve, reject) => {
       const iframe = document.createElement('iframe');
@@ -91,7 +101,7 @@ export function createIframeConnector(options: IframeConnectorOptions = {}): Con
 
       window.addEventListener('message', onMessage);
       if (script === undefined) iframe.src = manifest.entry!;
-      else iframe.srcdoc = workerBootstrapDocument(manifest, script);
+      else iframe.srcdoc = workerBootstrapDocument(manifest, script, options.nonce);
       (options.container ?? document.body).appendChild(iframe);
     });
 }

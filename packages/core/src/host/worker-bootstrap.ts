@@ -54,9 +54,13 @@ export function workerPolicy(script: string, network: readonly string[] | undefi
   return [`default-src 'none'`, `script-src 'nonce-${nonce}'`, `worker-src blob:`, `connect-src ${workerConnectSources(script, network).join(' ')}`].join('; ');
 }
 
-/** The bootstrap page for one extension, as the `srcdoc` of its iframe. `script` must be an absolute URL. */
-export function workerBootstrapDocument(manifest: Pick<ExtensionManifest, 'id' | 'integrity' | 'network'>, script: string): string {
-  const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+const randomNonce = (): string => Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+
+/**
+ * The bootstrap page for one extension, as the `srcdoc` of its iframe.
+ * `script` must be an absolute URL, and `nonce` base64 text.
+ */
+export function workerBootstrapDocument(manifest: Pick<ExtensionManifest, 'id' | 'integrity' | 'network'>, script: string, nonce: string = randomNonce()): string {
   const config = { id: manifest.id, url: script, ...(manifest.integrity === undefined ? {} : { integrity: manifest.integrity }) };
   // In a script element: nothing in the data may end it.
   const data = JSON.stringify(config).replace(/</g, '\\u003c');
