@@ -12,8 +12,9 @@ extension sends a JSON component tree; the portal draws it with its own
 components and routes interactions back. A broken or hostile extension cannot
 touch the portal's DOM, styles, cookies or other extensions.
 
-> **Status: early development (0.1.0).** The protocol and APIs may change
-> before 1.0, and the package is not yet published to npm.
+> **Status: early development.** The packages are on
+> [npm](https://www.npmjs.com/package/@sduxio/core), and the protocol and APIs
+> may change before 1.0.
 
 ## Contents
 
