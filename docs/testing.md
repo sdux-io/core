@@ -90,7 +90,7 @@ portal: the first `goto` to one of its URLs, or `portal.load()`.
 ### Its manifest
 
 `manifest` is what the portal would register for it, less where it runs
-from: `mount`, `resources`, `requires`, `permits`, `methods`, `tokens`.
+from: `mount`, `requires`, `permits`, `methods`, `tokens`.
 Use the one your registry entry has. Grants in particular are only tested if
 they are there.
 
@@ -100,7 +100,6 @@ createTestPortal({
     id: 'storage',
     start,
     manifest: {
-      resources: { 'storage.account': { route: '/instances/:id' } },
       requires: { embed: ['access:/resources/:type/:id/assignments'] },
     },
   },
@@ -123,6 +122,11 @@ expect(await portal.goto('/storage/instances/nope')).toMatchObject({
 status, message) say where things stand. When the extension calls
 `ext.navigate`, the test portal goes there, as `bindHistory` would. Links
 out of the portal are recorded in `portal.external` and not followed.
+
+To test [links to another extension](routing.md#links-to-other-extensions),
+put a stand-in for it in `others` whose `start` names the route. `follow()` on
+a link to one that is not there resolves to a `missing` target and goes
+nowhere, since a portal draws such a link as text.
 
 ## What is on screen
 

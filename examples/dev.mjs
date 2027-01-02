@@ -68,6 +68,8 @@ const options = {
     'extension-notes/dist/extension': join(root, 'extension-notes/src/main.ts'),
     'extension-storage/dist/extension': join(root, 'extension-storage/src/main.ts'),
     'extension-access/dist/extension': join(root, 'extension-access/src/main.ts'),
+    'extension-wiki/dist/extension': join(root, 'extension-wiki/src/main.ts'),
+    'extension-ticketing/dist/extension': join(root, 'extension-ticketing/src/main.ts'),
     'extension-rogue/dist/extension': join(root, 'extension-rogue/src/main.ts'),
   },
   outdir: root,

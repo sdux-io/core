@@ -77,6 +77,9 @@ The first request must be `sdux.handshake`; everything else is refused until it 
 | `sdux.patch` | `{ surface, ops }` | `null` |
 | `sdux.dispose` | `{ surface }` | `null` |
 | `sdux.navigate` | `{ to, state?, replace? }` | `null` |
+| `sdux.lookup` | `{ extension, kind: 'exists' }` or `{ extension, kind: 'link', name }` | `{ found }` |
+| `sdux.watch` | `{ extension }` | notification |
+| `sdux.linksChanged` | `{ links }`, as in the answer to `sdux.links` | notification |
 | `sdux.notify` | `{ message, level?, title? }` | `null` |
 | `sdux.open` | `{ kind, route, extension?, title?, size? }` | `{ overlay }` |
 | `sdux.close` | `{ overlay, value? }` | `null` |
@@ -103,7 +106,10 @@ The first request must be `sdux.handshake`; everything else is refused until it 
   extension's manifest requires, or omitted for the portal's default. The handshake's `tokens` is
   `{ resources: { <name>: { origins? } }, default? }`: what this extension may ask for. See [tokens.md](tokens.md).
 - `sdux.navigate` is a request, not a command. `to` is relative to the extension's mount, an absolute
-  portal path or an external URL; see [routing.md](routing.md).
+  portal path, an external URL or an `extension:` link; see [routing.md](routing.md).
+- `sdux.lookup` asks about another extension. `found` is false for one that is not registered. `kind: 'link'`
+  starts the other extension if nobody has asked it for its links before. An extension that has looked one up, or
+  sent `sdux.watch`, gets `sdux.extensionChanged` when that one is added, removed or replaced, or its links change.
 - `sdux.render` replaces the whole tree on a surface. Besides the portal's surfaces, an extension may
   render to the private surface of a partial it is serving.
 - A tree containing `sdux.partial` nodes is refused unless the embedder's manifest `requires` each partial
@@ -132,6 +138,8 @@ The first request must be `sdux.handshake`; everything else is refused until it 
 | `sdux.ping` | request | none; any result counts as alive |
 | `sdux.shutdown` | notification | `{ reason? }` |
 | `sdux.route` | request | `{ path, query, state }`; result `{ title?, breadcrumbs?, notFound?, status?, message? }`, where a breadcrumb is `{ label, href? }` and `status` is `notFound`, `forbidden` or `error` |
+| `sdux.links` | request | none; result `{ links: { <name>: <route pattern> } }`. Sent when somebody first wants to link to the extension, and each time it starts after that. One that does not know the method has no links |
+| `sdux.extensionChanged` | notification | `{ extension }`, one this extension asked about |
 | `sdux.partial` | request | `{ surface, pattern?, path, query, embedder, overlay? }`; result `{ notFound?, status?, message? }`. `pattern` is absent when the extension asked for its own partial. See [partials.md](partials.md) |
 | `sdux.partialDisposed` | notification | `{ surface }` |
 | `sdux.closed` | notification | `{ overlay, dismissed, value? }`, to the extension that opened the overlay |
@@ -198,7 +206,7 @@ A request for an action returns whatever the extension's handler returned.
 `sdux.form` uses this for the submit result: `{ ok?, errors?, formError? }`.
 
 Props must be plain JSON. String props whose key is `href`, `src`, `url` (or
-ends in `Href`/`Src`/`Url`) must be relative or use `http`, `https`, `mailto`, `tel`, or `resource` (a [resource link](routing.md#resources-going-somewhere-by-type-and-id), which the host resolves).
+ends in `Href`/`Src`/`Url`) must be relative or use `http`, `https`, `mailto`, `tel`, or `extension` (a [link to another extension](routing.md#links-to-other-extensions), `extension:<id>/<name>?<values>`, which the host resolves).
 
 ## 6. Errors
 

@@ -1,5 +1,5 @@
 import type { Json } from '../protocol/jsonrpc';
-import { isResourceLink, parseResourceLink } from '../protocol/resource';
+import { isExtensionLink } from '../protocol/link';
 import type { RouteOutcome, SduxHost } from './host';
 
 export interface HistoryOptions {
@@ -34,19 +34,27 @@ export function bindHistory(host: SduxHost, options: HistoryOptions = {}): Histo
     return (path || '/') + location.search + location.hash;
   };
   const address = (url: string): string => (mode === 'hash' ? `#${url}` : base + url);
-  /** A `resource:` link as the portal URL of its owner's page, if somebody manages that type. */
-  const owned = (url: string): string | undefined => {
-    const ref = isResourceLink(url) ? parseResourceLink(url) : undefined;
-    return ref && host.resolveResource(ref)?.url;
+  // A link to a page that is not there, or not known yet, has no URL of its own: it points at the page it is on.
+  const href = (url: string): string => {
+    if (!isExtensionLink(url)) return address(url);
+    const target = host.resolveExtensionLink(url);
+    return address(target.kind === 'internal' ? target.url : read());
   };
-  // A resource nobody manages has no URL of its own: a link to it points at the page it is on.
-  const href = (url: string): string => (isResourceLink(url) ? address(owned(url) ?? read()) : address(url));
   const stored = (): Json | undefined => (history.state as { sdux?: Json } | null)?.sdux;
 
-  const go = (url: string, extra: { replace?: boolean; state?: Json } = {}): Promise<RouteOutcome> => {
-    const target = isResourceLink(url) ? (owned(url) ?? url) : (host.resolve(url)?.url ?? url);
+  /** Counts moves, so that one which had to wait for an extension can tell it was overtaken. */
+  let moves = 0;
+  const go = async (url: string, extra: { replace?: boolean; state?: Json } = {}): Promise<RouteOutcome> => {
+    const move = ++moves;
+    let target = host.resolve(url)?.url ?? url;
+    if (isExtensionLink(url)) {
+      // Its owner may have to start before anyone knows where this leads. The address changes once it is known.
+      const found = await host.findLink(url);
+      if (move !== moves) return { url, notFound: false, superseded: true };
+      target = found.kind === 'internal' ? found.url : url;
+    }
     const entry = extra.state === undefined ? null : { sdux: extra.state };
-    // Going to a resource nobody manages is a step in history like any other, so Back leaves the
+    // Going to a page that is not there is a step in history like any other, so Back leaves the
     // not-found page; the address stays, there being none for it.
     if (extra.replace) history.replaceState(entry, '', href(target));
     else history.pushState(entry, '', href(target));
@@ -54,6 +62,7 @@ export function bindHistory(host: SduxHost, options: HistoryOptions = {}): Histo
   };
 
   const onPop = () => {
+    moves++;
     const state = stored();
     void host.navigate(read(), state === undefined ? {} : { state });
   };

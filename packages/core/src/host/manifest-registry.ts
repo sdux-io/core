@@ -72,7 +72,7 @@ export interface ParseRegistryOptions {
   base?: string;
 }
 
-// The fields of a manifest. Anything else in an entry is left out, so a newer registry does not break an older portal.
+// The fields of a manifest, and `resources`, which was one and is refused by name. Anything else in an entry is left out, so a newer registry does not break an older portal.
 const FIELDS = ['id', 'profile', 'entry', 'script', 'integrity', 'network', 'name', 'version', 'mount', 'resources', 'surfaces', 'requires', 'permits', 'methods', 'idleAfterMs', 'tokens'] as const;
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -266,7 +266,7 @@ export function applyRegistry(host: SduxHost, extensions: readonly ExtensionMani
   const wanted = new Map(extensions.filter((manifest) => !keep.has(manifest.id)).map((manifest) => [manifest.id, manifest]));
   const changes: RegistryChanges = { added: [], removed: [], replaced: [], failed: [] };
   const present = new Set<string>();
-  // Everything that goes, goes first: what comes may need its mount or its resource types.
+  // Everything that goes, goes first: what comes may need its mount.
   for (const { manifest } of host.list()) {
     if (keep.has(manifest.id)) continue;
     const next = wanted.get(manifest.id);

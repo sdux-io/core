@@ -306,6 +306,19 @@ within them. Path parameters are extracted and typed from the pattern:
 ext.route('/invoices/:id', ({ params }) => showInvoice(params.id));
 ```
 
+A route can have a name for other extensions to link to. They never see its
+URL, and where the other extension is not in the portal the link is plain text:
+
+```ts
+// ticketing extension
+ext.route('/tickets/:id', ({ params }) => showTicket(params.id), { link: 'ticket' });
+
+// wiki extension
+const ticketing = ext.extension('ticketing');
+ui.link({ text: 'TICK-42', href: ticketing.link('ticket', { id: 'TICK-42' }) });
+if (await ticketing.supports.link('ticket')) { … }   // or show something else
+```
+
 More in [docs/routing.md](docs/routing.md).
 
 ### Partials and grants
@@ -438,7 +451,9 @@ The repository includes a reference portal, written twice, a reference registry 
 | [`examples/extension-hello`](examples/extension-hello) | A well-behaved extension: tabs, buttons, table, routes and a Zod-backed form |
 | [`examples/extension-customers`](examples/extension-customers) | Offers a live partial that `hello` embeds in its invoice page and opens in an aside |
 | [`examples/extension-storage`](examples/extension-storage) | One kind of application with many instances: a list, then a page per instance with a side menu of routes, a configuration form and breadcrumbs. Switched on in the registry from the portal's catalogue while it runs |
-| [`examples/extension-access`](examples/extension-access) | Role assignments for any resource, as a partial that `storage` shows under its “Access control” menu item. Links back to a resource by type and id, without knowing `storage`'s routes |
+| [`examples/extension-access`](examples/extension-access) | Role assignments for any resource, as a partial that `storage` shows under its “Access control” menu item. Links back to what it was shown for by the name its owner gave the page |
+| [`examples/extension-wiki`](examples/extension-wiki) | A page that mentions a ticket: a link while `ticketing` is in the portal, text when it is not |
+| [`examples/extension-ticketing`](examples/extension-ticketing) | Names its routes, so others can link to a ticket or to a new one |
 | [`examples/extension-notes`](examples/extension-notes) | A page several people edit at once: a Yjs document synced through [Hocuspocus](https://hocuspocus.dev), edited in the React portal's TipTap editor over a channel, with a read-only summary that follows it |
 | [`templates/extension`](templates/extension) | Not an example but a starting point: a repository to copy for an extension of your own, with tests, preview, build and CI |
 | [`examples/extension-rogue`](examples/extension-rogue) | A hostile extension that tries to break out, and cannot: not off its worker, and not onto the network beyond its own site |

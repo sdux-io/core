@@ -6,10 +6,7 @@
 import { createTestPortal, type TestManifest, type TestPortal } from '@sduxio/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const storage: TestManifest = {
-  resources: { 'storage.account': { label: 'Storage account', route: '/instances/:id', views: { configuration: '/instances/:id/configuration', access: '/instances/:id/access' } } },
-  requires: { embed: ['access:/resources/:type/:id/assignments'] },
-};
+const storage: TestManifest = { requires: { embed: ['access:/resources/:type/:id/assignments'] } };
 const access: TestManifest = { permits: { embed: { '/resources/:type/:id/assignments': ['storage'] } } };
 
 let portal: TestPortal;
@@ -48,8 +45,8 @@ describe('the storage extension', () => {
     expect((page.props.menu as { items: { href: string }[] }).items.map((item) => item.href)).toEqual(['instances/media', 'instances/media/configuration', 'instances/media/access']);
 
     expect(await portal.goto('/storage/instances/media/configuration')).toMatchObject({ title: 'Configuration · media', breadcrumbs: [{ label: 'media' }, { label: 'Configuration' }] });
-    // The portal can find the same page from the resource alone.
-    expect(portal.host.resolveResource({ type: 'storage.account', id: 'media', view: 'configuration' })?.url).toBe('/storage/instances/media/configuration');
+    // Others get to an account by the name this extension gave its pages.
+    expect(await portal.host.findLink({ extension: 'storage', type: 'account.access', params: { id: 'media' } })).toMatchObject({ url: '/storage/instances/media/access' });
   });
 
   it('saves a configuration, and refuses one that breaks its own rule', async () => {
@@ -97,7 +94,7 @@ describe('the storage extension', () => {
     // What is in the slot is the other extension's: its text, its table, its button.
     const add = await slot.within.find('Add a reader');
     expect(add.owner).toBe('access');
-    expect(slot.within.has('For storage.account “media”, shown inside “storage”.')).toBe(true);
+    expect(slot.within.has('For account “media”, shown inside “storage”.')).toBe(true);
     const rows = () => slot.within.get({ id: 'assignments' }).props.rows as { who: string; role: string }[];
     expect(rows()).toEqual([{ who: 'Ada Lovelace', role: 'Owner' }]);
 

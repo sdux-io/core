@@ -33,9 +33,9 @@ import { Emitter } from './emitter';
 import { decideCall, decideEmbed, findUnmetRequirements, type UnmetRequirement } from './grants';
 import { validateManifest, type ExtensionManifest } from './manifest';
 import { RateLimiter } from './rate-limit';
-import { isResourceLink, parseResourceLink, resourceLink, type ResourceRef } from '../protocol/resource';
-import { resourceUrl, type ResourceTypeInfo } from './resources';
-import { classifyLink, parsePortalUrl, pathWithin, type LinkTarget } from './routing';
+import { extensionLink, isExtensionLink, parseExtensionLink, readLinks, type ExtensionLink, type LinkParams, type LookupResult } from '../protocol/link';
+import { compilePattern } from '../protocol/pattern';
+import { classifyLink, linkPath, parsePortalUrl, pathWithin, type LinkTarget } from './routing';
 import { TokenBroker, type TokenOptions } from './tokens';
 
 export type ExtensionStatus = 'registered' | 'loading' | 'active' | 'failed' | 'unloaded';
@@ -56,11 +56,16 @@ export type HostEvents = {
    */
   navigate: { extensionId: string; to: string; target: LinkTarget; replace: boolean; state?: Json };
   /** The portal is now at `url`. `extensionId` is its owner; absent means no extension is mounted there. */
-  route: { url: string; extensionId?: string; path?: string; resource?: ResourceRef };
+  route: { url: string; extensionId?: string; path?: string; link?: ExtensionLink };
   /** The owner has handled the route (or failed to). Not emitted for navigations that were superseded. */
   routed: RouteOutcome;
   /** An extension was taken out of the registry. (One being added is a `status` event: `registered`.) */
   unregistered: { extensionId: string };
+  /**
+   * It is now known which links an extension has, or they changed. Whatever
+   * shows `extension:` links is worth drawing again.
+   */
+  links: { extensionId: string };
   notify: { extensionId: string; message: string; level: NotifyLevel; title?: string };
   status: { extensionId: string; status: ExtensionStatus; reason?: string };
   /**
@@ -295,8 +300,8 @@ export interface RouteOutcome {
   message?: string;
   /** What went wrong when the owner failed, for a developer. Not for showing to users. */
   error?: string;
-  /** The resource that was asked for, when a `resource:` link named a type nobody has declared. */
-  resource?: ResourceRef;
+  /** What was asked for, when an `extension:` link led to no page. */
+  link?: ExtensionLink;
   /** A later navigation started before this one finished. */
   superseded?: boolean;
 }
@@ -375,6 +380,14 @@ interface ExtensionRecord {
   lastUsed: number;
   /** Requests from the portal or other extensions it has yet to answer. */
   busy: number;
+  /** The links it has registered, by name, each with its route. Absent until somebody asked. Kept when it stops. */
+  links?: Map<string, string>;
+  /** Set while it is being asked for them. */
+  askingLinks?: Promise<void>;
+  /** Why and when it could not be asked, when that is how the last attempt ended. */
+  linksFailed?: { reason: string; at: number };
+  /** The extensions it has asked about since it started. */
+  watches: Set<string>;
 }
 
 function asObject(params: Json | undefined, method: string): JsonObject {
@@ -408,15 +421,17 @@ export class SduxHost {
   private readonly emitter = new Emitter<HostEvents>();
   private readonly connector: Connector;
   private destroyed = false;
-  private current: { url: string; extensionId?: string; path?: string; resource?: ResourceRef } | undefined;
+  private current: { url: string; extensionId?: string; path?: string; link?: ExtensionLink } | undefined;
   /** State handed over with the current route, kept so the route can be delivered again after a reload. */
   private currentState: Json = null;
   /** The extension a navigation in flight is about to hand its route to. */
   private routing: string | undefined;
   private navigation = 0;
   private partialSeq = 0;
-  /** Resource type → the extension that declared it. */
-  private readonly resourceOwners = new Map<string, string>();
+  /** Extensions that changed and whose watchers have yet to be told. */
+  private readonly changedExtensions = new Set<string>();
+  /** Links whose values did not fit, already reported to the console. */
+  private readonly reportedLinks = new Set<string>();
   /** Open overlays, oldest first, by id. */
   private readonly openOverlays = new Map<string, PartialMount>();
 
@@ -443,11 +458,6 @@ export class SduxHost {
     for (const other of this.extensions.values()) {
       if (other.mount === mount) throw new Error(`Mount "${mount}" is already used by "${other.manifest.id}"`);
     }
-    for (const type of Object.keys(manifest.resources ?? {})) {
-      const owner = this.resourceOwners.get(type);
-      if (owner !== undefined) throw new Error(`Resource type "${type}" is already declared by "${owner}"`);
-    }
-    for (const type of Object.keys(manifest.resources ?? {})) this.resourceOwners.set(type, manifest.id);
     for (const definition of manifest.methods ?? []) this.contracts.set(definition.name, compileMethod(definition));
     this.extensions.set(manifest.id, {
       manifest: { ...structuredClone(manifest), mount },
@@ -463,15 +473,20 @@ export class SduxHost {
       binary: false,
       lastUsed: 0,
       busy: 0,
+      watches: new Set(),
     });
     this.emitter.emit('status', { extensionId: manifest.id, status: 'registered' });
+    this.tellWatchers(manifest.id);
     // The portal may already be at a URL this extension owns: registered a moment after the page opened on it, say.
     if (this.current && this.resolve(this.current.url)?.extensionId === manifest.id) void this.deliverRoute(this.current.url, { state: null });
-    // Or showing that a resource of a type this extension now declares is missing: ask the portal to go to it.
-    const waiting = this.current?.resource && this.resolveResource(this.current.resource);
-    if (waiting && waiting.extensionId === manifest.id) {
-      const target: LinkTarget = { kind: 'internal', url: waiting.url, extensionId: manifest.id, path: pathWithin(mount, waiting.url)! };
-      this.emitter.emit('navigate', { extensionId: manifest.id, to: this.current!.url, target, replace: true });
+    // Or showing that a page of this extension's is missing: once it has said what it has, ask the portal to go there.
+    const waiting = this.current?.link;
+    if (waiting?.extension === manifest.id) {
+      const at = this.navigation;
+      void this.findLink(waiting).then((target) => {
+        if (target.kind !== 'internal' || at !== this.navigation) return;
+        this.emitter.emit('navigate', { extensionId: manifest.id, to: extensionLink(waiting), target, replace: true });
+      });
     }
   }
 
@@ -479,9 +494,9 @@ export class SduxHost {
     if (!this.extensions.has(extensionId)) return;
     this.unload(extensionId, 'unregistered');
     for (const definition of this.extensions.get(extensionId)!.manifest.methods ?? []) this.contracts.delete(definition.name);
-    for (const type of Object.keys(this.extensions.get(extensionId)!.manifest.resources ?? {})) this.resourceOwners.delete(type);
     this.extensions.delete(extensionId);
     this.emitter.emit('unregistered', { extensionId });
+    this.tellWatchers(extensionId);
     // The page it owned is nobody's now, or another extension's whose mount lies above it.
     if (this.current?.extensionId === extensionId) void this.deliverRoute(this.current.url, { state: null });
   }
@@ -573,48 +588,134 @@ export class SduxHost {
   }
 
   /**
-   * Where the page for a resource lives: the extension that declared its
-   * type, and the portal URL to navigate to. A view the type does not have
-   * falls back to the resource's main page, so a link survives the owner
-   * renaming or dropping a view; `view` in the result is set only when the
-   * one asked for was found. Undefined if nobody has declared the type.
-   *
-   *     const target = host.resolveResource({ type: 'storage.account', id: 'backups' });
-   *     if (target) router.navigate(target.url);
+   * Where an `extension:` link leads, going by what is known now. An
+   * extension names its links in its own code, so until it has run and been
+   * asked the answer is `pending`; `findLink` asks.
    */
-  resolveResource(ref: ResourceRef): { extensionId: string; url: string; view?: string } | undefined {
-    const owner = this.extensions.get(this.resourceOwners.get(ref.type) ?? '');
-    const declared = owner?.manifest.resources?.[ref.type];
-    if (!owner || !declared || typeof ref.id !== 'string' || ref.id === '') return undefined;
-    const view = ref.view !== undefined && Object.hasOwn(declared.views ?? {}, ref.view) ? ref.view : undefined;
-    const url = resourceUrl(owner.mount, view === undefined ? declared.route : declared.views![view]!, ref.id);
-    return { extensionId: owner.manifest.id, url, ...(view === undefined ? {} : { view }) };
+  resolveExtensionLink(to: string | { extension: string; type: string; params?: LinkParams }): LinkTarget {
+    const link = parseExtensionLink(typeof to === 'string' ? to : extensionLink(to));
+    if (!link) return { kind: 'invalid', url: String(to) };
+    const url = extensionLink(link);
+    const owner = this.extensions.get(link.extension);
+    if (!owner) return { kind: 'missing', url, link, reason: 'extension' };
+    if (!owner.links) return owner.linksFailed === undefined ? { kind: 'pending', url, link } : { kind: 'missing', url, link, reason: 'failed' };
+    const pattern = owner.links.get(link.type);
+    if (pattern === undefined) return { kind: 'missing', url, link, reason: 'type' };
+    const made = linkPath(pattern, link.params);
+    if ('fault' in made) {
+      const report = `${link.extension}/${link.type}:${made.fault}`;
+      if (!this.reportedLinks.has(report) && this.reportedLinks.size < 100) {
+        this.reportedLinks.add(report);
+        console.warn(`[sdux] A link to "${link.type}" of "${link.extension}" has no usable value for "${made.fault}" (${pattern}), so it leads nowhere`);
+      }
+      return { kind: 'missing', url, link, reason: 'params' };
+    }
+    return { kind: 'internal', url: (owner.mount === '/' ? '' : owner.mount) + (made.path === '/' && owner.mount !== '/' ? '' : made.path) + made.query, extensionId: link.extension, path: made.path };
   }
 
-  /** Every resource type an extension has declared, and who owns it. */
-  resourceTypes(): ResourceTypeInfo[] {
-    return [...this.resourceOwners].map(([type, extensionId]) => {
-      const declared = this.extensions.get(extensionId)!.manifest.resources![type]!;
-      return { type, extensionId, ...(declared.label === undefined ? {} : { label: declared.label }), views: Object.keys(declared.views ?? {}) };
-    });
+  /**
+   * Where an `extension:` link leads, asking the extension it names if
+   * nobody has yet, which starts it. The answer is remembered until the
+   * extension is taken out of the registry. Never `pending`.
+   *
+   *     const target = await host.findLink({ extension: 'ticketing', type: 'ticket', params: { id: 'TICK-42' } });
+   *     if (target.kind === 'internal') router.navigate(target.url);
+   */
+  async findLink(to: string | { extension: string; type: string; params?: LinkParams }): Promise<LinkTarget> {
+    const link = parseExtensionLink(typeof to === 'string' ? to : extensionLink(to));
+    if (!link) return { kind: 'invalid', url: String(to) };
+    for (;;) {
+      const owner = this.extensions.get(link.extension);
+      if (owner && !owner.links) await this.askLinks(owner);
+      const target = this.resolveExtensionLink(link);
+      // Replaced by another version while it was being asked: ask that one.
+      if (target.kind !== 'pending' || this.destroyed) return target;
+    }
+  }
+
+  /** The names an extension's pages can be linked to by. Undefined while nobody has asked it; `findLink` does. */
+  linksOf(extensionId: string): string[] | undefined {
+    const links = this.extensions.get(extensionId)?.links;
+    return links && [...links.keys()];
+  }
+
+  /** Have an extension say which links it has registered, starting it if need be. Settles either way. */
+  private askLinks(record: ExtensionRecord): Promise<void> {
+    const id = record.manifest.id;
+    record.askingLinks ??= (async () => {
+      let links: Map<string, string> | undefined;
+      let failure = '';
+      try {
+        await this.load(id);
+        try {
+          links = this.usableLinks(await this.send(id, ExtensionMethod.Links, undefined));
+        } catch (error) {
+          // Built with an SDK from before links had names, so it has none.
+          if (!(error instanceof RpcError) || error.code !== ErrorCode.MethodNotFound) throw error;
+          links = new Map();
+        }
+      } catch (error) {
+        failure = error instanceof Error ? error.message : String(error);
+      }
+      record.askingLinks = undefined;
+      this.setLinks(record, links, failure);
+    })();
+    return record.askingLinks;
+  }
+
+  private usableLinks(reply: Json | undefined): Map<string, string> {
+    return new Map(
+      readLinks(reply).filter(([, pattern]) => {
+        try {
+          return compilePattern(pattern).every((segment) => segment.kind !== 'rest');
+        } catch {
+          return false;
+        }
+      }),
+    );
+  }
+
+  private setLinks(record: ExtensionRecord, links: Map<string, string> | undefined, failure = ''): void {
+    const id = record.manifest.id;
+    if (this.extensions.get(id) !== record) return; // taken out of the registry meanwhile
+    const before = record.links;
+    const first = before === undefined && record.linksFailed === undefined;
+    // What it said last time stands if it could not be asked again.
+    if (links) record.links = links;
+    record.linksFailed = links || before ? undefined : { reason: failure, at: Date.now() };
+    const same = before !== undefined && (!links || (links.size === before.size && [...links].every(([type, pattern]) => before.get(type) === pattern)));
+    if (same) return;
+    this.emitter.emit('links', { extensionId: id });
+    // The first answer is news to nobody who asked. A different one is, and so is any after a failure.
+    if (!first && links) this.tellWatchers(id);
+  }
+
+  /** Tell the extensions that asked about this one to ask again: once, however much changes at the same time. */
+  private tellWatchers(extensionId: string): void {
+    if (this.changedExtensions.size === 0) {
+      queueMicrotask(() => {
+        const changed = [...this.changedExtensions];
+        this.changedExtensions.clear();
+        for (const record of this.extensions.values()) {
+          for (const extension of changed) {
+            if (record.handshook && record.watches.has(extension)) record.peer?.notify(ExtensionMethod.ExtensionChanged, { extension });
+          }
+        }
+      });
+    }
+    this.changedExtensions.add(extensionId);
   }
 
   /**
    * Work out where a link written by an extension points: relative links are
-   * relative to its mount, and a `resource:` link goes to whichever extension
-   * declared that type. Use it to give `sdux.link` a real `href`.
+   * relative to its mount, and an `extension:` link goes to a page another
+   * extension named. Use it to give `sdux.link` a real `href`, and draw the
+   * link as plain text where there is none: `pending`, `missing`, `invalid`.
    */
   resolveLink(extensionId: string, to: string): LinkTarget {
     const record = this.extensions.get(extensionId);
     if (!record) return { kind: 'invalid', url: to };
-    if (isResourceLink(to)) {
-      const ref = parseResourceLink(to);
-      const found = ref && this.resolveResource(ref);
-      if (!ref) return { kind: 'invalid', url: to };
-      // A type nobody has declared. Following it shows that it is missing, as a URL nobody owns would.
-      if (!found) return { kind: 'missing', url: resourceLink(ref.type, ref.id, ref.view), resource: ref };
-      return { kind: 'internal', url: found.url, extensionId: found.extensionId, path: pathWithin(this.extensions.get(found.extensionId)!.mount, found.url)! };
-    }
+    if (isExtensionLink(to)) return this.resolveExtensionLink(to);
     const target = classifyLink(to, record.mount);
     if (target.kind !== 'internal') return target;
     const owner = this.resolve(target.url);
@@ -622,7 +723,7 @@ export class SduxHost {
   }
 
   /** The URL the host was last told the portal is at. */
-  get location(): { url: string; extensionId?: string; path?: string; resource?: ResourceRef } | undefined {
+  get location(): { url: string; extensionId?: string; path?: string; link?: ExtensionLink } | undefined {
     return this.current;
   }
 
@@ -630,9 +731,9 @@ export class SduxHost {
    * Tell the host the portal is at `url`. It loads the owning extension if
    * needed and hands it the route. This does not touch browser history; the
    * portal's router (or `bindHistory`) owns the address bar. A URL nobody
-   * owns ends `notFound`, and the host stays at it. `url` may also be a
-   * `resource:` link: it goes to the owner's page, or ends `notFound` with
-   * `resource` set when nobody has declared the type.
+   * owns ends `notFound`, and the host stays at it. `url` may also be an
+   * `extension:` link: it goes to the page it names, or ends with no page to
+   * show and `link` saying what was asked for.
    */
   navigate(url: string, options: { state?: Json } = {}): Promise<RouteOutcome> {
     // Overlays belong to the page they were opened over, as on the web at large.
@@ -641,17 +742,23 @@ export class SduxHost {
   }
 
   private async deliverRoute(given: string, options: { state?: Json }): Promise<RouteOutcome> {
-    // A resource link stands for its owner's page. One whose type nobody declared is a place nobody owns.
-    const ref = isResourceLink(given) ? parseResourceLink(given) : undefined;
-    const found = ref && this.resolveResource(ref);
-    const resource = found ? undefined : ref;
-    const url = found?.url ?? (resource ? resourceLink(resource.type, resource.id, resource.view) : given);
-    const target = resource ? undefined : this.resolve(url);
     const token = ++this.navigation;
+    // An `extension:` link stands for a page of its owner's, which may have to start to say where that is.
+    let found = isExtensionLink(given) ? this.resolveExtensionLink(given) : undefined;
+    const owner = found && 'link' in found ? this.extensions.get(found.link.extension) : undefined;
+    // One that would not start a moment ago, when a router asked about this very link, is not tried again at once.
+    if (owner && !owner.links && !(owner.linksFailed && Date.now() - owner.linksFailed.at < 1_000)) {
+      found = await this.findLink(given);
+      if (token !== this.navigation) return { url: given, notFound: false, superseded: true };
+    }
+    const missing = found?.kind === 'missing' ? found : undefined;
+    const link = missing?.link;
+    const url = found?.url ?? given;
+    const target = missing ? undefined : this.resolve(url);
     const previous = this.current;
     const parsed = parsePortalUrl(url);
     const normalised = target?.url ?? parsed?.url ?? url;
-    this.current = target ? { url: normalised, extensionId: target.extensionId, path: target.path } : { url: normalised, ...(resource ? { resource } : {}) };
+    this.current = target ? { url: normalised, extensionId: target.extensionId, path: target.path } : { url: normalised, ...(link ? { link } : {}) };
     this.currentState = options.state ?? null;
     this.routing = target?.extensionId;
 
@@ -662,7 +769,11 @@ export class SduxHost {
     this.emitter.emit('route', { ...this.current });
 
     let outcome: RouteOutcome;
-    if (!target) outcome = { url: normalised, notFound: true, status: 'notFound', ...(resource ? { resource } : {}) };
+    let trail: Json | undefined;
+    if (missing?.reason === 'failed') {
+      const error = this.extensions.get(missing.link.extension)?.linksFailed?.reason;
+      outcome = { url: normalised, notFound: false, status: 'error', link: missing.link, ...(error ? { error } : {}) };
+    } else if (!target) outcome = { url: normalised, notFound: true, status: 'notFound', ...(link ? { link } : {}) };
     else {
       const base = { url: normalised, extensionId: target.extensionId };
       try {
@@ -671,6 +782,7 @@ export class SduxHost {
         const result = await this.extensions.get(target.extensionId)!.peer!.request(ExtensionMethod.Route, request);
         const reply = typeof result === 'object' && result !== null && !Array.isArray(result) ? result : {};
         const said = readOutcome(reply);
+        trail = reply.breadcrumbs;
         outcome = {
           ...base,
           notFound: said.status === 'notFound',
@@ -685,7 +797,21 @@ export class SduxHost {
     if (token !== this.navigation) return { ...outcome, superseded: true };
     this.routing = undefined;
     this.emitter.emit('routed', outcome);
+    if (target && trail !== undefined) void this.completeTrail(target.extensionId, trail, outcome, token);
     return outcome;
+  }
+
+  /** A trail may link to extensions that have yet to say what links they have. Ask, and report the page again once they all have. */
+  private async completeTrail(extensionId: string, trail: Json, outcome: RouteOutcome, token: number): Promise<void> {
+    if (!Array.isArray(trail)) return;
+    const pending = trail.slice(0, 12).flatMap((item) => {
+      const href = typeof item === 'object' && item !== null && !Array.isArray(item) ? item.href : undefined;
+      const target = typeof href === 'string' ? this.resolveLink(extensionId, href.slice(0, 2_000)) : undefined;
+      return target?.kind === 'pending' ? [target] : [];
+    });
+    if (pending.length === 0) return;
+    const found = await Promise.all(pending.map(({ url }) => this.findLink(url)));
+    if (token === this.navigation && found.some(({ kind }) => kind === 'internal')) this.emitter.emit('routed', { ...outcome, ...this.crumbs(extensionId, trail) });
   }
 
   /** An extension's trail, cut to size, with each link resolved to the portal URL it means. */
@@ -723,6 +849,8 @@ export class SduxHost {
         this.startHeartbeat(record);
         this.startIdleWatch(record);
         this.resume(record);
+        // It may be another build than the one that was asked, or have failed when it was.
+        if (record.links || record.linksFailed) void this.askLinks(record);
       },
       (error: unknown) => {
         record.loading = undefined;
@@ -1119,6 +1247,7 @@ export class SduxHost {
     record.limiter = undefined;
     record.handshook = false;
     record.binary = false;
+    record.watches.clear();
 
     for (const entry of [...record.channels.values()]) this.closeChannel(record, entry);
 
@@ -1247,9 +1376,31 @@ export class SduxHost {
           else if (record.trees.delete(surface)) this.emitter.emit('dispose', { extensionId: id, surface });
           return null;
         }
+        case HostMethod.Lookup: {
+          const extension = requireString(body, 'extension', method);
+          if (body.kind !== 'exists' && body.kind !== 'link') throw new RpcError(ErrorCode.InvalidParams, `"${method}" cannot answer "${String(body.kind)}"`);
+          const name = body.kind === 'link' ? requireString(body, 'name', method) : undefined;
+          this.watch(record, extension);
+          const other = this.extensions.get(extension);
+          if (name === undefined || !other) return { found: other !== undefined } satisfies LookupResult;
+          if (!other.links) await this.askLinks(other);
+          return { found: this.extensions.get(extension)?.links?.has(name) === true } satisfies LookupResult;
+        }
+        case HostMethod.Watch:
+          this.watch(record, requireString(body, 'extension', method));
+          return null;
+        case HostMethod.LinksChanged:
+          if (record.links) this.setLinks(record, this.usableLinks(body));
+          return null;
         case HostMethod.Navigate: {
           const to = requireString(body, 'to', method);
-          const target = this.resolveLink(id, to);
+          const at = this.navigation;
+          let target = this.resolveLink(id, to);
+          if (target.kind === 'pending' || (target.kind === 'missing' && target.reason === 'failed')) {
+            target = await this.findLink(target.url);
+            // The user went somewhere else while the other extension was starting: that stands.
+            if (at !== this.navigation) return null;
+          }
           if (target.kind === 'invalid') throw new RpcError(ErrorCode.InvalidParams, `Cannot navigate to "${to}"`);
           // State is private to an extension: it is never carried into another one.
           const own = target.kind === 'internal' && target.extensionId === id;
@@ -1344,6 +1495,11 @@ export class SduxHost {
     }
 
     throw new RpcError(ErrorCode.MethodNotFound, `Unknown method "${method}"`);
+  }
+
+  /** Remember that an extension asked about another, so it can be told when the answer may have changed. */
+  private watch(record: ExtensionRecord, extension: string): void {
+    if (record.watches.size < 1_000) record.watches.add(extension);
   }
 
   private handshake(record: ExtensionRecord, params: JsonObject): Json {

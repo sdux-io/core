@@ -96,7 +96,7 @@ async function main(ext: SduxExtension) {
 
   // This page belongs to somebody else. Who may do what is the access application's business, so
   // its own card is placed here: its data, its actions, its sandbox. Storage never sees inside it.
-  const access = (id: string): SduxNode => ui.partial({ id: 'assignments', extension: 'access', route: `/resources/storage.account/${id}/assignments` });
+  const access = (id: string): SduxNode => ui.partial({ id: 'assignments', extension: 'access', route: `/resources/account/${id}/assignments` });
 
   /** Every page of an instance: the same frame and menu, with one section inside. */
   const show = async (id: string, section: SectionId) => {
@@ -174,7 +174,9 @@ async function main(ext: SduxExtension) {
     );
     return { title: 'Storage accounts' };
   });
-  ext.route('/instances/:id', ({ params }) => show(params.id, 'overview'));
+  // `link` names a page for others to link to. Only this extension knows its routes; they know the name.
+  ext.route('/instances/:id', ({ params }) => show(params.id, 'overview'), { link: 'account' });
+  ext.route('/instances/:id/access', ({ params }) => show(params.id, 'access'), { link: 'account.access' });
   ext.route('/instances/:id/:section', ({ params }) => show(params.id, params.section as SectionId));
 }
 

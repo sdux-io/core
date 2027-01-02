@@ -60,8 +60,7 @@ Everything else is optional and goes in `sdux.dev.json`, next to
   "script": "dist/extension.js",
   "manifest": {
     "name": "Billing",
-    "network": ["https://api.example.com"],
-    "resources": { "billing.invoice": { "label": "Invoice", "route": "/invoices/:id" } }
+    "network": ["https://api.example.com"]
   },
   "methods": {
     "portal.getUser": { "name": "Ada", "email": "ada@example.com" }

@@ -106,66 +106,105 @@ resource), put that extension's [partial](partials.md) in the content. The
 menu stays routes; the partial is only how one section gets its content.
 [`examples/extension-storage`](../examples/extension-storage) does both.
 
-## Resources: going somewhere by type and id
+## Links to other extensions
 
 Links between extensions would otherwise need each to know the other's URLs.
-An extension that manages a kind of thing can declare it instead, in its
-manifest:
+Instead, an extension gives some of its routes a name, where it registers them:
 
 ```ts
-host.register({
-  id: 'storage',
-  script: '…',
-  resources: {
-    'storage.account': {
-      label: 'Storage account',
-      route: '/instances/:id',                       // its main page, below the mount
-      views: { access: '/instances/:id/access' },    // other pages that can be asked for by name
-    },
-  },
-});
+// in ticketing
+ext.route('/projects/:project/tickets/:id', showTicket, { link: 'ticket' });
+ext.route('/new', newTicket, { link: 'ticket.new' });
 ```
 
-Now anyone can point at an account by naming the type and the id, and only
-`storage` knows where its pages live:
+Anyone else names the extension, the link and its values, and only ticketing
+knows where its pages live:
 
 ```ts
-import { resourceLink } from '@sduxio/core';
-
-// in any extension: wherever a link can be written
-ui.link({ text: 'backups', href: resourceLink('storage.account', 'backups') });
-ext.navigate(resourceLink('storage.account', 'backups', 'access'));
+// in any other extension: wherever a link can be written
+const ticketing = ext.extension('ticketing');
+ui.link({ text: 'TICK-42', href: ticketing.link('ticket', { project: 'web', id: 'TICK-42', tab: 'comments' }) });
+ext.navigate(ticketing.link('ticket.new', { title: 'Problem with the release' }));
 
 // in the portal
-const target = host.resolveResource({ type: 'storage.account', id: 'backups' });
-if (target) router.navigate(target.url);   // { extensionId: 'storage', url: '/storage/instances/backups' }
+const target = await host.findLink({ extension: 'ticketing', type: 'ticket', params: { project: 'web', id: 'TICK-42' } });
+if (target.kind === 'internal') router.navigate(target.url);   // /ticketing/projects/web/tickets/TICK-42
 ```
 
-- `resourceLink` writes `resource:<type>/<id>[/<view>]`. The host turns it into
-  the owner's URL in `resolveLink`, so `sdux.link`, menu items, breadcrumbs
-  and `ext.navigate` all take one with no further work in the portal.
-- A type has one owner; registering a second is an error. Type names are
-  lowercase words joined by dots. Each route has `:id` once and no other
-  parameter. An id may be any non-empty string; it is URL-encoded into the
-  path and the owner's route handler gets it back decoded.
-- A view the type does not have falls back to the resource's main page, so
-  links survive the owner renaming or dropping a view. `resolveResource`
-  returns `view` only when the one asked for was found.
-- A link to a type nobody has declared resolves as `missing`. Following it
-  ends `notFound` with `resource` naming the type and id, so the portal can
-  say what is missing (see below). It has no URL of its own: with
-  `bindHistory` the address stays where it was and a history entry is added,
-  so Back leaves the not-found page. If the owner is registered while the
-  portal is showing it, the portal is asked to go to the owner's page.
-- `host.navigate` takes a `resource:` link as well as a URL. For links from
-  outside the portal, add a route of your own that reads a type and id from
-  the URL in whatever shape suits you and navigates to
-  `host.resolveResource(...)?.url`.
-- Linking needs no grant, as with any other link into another extension: the
-  owner still decides what its page shows. Embedding another extension's
-  content is a different matter, covered by [partials](partials.md).
-- `host.resourceTypes()` lists what is declared, for a portal that wants to
-  build its own menus or search from it.
+- Values the route names fill its path; the rest become the query. The
+  handler gets them as `params` and `query`, as from any URL. Numbers and
+  booleans are written as text; `null` and `undefined` are left out.
+- A value the route needs must be there, and cannot be empty, `.` or `..`.
+  A link without one leads nowhere, and the console says which was missing.
+- Names are lowercase words joined by dots, and belong to the extension: two
+  extensions can each have a `ticket`. A route ending in `*` cannot have one.
+- **Values are in the address bar**, and anyone can write a link. Put nothing
+  secret in them, and never change anything just because a page was opened:
+  fill in a form, and let the user send it.
+- Linking needs no grant, as with any other URL: the owner still decides what
+  its page shows. Embedding another extension's content is a different
+  matter, covered by [partials](partials.md).
+
+### When the other extension is not there
+
+`sdux.link`, and an item in a `sdux.page` menu, is drawn as plain text when
+its link leads nowhere, and becomes a link if that changes. So for a plain
+mention there is nothing to check.
+
+To show something else instead, ask:
+
+```ts
+await ticketing.exists();                  // is it in this portal?
+await ticketing.supports.link('ticket');   // has it registered this link?
+```
+
+Both are `false` when ticketing is not there; neither throws. A view function
+cannot wait, so ask outside it and keep the answer in state. `onChange` runs
+when ticketing is added, removed or replaced, or its links change:
+
+```ts
+const canRaise = ext.state(await ticketing.supports.link('ticket.new'));
+ticketing.onChange(async () => canRaise.set(await ticketing.supports.link('ticket.new')));
+```
+
+Whether one ticket exists, and whether this user may see it, is for
+ticketing to say when the link is followed ([below](#when-there-is-no-page-to-show)).
+
+[`examples/extension-wiki`](../examples/extension-wiki) does all of this.
+
+### What a lookup costs
+
+Only an extension's own code knows its links, so the first time anyone asks
+for them the host starts it, in the background. That includes drawing a link
+to it. The host then remembers them until the extension is taken out of the
+registry, even if it is unloaded meanwhile, and asks again each time it
+starts. `exists()` starts nothing.
+
+- A page that links to five extensions may start all five. Set an
+  [idle limit](lifecycle.md#unloading-idle-extensions) to have them stopped again.
+- Name routes straight after `connect()`, before awaiting anything. One named
+  later is taken on when it comes, but may be reported missing until then.
+- An extension that does not start has no links, for now: `supports.link` is
+  `false` and links to it are text. The next `supports.link` tries again.
+
+### In the portal
+
+`host.resolveLink` says what is known now, and starts nothing. For an
+`extension:` link that is one of:
+
+| `kind` | Meaning | Draw |
+| --- | --- | --- |
+| `internal` | `url` is the page | A link |
+| `pending` | Nobody has asked that extension yet. Call `host.findLink(url)`; the `links` event says when to draw again | Text |
+| `missing` | There is no such page. `reason` is `extension` (not in this portal), `failed` (would not start), `type` (no such link) or `params` (the values do not fit) | Text |
+
+Draw again on `links`, on `status` with `registered`, and on `unregistered`.
+`useSduxLink` in React does all of it. `host.navigate` and `bindHistory` take
+such a link too. One that leads nowhere ends `notFound` (`error` if the
+extension would not start) with `link` saying what was asked for. It has no
+URL of its own: with `bindHistory` the address stays and a history entry is
+added, so Back leaves the page. If the extension arrives while the portal is
+showing that, the portal is asked to go to the page after all.
 
 ## When there is no page to show
 
@@ -185,7 +224,7 @@ ext.route('/instances/:id', async ({ params }) => {
 
 | `status` | When | Also set |
 | --- | --- | --- |
-| `notFound` | Nobody owns the URL, no route matched, or the handler said so | `resource`, for a link to a resource type nobody manages |
+| `notFound` | Nobody owns the URL, no route matched, or the handler said so | `link`, for a link to another extension that led to no page |
 | `forbidden` | The handler said the user may not see it | |
 | `error` | The handler said it could not load it, or it threw, or the extension failed to start | `error`: what was thrown, for developers |
 
@@ -233,7 +272,7 @@ With your own router, keep it in charge and tell the host where you are:
 | `host.resolve(url)` | Which extension owns a URL, and the path below its mount |
 | `host.navigate(url, { state })` | "The portal is now here": loads the owner and hands it the route |
 | `host.resolveLink(extensionId, to)` | Turn an extension-written link into a portal URL or an external one |
-| `host.resolveResource({ type, id, view? })` | Which extension owns a resource, and the URL of its page |
+| `host.findLink(link)` | Where a link to another extension leads, asking that extension if need be |
 | `route` event | Fired at once: show this extension's surface (or your 404 if there is no owner) |
 | `routed` event | Fired when the owner answers: `title`, `breadcrumbs`, and `status` with `message` when there is no page to show |
 | `navigate` event | An extension *asked* to go somewhere; nothing happens unless you act on it |

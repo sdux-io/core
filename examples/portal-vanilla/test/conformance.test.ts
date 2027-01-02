@@ -19,7 +19,8 @@ const adapter: RendererAdapter = {
       invoke: (action, event) => host.invoke(owner, action, event),
       link: (to) => {
         const target = host.resolveLink(owner, to);
-        return target.kind === 'invalid' ? undefined : { href: target.url, internal: target.kind === 'internal' };
+        if (target.kind === 'pending') void host.findLink(target.url);
+        return target.kind === 'internal' || target.kind === 'external' ? { href: target.url, internal: target.kind === 'internal' } : undefined;
       },
       navigate: (href) => void host.navigate(href),
     });
@@ -29,7 +30,7 @@ const adapter: RendererAdapter = {
       const tree = host.getTree(extensionId, 'main');
       container.replaceChildren(...(tree ? [renderer.render(tree)] : []));
     };
-    const stop = [host.on('render', draw), host.on('dispose', draw)];
+    const stop = [host.on('render', draw), host.on('dispose', draw), host.on('links', draw), host.on('unregistered', draw)];
     draw();
     return {
       container,

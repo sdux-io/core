@@ -125,9 +125,15 @@ function PageMenuLink({ item, active }: { item: MenuItem; active: boolean }) {
   };
   return (
     <li>
-      <a href={link?.href ?? '#'} rel="noopener noreferrer" target={link && !link.internal ? '_blank' : undefined} aria-current={active ? 'page' : undefined} data-item={item.id} onClick={click}>
-        {item.label}
-      </a>
+      {link ? (
+        <a href={link.href} rel="noopener noreferrer" target={link.internal ? undefined : '_blank'} aria-current={active ? 'page' : undefined} data-item={item.id} onClick={click}>
+          {item.label}
+        </a>
+      ) : (
+        <span aria-current={active ? 'page' : undefined} data-item={item.id}>
+          {item.label}
+        </span>
+      )}
     </li>
   );
 }
@@ -399,6 +405,8 @@ const Link: SduxComponent = ({ node, root }) => {
       link.navigate();
     }
   };
+  // It leads nowhere, for now at least: a page of an extension that is not in this portal, say. What it says still stands.
+  if (!link && onClick === undefined) return <span {...root}>{str(node.props?.text)}</span>;
   return (
     // A real href, so middle-click, copy-link and open-in-new-tab all work.
     <a href={link?.href ?? '#'} rel="noopener noreferrer" target={link && !link.internal ? '_blank' : undefined} onClick={click} {...root}>

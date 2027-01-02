@@ -11,7 +11,10 @@ import { FormController, createComponentRegistry, type ComponentCatalog } from '
 export interface RenderHandlers {
   /** Fire an action. Resolved by the portal to `host.invoke(extensionId, action, event)`. */
   invoke(action: SduxAction, event?: Json): Promise<Json>;
-  /** Resolve an extension-written link to a real `href`, and say whether the portal should handle the click itself. */
+  /**
+   * Resolve an extension-written link to a real `href`, and say whether the portal should handle the click itself.
+   * Undefined when it leads nowhere, or not yet: the text is then drawn without a link.
+   */
   /** `to`: what to hand `navigate` for an internal link, when that is not the `href`. */
   link(to: string): { href: string; internal: boolean; to?: string } | undefined;
   /** Go to a portal URL returned by `link`. */
@@ -206,14 +209,16 @@ export const components = createComponentRegistry<Component>({
           section.append((list = el('ul')));
           nav.append(section);
         }
-        const link = el('a', undefined, str(item.label));
         const resolved = context.link(item.href);
-        link.href = resolved && isSafeUrl(resolved.href) ? resolved.href : '#';
-        link.rel = 'noopener noreferrer';
+        const link: HTMLElement = el(resolved ? 'a' : 'span', undefined, str(item.label));
+        if (link instanceof HTMLAnchorElement) {
+          link.href = resolved && isSafeUrl(resolved.href) ? resolved.href : '#';
+          link.rel = 'noopener noreferrer';
+          if (resolved && !resolved.internal) link.target = '_blank';
+        }
         link.dataset.item = str(item.id);
-        if (resolved && !resolved.internal) link.target = '_blank';
         if (item.id === (menu as { active?: unknown }).active) link.setAttribute('aria-current', 'page');
-        link.addEventListener('click', (event) => {
+        link.addEventListener('click', (event: MouseEvent) => {
           if (!resolved?.internal || event.metaKey || event.ctrlKey || event.shiftKey) return;
           event.preventDefault();
           context.navigate(resolved.to ?? resolved.href);
@@ -361,9 +366,11 @@ export const components = createComponentRegistry<Component>({
   },
 
   'sdux.link': (node, context) => {
+    const resolved = typeof node.props?.href === 'string' ? context.link(node.props.href) : undefined;
+    // It leads nowhere, for now at least: a page of an extension that is not in this portal, say. What it says still stands.
+    if (!resolved && !action(node.props?.onClick)) return el('span', undefined, str(node.props?.text));
     const link = el('a', undefined, str(node.props?.text));
     // A real href, so middle-click, copy-link and open-in-new-tab all work.
-    const resolved = typeof node.props?.href === 'string' ? context.link(node.props.href) : undefined;
     // The host already rejected unsafe schemes; checking again here is cheap defence in depth.
     link.href = resolved && isSafeUrl(resolved.href) ? resolved.href : '#';
     link.rel = 'noopener noreferrer';

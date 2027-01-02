@@ -14,6 +14,7 @@ take the portal down.
 | Triggering another extension's code | Actions must be in the sender's namespace, checked at render and again at invoke |
 | Calling another extension | Denied unless the caller's manifest `requires` the method and the provider's `permits` that caller |
 | Malformed data passing between extensions, or between an extension and the portal, in a call | Where the method has a contract, params are checked before the provider sees them and the result before the caller does |
+| Learning what else the portal runs | An extension is never given a list. It can ask about one it can name: whether it is there, and whether it has a link of a given name |
 | Embedding another extension's UI | Denied unless both manifests agree, per partial; the embedder cannot read the partial, update it, receive its actions or pass it context |
 | Eavesdropping or joining a channel | One private port per extension; the bootstrap is accepted only from the iframe's own window, once |
 | Using another extension's channel | A channel reference must be in the sender's namespace, checked at render, when the portal asks for it and on every message |

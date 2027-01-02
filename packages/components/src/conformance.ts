@@ -131,6 +131,17 @@ export const standardConformance: ConformanceCase[] = [
     t.check(event === null, `outside a form the event should be null, not ${show(event)}`);
   }),
 
+  test('sdux.link to a page of another extension is text until that page is known, and text again when it is gone', async (t) => {
+    t.other.route('/things/:id', () => undefined, { link: 'thing' });
+    const at = (extension: string) => t.page.extension(extension).link('thing', { id: '7' });
+    await t.render(ui.stack({}, [ui.link({ id: 'there', text: 'Thing 7', href: at('other') }), ui.link({ id: 'absent', text: 'Thing 8', href: at('absent') })]));
+    const href = (id: string) => (t.node(id).matches('a') ? t.node(id) : t.node(id).querySelector('a'))?.getAttribute('href') ?? undefined;
+    await t.eventually(() => href('there')?.endsWith('/other/things/7') === true, 'the link should lead to the page once the other extension has said which links it has');
+    t.check(t.text('absent') === 'Thing 8' && href('absent') === undefined, `a link to an extension the portal does not have should be its text and no link; its href is ${show(href('absent'))}`);
+    t.host.unregister('other');
+    await t.eventually(() => t.text('there') === 'Thing 7' && href('there') === undefined, 'the link should be plain text again once the other extension is gone');
+  }),
+
   test('sdux.page marks the menu item it is at, and links each item to its place', async (t) => {
     const page = (active?: string) =>
       ui.stack({}, [

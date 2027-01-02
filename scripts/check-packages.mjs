@@ -68,7 +68,7 @@ for (const [name, module] of loaded) {
   writeFileSync(
     join(consumer, 'consumer.ts'),
     `import { ui } from '@sduxio/components';
-import { resourceLink, type SduxNode } from '@sduxio/core';
+import { extensionLink, type SduxNode } from '@sduxio/core';
 import { connect, type SduxExtension } from '@sduxio/core/extension';
 import { applyRegistry, createHost, parseRegistry, type SduxHost } from '@sduxio/core/host';
 import { createTestPortal, type TestPortal } from '@sduxio/testing';
@@ -79,7 +79,7 @@ import { resolvePreview, type PreviewConfig } from '@sduxio/dev';
 
 export function start(ext: SduxExtension): void {
   ext.route('/', () => {
-    const tree: SduxNode = ui.stack({}, [ui.link({ text: 'Open', href: resourceLink('demo.thing', '1') })]);
+    const tree: SduxNode = ui.stack({}, [ui.link({ text: 'Open', href: extensionLink({ extension: 'demo', type: 'thing', params: { id: 1 } }) })]);
     void ext.render('main', tree);
   });
 }

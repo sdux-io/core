@@ -1,4 +1,4 @@
-import type { OutcomeStatus, ResourceRef } from '@sduxio/core';
+import type { ExtensionLink, OutcomeStatus } from '@sduxio/core';
 import type { ExtensionManifest, ExtensionStatus, OverlayState, RouteCrumb, SduxHost } from '@sduxio/core/host';
 
 /** Where the portal is, as the host last reported it. */
@@ -23,8 +23,8 @@ export interface SduxRouteState {
   status?: OutcomeStatus;
   /** What the owner said about that, for the user. Plain text. */
   message?: string;
-  /** The resource the URL named, when it is a resource address nobody could be found for. */
-  resource?: ResourceRef;
+  /** What was asked for, when a link to another extension led to no page. */
+  link?: ExtensionLink;
   /** What went wrong when the owner failed, for a developer. Not for showing to users. */
   error?: string;
 }
@@ -58,13 +58,14 @@ export class HostStore {
     host.on('dispose', emit);
     host.on('status', emit);
     host.on('unregistered', emit);
-    host.on('route', ({ url, extensionId, resource }) => {
+    host.on('links', emit);
+    host.on('route', ({ url, extensionId, link }) => {
       this.routeState = {
         url,
         pending: extensionId !== undefined,
         notFound: false,
         ...(extensionId === undefined ? {} : { extensionId }),
-        ...(resource === undefined ? {} : { resource }),
+        ...(link === undefined ? {} : { link }),
       };
       emit();
     });
