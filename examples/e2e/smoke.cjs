@@ -591,16 +591,54 @@ async function walk(browser, portal, url, registry) {
       await page.getByRole('button', { name: 'Add Access control' }).click();
       // Storage hears that it came, and puts its card in the page without anyone asking.
       await main.getByText('For account “backups”, shown inside “storage”.').waitFor();
-      await main.getByRole('button', { name: 'Add a reader' }).click();
-      await main.getByRole('cell', { name: 'Grace Hopper' }).waitFor();
       assert.equal(await status('access').textContent(), 'active');
       await shot('page-partial');
+    });
+
+    await step('an extension asks the portal for people, and gets only the ones the user picked', async () => {
+      // The same extension in both portals. One answers with a dialog, the other with an aside.
+      const picker = page.locator(`${portal === 'react' ? 'dialog' : 'aside'}[data-ask="lookupIdentities"]`);
+      const add = main.getByRole('button', { name: 'Add people' });
+      await add.click();
+      assert.equal(await picker.locator('.overlay-from').textContent(), 'for Access control'); // the portal's own record of who asked
+      await picker.getByText('Access control says: “Choose who can read account backups”').waitFor();
+      assert.equal(await picker.getByLabel('Nightly backup').count(), 0); // a service, and it asked for people and groups
+      await shot('picker');
+
+      // Cancelling changes nothing. Waiting past the ten seconds any other call may take does not either.
+      const started = Date.now();
+      if (portal === 'vanilla') await page.waitForTimeout(11_000);
+      await page.keyboard.press('Escape');
+      await picker.waitFor({ state: 'detached' });
+      assert.equal(await main.getByRole('row').count(), 2);
+
+      await add.click();
+      await picker.getByLabel('Search the directory').fill('gra');
+      await picker.getByLabel('Alan Turing').waitFor({ state: 'detached' });
+      await picker.getByLabel('Grace Hopper').check();
+      await picker.getByLabel('Search the directory').fill('');
+      await picker.getByLabel('Platform team').check();
+      if (portal === 'react') await page.waitForTimeout(11_000);
+      assert.ok(Date.now() - started > 10_000);
+      await picker.getByRole('button', { name: 'Choose 2' }).click();
+      await main.getByRole('cell', { name: 'Grace Hopper' }).waitFor();
+      await main.getByRole('cell', { name: 'Platform team' }).waitFor();
+      assert.equal(await picker.count(), 0);
+
+      // Leaving the page takes the picker with it.
+      await add.click();
+      await picker.waitFor();
+      await page.evaluate(() => history.back());
+      await picker.waitFor({ state: 'detached' });
+      await page.goForward();
+      await add.waitFor();
+      assert.equal(await main.getByRole('row').count(), 4);
     });
 
     await step('a page of another application is reached by the name its owner gave it', async () => {
       // Access control knows the account only by its owner, type and id. Its link names those, not a URL.
       await open('access');
-      const link = main.getByRole('link', { name: 'account “backups”: 2 assignments' });
+      const link = main.getByRole('link', { name: 'account “backups”: 3 assignments' });
       assert.equal(new URL(await link.getAttribute('href'), server.url).pathname, '/storage/instances/backups/access');
       await link.click();
       await main.getByText('For account “backups”, shown inside “storage”.').waitFor();

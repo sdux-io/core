@@ -1,8 +1,8 @@
 import { standardDefinitions } from '@sduxio/components';
-import type { Json, ExtensionLink, OutcomeStatus } from '@sduxio/core';
+import { defineAsk, type ExtensionLink, type Json, type JsonSchema, type OutcomeStatus } from '@sduxio/core';
 import { applyRegistry, createHost, fetchRegistry, type OverlayState, type RouteCrumb, type SduxHost, type TokenGrant, type TokenRequest } from '@sduxio/core/host';
 import { SduxDevtools } from '@sduxio/devtools/react';
-import { SduxOverlayContent, SduxProvider, SduxSurface, useSduxEvent, useSduxExtensions, useSduxHistory, useSduxHost, useSduxNavigate, useSduxOverlays, useSduxRoute } from '@sduxio/react';
+import { createAnswers, SduxOverlayContent, SduxProvider, SduxSurface, useSduxEvent, useSduxExtensions, useSduxHistory, useSduxHost, useSduxNavigate, useSduxOverlays, useSduxRoute, type SduxAnswerProps } from '@sduxio/react';
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
@@ -14,6 +14,7 @@ import { createRoot } from 'react-dom/client';
  */
 interface PreviewSettings {
   methods: Record<string, Json>;
+  asks: Record<string, { answers: Record<string, Json>; params?: JsonSchema; result?: JsonSchema; version?: number }>;
   metadata: Record<string, Json>;
   tokens: Record<string, { audience: string; scopes?: string[] }>;
   home: string;
@@ -83,6 +84,7 @@ function App({ host, settings, startup }: { host: SduxHost; settings: PreviewSet
         </main>
       </div>
       <Overlays />
+      <pickers.Outlet />
       <Toasts />
       <SduxDevtools />
     </SduxProvider>
@@ -255,6 +257,52 @@ function OverlayFrame({ overlay }: { overlay: OverlayState }) {
   );
 }
 
+const pickers = createAnswers();
+
+/**
+ * Stands in for whatever the real portal would show. The author sees what
+ * their extension sent, and picks one of the answers written in the config.
+ */
+function standIn(name: string, answers: Record<string, Json>) {
+  return function StandIn({ params, askedBy, answer, dismiss }: SduxAnswerProps) {
+    const dialog = useRef<HTMLDialogElement>(null);
+    useEffect(() => {
+      const element = dialog.current;
+      element?.showModal();
+      return () => element?.close();
+    }, []);
+    return (
+      <dialog
+        ref={dialog}
+        className="overlay"
+        data-ask={name}
+        aria-label={`Answer ${name}`}
+        onCancel={(event) => {
+          event.preventDefault();
+          dismiss();
+        }}
+      >
+        <div className="overlay-head">
+          <div className="overlay-title">{name}</div>
+          <div className="overlay-from">asked by {askedBy}</div>
+        </div>
+        <div className="overlay-body stand-in">
+          <p>The real portal shows its own picker here. Choose what it should answer.</p>
+          {params === undefined || params === null ? null : <pre>{JSON.stringify(params, null, 2)}</pre>}
+          {Object.entries(answers).map(([label, value]) => (
+            <button key={label} type="button" onClick={() => answer(value)}>
+              {label}
+            </button>
+          ))}
+          <button type="button" onClick={dismiss}>
+            Cancel
+          </button>
+        </div>
+      </dialog>
+    );
+  };
+}
+
 function Toasts() {
   const [toasts, setToasts] = useState<{ key: number; message: string }[]>([]);
   const next = useRef(0);
@@ -285,7 +333,15 @@ async function start(): Promise<void> {
   });
   // What each portal method answers is written down in the config; a real portal would compute it.
   for (const [method, answer] of Object.entries(settings.methods)) host.expose(method, () => answer);
-  const startup = await sync(host).catch((error: Error) => [error.message]);
+  const startup: string[] = [];
+  for (const [name, { answers, params = true, result = true, version }] of Object.entries(settings.asks)) {
+    try {
+      host.answer(defineAsk<Json, Json>({ name, params, result, ...(version === undefined ? {} : { version }) }), pickers.show(standIn(name, answers)));
+    } catch (error) {
+      startup.push((error as Error).message);
+    }
+  }
+  startup.push(...(await sync(host).catch((error: Error) => [error.message])));
   Object.assign(window, { sduxHost: host });
   createRoot(document.getElementById('root')!).render(<App host={host} settings={settings} startup={startup} />);
 }

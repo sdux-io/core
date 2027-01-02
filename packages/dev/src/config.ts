@@ -13,12 +13,25 @@ export interface PreviewExtension {
   manifest?: PreviewManifest;
 }
 
+/** One ask the preview answers, with a stand-in for the real portal's picker. */
+export interface PreviewAsk {
+  /** What the author can answer with, by the label to show for it: `{ "One person": [{ "id": "u1" }] }`. */
+  answers: Record<string, unknown>;
+  /** From the real contract. The params are checked against it; without one, any are let through. */
+  params?: boolean | Record<string, unknown>;
+  /** From the real contract. The answer is checked against it; without one, any is let through. */
+  result?: boolean | Record<string, unknown>;
+  version?: number;
+}
+
 /** What `sdux.dev.json` holds. Paths are relative to the file. */
 export interface PreviewConfig extends Partial<PreviewExtension> {
   /** Other extensions to load beside it: the ones it embeds, calls or is embedded by. */
   extensions?: PreviewExtension[];
   /** What each portal method answers: `{ "portal.getUser": { "name": "Ada" } }`. */
   methods?: Record<string, unknown>;
+  /** What the portal can be asked for, by name, with the answers to choose from when it is. */
+  asks?: Record<string, PreviewAsk>;
   /** The metadata the portal hands every extension, e.g. `{ "theme": "dark" }`. */
   metadata?: Record<string, unknown>;
   /** Token resources the portal offers, by name. The preview issues unsigned tokens that prove nothing. */
@@ -31,6 +44,7 @@ export interface ResolvedPreview {
   /** The extension being previewed first, then the others. Scripts are absolute paths. */
   extensions: PreviewExtension[];
   methods: Record<string, unknown>;
+  asks: Record<string, PreviewAsk>;
   metadata: Record<string, unknown>;
   tokens: Record<string, { audience: string; scopes?: string[] }>;
   port: number;
@@ -104,7 +118,11 @@ export function resolvePreview(options: ResolveOptions): ResolvedPreview {
     seen.add(extension.id);
     if (!existsSync(extension.script)) throw new Error(`There is no file at ${extension.script}. Build the extension first; the preview serves the built script.`);
   }
+  for (const [name, ask] of Object.entries(config.asks ?? {})) {
+    const answers: unknown = (ask as PreviewAsk | null)?.answers;
+    if (typeof answers !== 'object' || answers === null || Array.isArray(answers)) throw new Error(`${file}: asks["${name}"] needs "answers", an object of labels and what each one answers`);
+  }
   const port = options.port ?? config.port ?? 5170;
   if (!Number.isInteger(port) || port < 1 || port > 65534) throw new Error(`${port} is not a usable port`);
-  return { extensions, methods: config.methods ?? {}, metadata: config.metadata ?? {}, tokens: config.tokens ?? {}, port };
+  return { extensions, methods: config.methods ?? {}, asks: config.asks ?? {}, metadata: config.metadata ?? {}, tokens: config.tokens ?? {}, port };
 }

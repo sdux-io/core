@@ -161,3 +161,8 @@ aside.overlay { position: fixed; top: 43px; right: 0; bottom: 0; width: min(380p
 .rich-text .ProseMirror p { margin: 0 0 0.5rem; }
 .collaboration-carets__caret { border-left: 2px solid; margin-left: -1px; position: relative; pointer-events: none; }
 .collaboration-carets__label { position: absolute; top: -1.3em; left: -2px; padding: 0 0.3rem; border-radius: 3px; color: #fff; font-size: 0.7rem; line-height: 1.3; white-space: nowrap; user-select: none; }
+
+/* The portal's own pickers, in the same frames. */
+.picker { display: grid; gap: 12px; }
+.picker-list { display: grid; gap: 8px; align-content: start; min-height: 160px; max-height: 50vh; overflow: auto; }
+.picker-actions { display: flex; justify-content: flex-end; gap: 8px; }

@@ -89,8 +89,18 @@ host.answer(lookupIdentities, (params, { askedBy, signal }) =>
 - Every extension on screen may ask. To refuse one, throw an
   `RpcError(ErrorCode.Forbidden, …)`. Any other error is logged, and the
   extension is told only that something went wrong.
+- In React, `createAnswers()` from `@sduxio/react` turns a component into a
+  handler and does the closing for you. See [react.md](react.md#pickers).
 - `host.asks()` lists what is open. The `ask` and `askClosed` events say when
   one starts and ends, and not what was answered.
+
+The example portals answer `lookupIdentities` for the same extension, one with
+[a dialog in React](../examples/portal-react/src/identities.tsx) and one with
+[an aside in plain DOM](../examples/portal-vanilla/src/identities.ts). The
+contract is [theirs](../examples/portal-shared/asks.ts), to copy and change.
+
+While writing an extension, `sdux-dev` can stand in for a portal's picker: see
+[preview.md](preview.md#pickers).
 
 ## Rules the host enforces
 

@@ -65,6 +65,14 @@ Everything else is optional and goes in `sdux.dev.json`, next to
   "methods": {
     "portal.getUser": { "name": "Ada", "email": "ada@example.com" }
   },
+  "asks": {
+    "lookupIdentities": {
+      "answers": {
+        "One person": [{ "id": "u1", "displayName": "Ada Lovelace" }],
+        "Nobody": []
+      }
+    }
+  },
   "metadata": { "theme": "dark" },
   "tokens": { "api": { "audience": "api://billing", "scopes": ["read"] } },
   "extensions": [
@@ -79,6 +87,7 @@ Everything else is optional and goes in `sdux.dev.json`, next to
 | `id`, `script` | The extension and its built file. The command line wins over these. |
 | `manifest` | The rest of its [manifest](lifecycle.md): `name`, `mount`, `network`, `resources`, `requires`, `permits`, `methods`, `tokens`. Not `script` or `integrity`: the preview fills those in. |
 | `methods` | What each portal method answers. The answer is fixed: the value is returned to every call. |
+| `asks` | What the portal can be [asked](asks.md) for, with sample answers. See [below](#pickers). |
 | `metadata` | What the portal hands every extension. `theme` and `locale` come from the browser unless given here. |
 | `tokens` | Token resources the portal offers. The tokens issued are unsigned and prove nothing; they let an extension that asks for one carry on. |
 | `extensions` | Others to load beside it, for when yours embeds, calls or links to them. Each has an `id`, a `script` and optionally a `manifest`. |
@@ -86,6 +95,16 @@ Everything else is optional and goes in `sdux.dev.json`, next to
 
 Keep the `manifest` here the same as the one you give the portal's
 operator: the network policy and the grants are what the preview enforces.
+
+### Pickers
+
+The real portal answers an [ask](asks.md) with a picker of its own, which the
+preview does not have. For each ask in `asks` it shows a stand-in: what your
+extension sent, a button for each of the `answers`, and Cancel.
+
+Copy `params` and `result` from the portal's contract to have both checked as
+the real portal would, and `version` if it has one. Without them anything is
+let through.
 
 ## The command
 

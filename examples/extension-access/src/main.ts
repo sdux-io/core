@@ -1,16 +1,17 @@
 import { ui } from '@sduxio/components';
 import { connect, type SduxExtension } from '@sduxio/core/extension';
+import { lookupIdentities } from '../../portal-shared/asks';
 
 // Who may do what, for anything in the portal. Other applications do not build their own
 // version of this: they place this extension's card in their pages and say which resource.
 // A type, not an interface: it goes into a table's rows, which are JSON.
 type Assignment = {
+  id: string;
   who: string;
   role: string;
 };
 
-const people = ['Grace Hopper', 'Alan Turing', 'Katherine Johnson', 'Edsger Dijkstra'];
-const owner: Assignment = { who: 'Ada Lovelace', role: 'Owner' };
+const owner: Assignment = { id: 'u-ada', who: 'Ada Lovelace', role: 'Owner' };
 // Two extensions may each have an `account`, so whose it is counts too.
 const keyOf = (owner: string, type: string, id: string) => `${owner}/${type}/${id}`;
 
@@ -24,21 +25,27 @@ async function main(ext: SduxExtension) {
   const invoice = ext.extension('billing').link('invoice', { id: 'INV-7' });
   const openInvoice = () => ext.navigate(invoice);
 
-  const addReader = async (_event: null, _params: null, context: { owner: string; type: string; id: string }) => {
+  // This extension never sees the directory. The portal shows a picker of its own, and only whom the user chose comes back.
+  const addPeople = async (_event: null, _params: null, context: { owner: string; type: string; id: string }) => {
     const key = keyOf(context.owner, context.type, context.id);
+    const picked = await ext.portal.ask(lookupIdentities, { multiple: true, kinds: ['user', 'group'], reason: `Choose who can read ${context.type} ${context.id}` });
+    if (picked.dismissed) return;
+    // Others may have been added while the user was choosing, so read it again.
     const current = saved.get(key) ?? [owner];
-    const who = people.find((name) => !current.some((item) => item.who === name));
-    if (!who) return void (await ext.notify('Everyone already has access', { level: 'info' }));
-    const next = [...current, { who, role: 'Reader' }];
+    const added = picked.value.filter(({ id }) => !current.some((item) => item.id === id));
+    if (added.length === 0) return void (await ext.notify('Nobody was added', { level: 'info' }));
+    const next = [...current, ...added.map(({ id, displayName }) => ({ id, who: displayName, role: 'Reader' }))];
     saved.set(key, next);
     assignments.set(key, next);
     changed.update((list) => [...list.filter((item) => keyOf(item.owner, item.type, item.id) !== key), { owner: context.owner, type: context.type, id: context.id, count: next.length }]);
   };
 
   // The card other applications embed. `embedder` is filled in by the portal, so it can be trusted.
-  ext.partial('/resources/:type/:id/assignments', ({ params, embedder }) => {
+  ext.partial('/resources/:type/:id/assignments', async ({ params, embedder }) => {
     // Nothing to show, and why. The portal draws it in the embedding page, in its own way.
     if (params.id === 'logs') return { status: 'forbidden', message: 'Only an owner can see who has access to “logs”.' };
+    // Not every portal has a directory to pick from.
+    const canAsk = await ext.portal.supports.ask(lookupIdentities);
     return () => ui.card({ title: 'Role assignments', context: { owner: embedder, type: params.type, id: params.id } }, [
       ui.text({ variant: 'muted', text: `For ${params.type} “${params.id}”, shown inside “${embedder}”.` }),
       ui.table({
@@ -49,7 +56,7 @@ async function main(ext: SduxExtension) {
         ],
         rows: assignments.get(keyOf(embedder, params.type, params.id)),
       }),
-      ui.button({ id: 'add-reader', label: 'Add a reader', onClick: ext.action(addReader) }),
+      ...(canAsk ? [ui.button({ id: 'add-people', label: 'Add people', onClick: ext.action(addPeople) })] : []),
     ]);
   });
 

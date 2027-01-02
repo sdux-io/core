@@ -28,7 +28,7 @@ afterEach(async () => {
 describe('resolvePreview', () => {
   it('needs nothing but a script', () => {
     const preview = resolvePreview({ cwd: dir, script: 'dist/extension.js' });
-    expect(preview).toEqual({ extensions: [{ id: 'extension', script: join(dir, 'dist/extension.js') }], methods: {}, metadata: {}, tokens: {}, port: 5170 });
+    expect(preview).toEqual({ extensions: [{ id: 'extension', script: join(dir, 'dist/extension.js') }], methods: {}, asks: {}, metadata: {}, tokens: {}, port: 5170 });
   });
 
   it('names the extension after its package', () => {
@@ -47,6 +47,7 @@ describe('resolvePreview', () => {
       manifest: { name: 'Billing', network: ['https://api.example.com'] },
       extensions: [{ id: 'customers', script: 'other/dist/extension.js', manifest: { mount: '/people' } }],
       methods: { 'portal.getUser': { name: 'Ada' } },
+      asks: { pickColour: { answers: { Red: 'red' } } },
       metadata: { theme: 'dark' },
       tokens: { api: { audience: 'api://billing' } },
       port: 6000,
@@ -57,6 +58,7 @@ describe('resolvePreview', () => {
         { id: 'customers', script: join(dir, 'other/dist/extension.js'), manifest: { mount: '/people' } },
       ],
       methods: { 'portal.getUser': { name: 'Ada' } },
+      asks: { pickColour: { answers: { Red: 'red' } } },
       metadata: { theme: 'dark' },
       tokens: { api: { audience: 'api://billing' } },
       port: 6000,
@@ -81,6 +83,8 @@ describe('resolvePreview', () => {
     expect(() => resolvePreview({ cwd: dir })).toThrow(/Two extensions are called "billing"/);
     config({ script: 'dist/extension.js', extensions: [{ id: 'customers' }] });
     expect(() => resolvePreview({ cwd: dir })).toThrow(/extensions\[0\] needs an "id" and a "script"/);
+    config({ script: 'dist/extension.js', asks: { pickColour: ['red'] } });
+    expect(() => resolvePreview({ cwd: dir })).toThrow(/asks\["pickColour"\] needs "answers"/);
     write('sdux.dev.json', '{ nope');
     expect(() => resolvePreview({ cwd: dir, script: 'dist/extension.js' })).toThrow(/not valid JSON/);
   });
@@ -130,7 +134,7 @@ describe('startPreview', () => {
       expect(await page.text()).toContain('id="root"');
     }
     expect(await (await fetch(`${preview.url}/_sdux/portal.js`)).text()).toBe('/* portal */');
-    expect(await (await fetch(`${preview.url}/_sdux/preview.json`)).json()).toEqual({ methods: { 'portal.getUser': { name: 'Ada' } }, metadata: {}, tokens: {}, home: 'billing' });
+    expect(await (await fetch(`${preview.url}/_sdux/preview.json`)).json()).toEqual({ methods: { 'portal.getUser': { name: 'Ada' } }, asks: {}, metadata: {}, tokens: {}, home: 'billing' });
   });
 
   it('tells whoever is listening when the script is rebuilt', async () => {

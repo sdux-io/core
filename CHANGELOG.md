@@ -11,6 +11,9 @@ packages are released together under one version.
   the result, checked against a contract both share (`defineAsk`). There is no
   timeout, and `ext.portal.supports.ask(…)` says what a portal answers. See
   [asks](docs/asks.md).
+- **`@sduxio/react`**: `createAnswers()` answers asks with ordinary components.
+- **`@sduxio/dev`**: `asks` in `sdux.dev.json` gives the preview a stand-in for
+  the real portal's pickers, with sample answers to choose from.
 - **`@sduxio/testing`**: `asks` in the options, and `portal.ask()` to answer
   or dismiss one. **`@sduxio/devtools`** shows asks, without their answers.
 - **Links between extensions, without the manifest.** A route can be given a
