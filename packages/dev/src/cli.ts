@@ -31,6 +31,7 @@ methods and pickers answer, and other extensions to load beside yours:
     "manifest": { "name": "Billing", "network": ["https://api.example.com"] },
     "methods": { "portal.getUser": { "name": "Ada" } },
     "asks": { "lookupIdentities": { "answers": { "One person": [{ "id": "1" }] } } },
+    "identities": [{ "id": "1", "displayName": "Ada Lovelace" }],
     "extensions": [{ "id": "customers", "script": "../customers/dist/extension.js" }]
   }
 

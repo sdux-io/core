@@ -1,4 +1,4 @@
-import { standardDefinitions } from '@sduxio/components';
+import { optional, standardDefinitions } from '@sduxio/components';
 import type { AnyComponentDefinition } from '@sduxio/core';
 import { createHost, createIframeConnector, createProfiles, fetchRegistry, type RegistryChanges, type SduxHost, type SduxProfiles, type TokenGrant, type TokenRequest } from '@sduxio/core/host';
 import { badge } from './components';
@@ -101,7 +101,8 @@ export function createExampleHost(extra: AnyComponentDefinition[] = []): SduxHos
     surfaces: ['main'],
     connector: createIframeConnector(nonce ? { nonce } : {}),
     // The contracts this portal offers. The host checks every node an extension sends against them.
-    components: [...standardDefinitions, badge, ...extra],
+    // The identity input is one a portal may leave out; both of these have a directory to search, and draw it.
+    components: [...standardDefinitions, optional.identityInput, badge, ...extra],
     metadata: { theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light', locale: navigator.language },
     // Short intervals so the "Hang" demo resolves quickly; the defaults are far more relaxed.
     heartbeat: { intervalMs: 1_500, timeoutMs: 1_000, maxMissed: 2 },

@@ -18,6 +18,16 @@ packages are released together under one version.
   and both must allow it. `supports.ask(…)` says whether it can be asked. A
   portal that draws overlays needs no change, but should draw an overlay's
   `title` again when it changes. See [asks](docs/asks.md#asking-another-extension).
+- **A form field for people and groups**, `ui.identityInput`, drawn and searched
+  by the portal, so an extension needs no access to the directory and no
+  dialog. It is the first optional control: `optional.identityInput` in
+  `@sduxio/components`, which a portal adds to `standardDefinitions` if it has a
+  directory, and extensions check for with `ext.supports`. `@sduxio/react` has
+  `createIdentityInput({ search, lookup })`, `identityInputConformance` checks any
+  other, and `identities` in `sdux.dev.json` puts people in the preview. See
+  [forms](docs/forms.md#people-and-groups).
+- **`@sduxio/react`**: `useSduxField` outside a form keeps what the user entered
+  when the extension renders again with an equal list or object as the value.
 - **`@sduxio/react`**: `createAnswers()` answers asks with ordinary components.
 - **`@sduxio/dev`**: `asks` in `sdux.dev.json` gives the preview a stand-in for
   the real portal's pickers, with sample answers to choose from.

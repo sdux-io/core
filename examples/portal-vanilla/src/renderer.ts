@@ -1,5 +1,6 @@
 import { isAction, isSafeUrl, type Json, type SduxAction, type SduxNode } from '@sduxio/core';
 import { FormController, createComponentRegistry, type ComponentCatalog } from '@sduxio/core/host';
+import { identityInput } from './identity-input';
 
 /**
  * A minimal DOM implementation of the standard component contracts.
@@ -445,6 +446,17 @@ export const components = createComponentRegistry<Component>({
     }
     return root;
   },
+
+  // Optional in the standard vocabulary. This portal has a directory, so it offers it.
+  'sdux.identity-input': (node, context) =>
+    identityInput(node, {
+      controller: context.form?.controller,
+      onRefresh: (refresh) => context.form?.refreshers.push(refresh),
+      changed: (event) => {
+        const target = action(node.props?.onChange);
+        if (target) void context.invoke(target, event).catch(() => {});
+      },
+    }),
 
   // This portal's own component, defined in portal-shared/components.ts.
   'acme.badge': (node) => el('span', `badge ${str(node.props?.tone, 'neutral')}`, str(node.props?.text)),

@@ -102,6 +102,9 @@ The example portals answer `lookupIdentities` for the same extension, one with
 [an aside in plain DOM](../examples/portal-vanilla/src/identities.ts). The
 contract is [theirs](../examples/portal-shared/asks.ts), to copy and change.
 
+For people chosen as part of a form there is also a field, with no dialog: see
+[forms.md](forms.md#people-and-groups).
+
 While writing an extension, `sdux-dev` can stand in for a portal's picker: see
 [preview.md](preview.md#pickers).
 

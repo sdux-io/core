@@ -73,6 +73,7 @@ Everything else is optional and goes in `sdux.dev.json`, next to
       }
     }
   },
+  "identities": [{ "id": "u1", "displayName": "Ada Lovelace" }, { "id": "g1", "displayName": "Auditors", "kind": "group" }],
   "metadata": { "theme": "dark" },
   "tokens": { "api": { "audience": "api://billing", "scopes": ["read"] } },
   "extensions": [
@@ -88,6 +89,7 @@ Everything else is optional and goes in `sdux.dev.json`, next to
 | `manifest` | The rest of its [manifest](lifecycle.md): `name`, `mount`, `network`, `resources`, `requires`, `permits`, `methods`, `tokens`. Not `script` or `integrity`: the preview fills those in. |
 | `methods` | What each portal method answers. The answer is fixed: the value is returned to every call. |
 | `asks` | What the portal can be [asked](asks.md) for, with sample answers. See [below](#pickers). |
+| `identities` | Who can be found in an [identity input](forms.md#people-and-groups). Leave it out to see what your extension does in a portal that does not offer one. |
 | `metadata` | What the portal hands every extension. `theme` and `locale` come from the browser unless given here. |
 | `tokens` | Token resources the portal offers. The tokens issued are unsigned and prove nothing; they let an extension that asks for one carry on. |
 | `extensions` | Others to load beside it, for when yours embeds, calls or links to them. Each has an `id`, a `script` and optionally a `manifest`. |

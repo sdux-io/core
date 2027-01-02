@@ -1,8 +1,8 @@
-import { standardDefinitions } from '@sduxio/components';
+import { optional, standardDefinitions } from '@sduxio/components';
 import { defineAsk, type ExtensionLink, type Json, type JsonSchema, type OutcomeStatus } from '@sduxio/core';
 import { applyRegistry, createHost, fetchRegistry, type OverlayState, type RouteCrumb, type SduxHost, type TokenGrant, type TokenRequest } from '@sduxio/core/host';
 import { SduxDevtools } from '@sduxio/devtools/react';
-import { createAnswers, SduxOverlayContent, SduxProvider, SduxSurface, useSduxEvent, useSduxExtensions, useSduxHistory, useSduxHost, useSduxNavigate, useSduxOverlays, useSduxRoute, type SduxAnswerProps } from '@sduxio/react';
+import { createAnswers, createIdentityInput, standardComponents, SduxOverlayContent, SduxProvider, SduxSurface, useSduxEvent, useSduxExtensions, useSduxHistory, useSduxHost, useSduxNavigate, useSduxOverlays, useSduxRoute, type IdentityKind, type SduxAnswerProps, type SduxComponents } from '@sduxio/react';
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
@@ -15,6 +15,7 @@ import { createRoot } from 'react-dom/client';
 interface PreviewSettings {
   methods: Record<string, Json>;
   asks: Record<string, { answers: Record<string, Json>; params?: JsonSchema; result?: JsonSchema; version?: number }>;
+  identities: { id: string; displayName: string; kind?: IdentityKind }[];
   metadata: Record<string, Json>;
   tokens: Record<string, { audience: string; scopes?: string[] }>;
   home: string;
@@ -55,7 +56,19 @@ function describeOutcome(host: SduxHost, route: { url?: string; status?: Outcome
   return { kind: status, title: 'Page not found', text: `Nothing lives at ${url}: no extension owns it, or its owner has no such route.`, message, retry: false };
 }
 
-function App({ host, settings, startup }: { host: SduxHost; settings: PreviewSettings; startup: string[] }) {
+/** The standard components, and a field for people over those in the config. */
+function componentsFor({ identities }: PreviewSettings): SduxComponents {
+  const people = identities.map((each) => ({ kind: 'user' as const, ...each }));
+  return {
+    ...standardComponents,
+    'sdux.identity-input': createIdentityInput({
+      search: async (text, { kinds }) => people.filter((each) => (kinds ?? [each.kind]).includes(each.kind) && each.displayName.toLowerCase().includes(text.toLowerCase())),
+      lookup: async (ids) => people.filter((each) => ids.includes(each.id)),
+    }),
+  };
+}
+
+function App({ host, settings, startup, components }: { host: SduxHost; settings: PreviewSettings; startup: string[]; components: SduxComponents }) {
   const router = useSduxHistory(host);
   const [problems, setProblems] = useState<Problem[]>(() => startup.map((text, key) => ({ key, who: 'registry', text })));
   const next = useRef(startup.length);
@@ -74,7 +87,7 @@ function App({ host, settings, startup }: { host: SduxHost; settings: PreviewSet
   }, [host]);
 
   return (
-    <SduxProvider host={host} router={router} onActionError={({ error }) => report('action', error.message)}>
+    <SduxProvider host={host} components={components} router={router} onActionError={({ error }) => report('action', error.message)}>
       <Topbar href={(url) => router?.href(url) ?? url} />
       <div className="shell">
         <Nav home={settings.home} />
@@ -326,7 +339,7 @@ async function start(): Promise<void> {
   const settings = (await (await fetch('/_sdux/preview.json')).json()) as PreviewSettings;
   const host = createHost({
     surfaces: ['main'],
-    components: standardDefinitions,
+    components: settings.identities.length === 0 ? standardDefinitions : [...standardDefinitions, optional.identityInput],
     metadata: { theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light', locale: navigator.language, ...settings.metadata },
     overlays: { dialog: true, aside: true },
     ...(Object.keys(settings.tokens).length === 0 ? {} : { tokens: { resources: settings.tokens, acquire: demoToken } }),
@@ -343,7 +356,7 @@ async function start(): Promise<void> {
   }
   startup.push(...(await sync(host).catch((error: Error) => [error.message])));
   Object.assign(window, { sduxHost: host });
-  createRoot(document.getElementById('root')!).render(<App host={host} settings={settings} startup={startup} />);
+  createRoot(document.getElementById('root')!).render(<App host={host} settings={settings} startup={startup} components={componentsFor(settings)} />);
 }
 
 void start();

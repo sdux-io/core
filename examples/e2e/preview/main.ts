@@ -1,4 +1,4 @@
-import { ui } from '@sduxio/components';
+import { ui, type Identity } from '@sduxio/components';
 import { defineAsk } from '@sduxio/core';
 import { connect, type SduxExtension } from '@sduxio/core/extension';
 
@@ -14,6 +14,7 @@ async function main(ext: SduxExtension) {
     const { dismissed, value } = await ext.portal.ask(pickColour, { current: 'green' });
     if (!dismissed) await ext.notify(`Picked ${value}`);
   };
+  const choose = ({ value }: { value: Identity[] }) => ext.notify(`Chose ${value.map(({ displayName }) => displayName).join()}`);
   const page = async (extra: string) => {
     const user = (await ext.call('portal.getUser')) as { name: string };
     await ext.render(
@@ -22,6 +23,7 @@ async function main(ext: SduxExtension) {
         ui.heading({ text: `${__GREETING__}, ${user.name}`, level: 1 }),
         ui.text({ text: extra }),
         ui.link({ text: 'Details', href: 'details' }),
+        ...(ext.supports('sdux.identity-input') ? [ui.identityInput({ name: 'owner', label: 'Owner', onChange: ext.action(choose) })] : []),
         ui.button({ label: 'Pick a colour', onClick: ext.action(pick) }),
         ui.button({ label: 'Break a rule', onClick: ext.action(() => ext.render('main', ui.link({ text: 'x', href: 'javascript:alert(1)' })).catch(() => undefined)) }),
       ]),

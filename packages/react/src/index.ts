@@ -23,3 +23,5 @@ export type { ActionFailure, FormBinding, SduxComponent, SduxComponentProps, Sdu
 export type { SduxExtensionInfo, SduxRouteState } from './store';
 export { createAnswers } from './answers';
 export type { SduxAnswerProps, SduxAnswers } from './answers';
+export { createIdentityInput } from './identity';
+export type { DirectoryIdentity, IdentityDirectory, IdentityKind } from './identity';
