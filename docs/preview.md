@@ -86,7 +86,7 @@ Everything else is optional and goes in `sdux.dev.json`, next to
 | Key | Meaning |
 | --- | --- |
 | `id`, `script` | The extension and its built file. The command line wins over these. |
-| `manifest` | The rest of its [manifest](lifecycle.md): `name`, `mount`, `network`, `resources`, `requires`, `permits`, `methods`, `tokens`. Not `script` or `integrity`: the preview fills those in. |
+| `manifest` | The rest of its [manifest](lifecycle.md): `name`, `mount`, `network`, `requires`, `permits`, `methods`, `tokens`. Not `script` or `integrity`: the preview fills those in. |
 | `methods` | What each portal method answers. The answer is fixed: the value is returned to every call. |
 | `asks` | What the portal can be [asked](asks.md) for, with sample answers. See [below](#pickers). |
 | `identities` | Who can be found in an [identity input](forms.md#people-and-groups). Leave it out to see what your extension does in a portal that does not offer one. |

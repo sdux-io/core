@@ -33,7 +33,7 @@ bindHistory(host);
 
 | Import | Contents |
 | --- | --- |
-| `@sduxio/core` | Protocol types, tree schema and validation, `defineComponent`, `defineMethod` |
+| `@sduxio/core` | Protocol types, tree schema and validation, `defineComponent`, `defineMethod`, `defineAsk` |
 | `@sduxio/core/host` | `createHost`, manifests, the registry document, `FormController`, `bindHistory` |
 | `@sduxio/core/extension` | `connect`, `h` / `builder`, route patterns |
 | `@sduxio/core/testing` | For portal authors: `conformance`, to check a renderer against component contracts |

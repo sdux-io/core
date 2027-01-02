@@ -35,8 +35,8 @@ A small **SDUX** button appears in the corner and opens the panel
 - **Messages**: each call across the boundary, with params, result or error,
   and timing.
 - **Surfaces**: the tree on each surface and in each overlay.
-- **Portal**: the surfaces, components, methods, overlays, channel protocols
-  and token resources the portal offers.
+- **Portal**: the surfaces, components, methods, asks, overlays, channel
+  protocols and token resources the portal offers.
 
 `createInspector(host)` gives the same record without the UI, for a tool of
 your own.
