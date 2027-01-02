@@ -9,7 +9,7 @@ export interface PreviewExtension {
   id: string;
   /** Its built script: one bundled file. */
   script: string;
-  /** The rest of its manifest: name, mount, resources, network, requires, permits, methods, tokens. */
+  /** The rest of its manifest: name, mount, network, requires, permits, methods, tokens. */
   manifest?: PreviewManifest;
 }
 

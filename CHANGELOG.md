@@ -3,8 +3,30 @@
 What changed for someone using the packages, newest first. All `@sduxio/*`
 packages are released together under one version.
 
-## Unreleased
+## 0.3.0
 
+- **Breaking: named links replace resource types.** `resources` in a manifest is
+  refused, and `resourceLink`, `host.resolveResource` and
+  `host.resourceTypes` are gone. Name the routes instead, as below; a view becomes a
+  name of its own, such as `account.access`. In the portal use
+  `host.findLink`. `LinkTarget` gains `pending`, and `missing` carries `link`
+  and `reason` in place of `resource`, as `link` does in route outcomes.
+- **Links that lead nowhere are drawn as text**, by `@sduxio/react` and in the
+  conformance suite, rather than as links to a not-found page. A portal with
+  its own `sdux.link` has to draw `pending` and `missing` links as text, and
+  redraw on the new `links` event.
+- **A partial of an extension that is not in the portal no longer fails the
+  page.** Its slot is `notFound` and the rest is drawn; the slot is filled when
+  the extension is registered. Before, `ext.render` was rejected, so code that
+  caught that to show something else should ask `supports.partial` instead. An
+  embed the manifests do not allow is still refused.
+- **Links between extensions, without the manifest.** A route can be given a
+  name where it is registered: `ext.route('/tickets/:id', show, { link: 'ticket' })`.
+  Any extension can link to it with any number of values,
+  `ext.extension('ticketing').link('ticket', { id })`, and can ask first:
+  `exists()`, `supports.link('ticket')` and `onChange(…)`. The host asks an
+  extension for its links when they are first wanted, which starts it.
+  See [routing](docs/routing.md#links-to-other-extensions).
 - **Asking the portal.** An extension can ask for something only the user can
   answer, and wait: `await ext.portal.ask(lookupIdentities, { multiple: true })`.
   The portal shows its own picker (`host.answer`) and the extension gets only
@@ -33,34 +55,10 @@ packages are released together under one version.
   the real portal's pickers, with sample answers to choose from.
 - **`@sduxio/testing`**: `asks` in the options, and `portal.ask()` to answer
   or dismiss one. **`@sduxio/devtools`** shows asks, without their answers.
-- **Links between extensions, without the manifest.** A route can be given a
-  name where it is registered: `ext.route('/tickets/:id', show, { link: 'ticket' })`.
-  Any extension can link to it with any number of values,
-  `ext.extension('ticketing').link('ticket', { id })`, and can ask first:
-  `exists()`, `supports.link('ticket')` and `onChange(…)`. The host asks an
-  extension for its links when they are first wanted, which starts it.
-  See [routing](docs/routing.md#links-to-other-extensions).
-- **Breaking: this replaces resource types.** `resources` in a manifest is
-  refused, and `resourceLink`, `host.resolveResource` and
-  `host.resourceTypes` are gone. Name the routes instead; a view becomes a
-  name of its own, such as `account.access`. In the portal use
-  `host.findLink`. `LinkTarget` gains `pending`, and `missing` carries `link`
-  and `reason` in place of `resource`, as `link` does in route outcomes.
-- **Links that lead nowhere are drawn as text**, by `@sduxio/react` and in the
-  conformance suite, rather than as links to a not-found page. A portal with
-  its own `sdux.link` has to draw `pending` and `missing` links as text, and
-  redraw on the new `links` event.
-
 - **Asking what else an extension may use of another.**
   `ext.extension('billing').supports.method('total')` and
   `.supports.partial('/customers/42/card')` say whether both manifests allow it
   now. They start nothing.
-- **A partial of an extension that is not in the portal no longer fails the
-  page.** Its slot is `notFound` and the rest is drawn; the slot is filled when
-  the extension is registered. Before, `ext.render` was rejected, so code that
-  caught that to show something else should ask `supports.partial` instead. An
-  embed the manifests do not allow is still refused.
-
 - **Portals with a strict Content-Security-Policy.** `createIframeConnector`
   takes the `nonce` of the portal page's own `script-src`. The page that
   starts an extension's script inherits the portal's policy, so without this
