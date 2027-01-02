@@ -33,7 +33,7 @@ async function main() {
     });
   await bundle('Hello');
   await writeFile(join(dir, 'package.json'), JSON.stringify({ name: '@acme/Fixture_UI' }));
-  await writeFile(join(dir, 'sdux.dev.json'), JSON.stringify({ script: 'dist/extension.js', manifest: { name: 'Fixture' }, methods: { 'portal.getUser': { name: 'Ada' } }, asks: { pickColour: { answers: { Red: 'red', Blue: 'blue' } } }, port: Number(process.env.PREVIEW_PORT ?? 5198) }));
+  await writeFile(join(dir, 'sdux.dev.json'), JSON.stringify({ script: 'dist/extension.js', manifest: { name: 'Fixture' }, methods: { 'portal.getUser': { name: 'Ada' } }, asks: { pickColour: { answers: { Red: 'red', Blue: 'blue' } } }, identities: [{ id: 'u1', displayName: 'Ada Lovelace' }, { id: 'u2', displayName: 'Grace Hopper' }], port: Number(process.env.PREVIEW_PORT ?? 5198) }));
 
   const preview = resolvePreview({ cwd: dir });
   const server = await startPreview(preview);
@@ -87,6 +87,12 @@ async function main() {
       await picker.getByRole('button', { name: 'Blue' }).click();
       await picker.waitFor({ state: 'detached' });
       await page.locator('.toast', { hasText: 'Picked blue' }).waitFor();
+    });
+
+    await step('a field for people finds those in the config', async () => {
+      await view.getByRole('combobox', { name: 'Owner' }).fill('gra');
+      await view.getByRole('option', { name: 'Grace Hopper' }).click();
+      await page.locator('.toast', { hasText: 'Chose Grace Hopper' }).waitFor();
     });
 
     await step('what the portal refuses is shown on the page', async () => {

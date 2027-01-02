@@ -1,6 +1,6 @@
 import type { SduxNode } from '@sduxio/core';
 import { builder, type BuilderProps, type Children } from '@sduxio/core/extension';
-import { standard } from './definitions';
+import { optional, standard } from './definitions';
 import type { StandardComponents } from './types';
 
 const tab = builder(standard.tab);
@@ -33,5 +33,7 @@ export const ui = {
   status: builder(standard.status),
   /** Embed another extension's partial. Give it an `id` so it survives re-renders. */
   partial: builder(standard.partial),
+  /** People, groups and services from the portal's directory. Optional: check `ext.supports('sdux.identity-input')` first. */
+  identityInput: builder(optional.identityInput),
   divider: (): SduxNode => ({ type: standard.divider.type }),
 };

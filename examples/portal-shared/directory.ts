@@ -33,3 +33,8 @@ export async function startingIds({ selected = [], kinds, multiple }: LookupPara
   const possible = (await searchDirectory('', kinds)).map(({ id }) => id).filter((id) => selected.includes(id));
   return new Set(multiple ? possible : possible.slice(0, 1));
 }
+
+/** Who these ids are, so the portal can show its user the people an extension named. Not for passing on. */
+export async function lookupPeople(ids: readonly string[]): Promise<DirectoryEntry[]> {
+  return entries.filter(({ id }) => ids.includes(id));
+}

@@ -166,3 +166,13 @@ aside.overlay { position: fixed; top: 43px; right: 0; bottom: 0; width: min(380p
 .picker { display: grid; gap: 12px; }
 .picker-list { display: grid; gap: 8px; align-content: start; min-height: 160px; max-height: 50vh; overflow: auto; }
 .picker-actions { display: flex; justify-content: flex-end; gap: 8px; }
+/* A field for people, and the list of those who match. */
+.identity-chosen { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; padding: 0; list-style: none; }
+.identity-chosen[hidden] { display: none; }
+.identity-chosen li { display: flex; align-items: center; gap: 4px; padding: 2px 4px 2px 10px; border: 1px solid var(--border); border-radius: 999px; }
+.identity-chosen button { padding: 0 6px; border: 0; background: none; color: var(--muted); }
+.identity-search { position: relative; display: grid; }
+.identity-list { position: absolute; z-index: 5; top: 100%; left: 0; right: 0; max-height: 240px; overflow: auto; margin-top: 4px; padding: 6px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); }
+.identity-list [role="option"] { padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+.identity-list [role="option"]:hover, .identity-list [role="option"][aria-selected="true"] { background: var(--info); }
+.identity-list [role="status"]:not(:empty) { padding: 6px 8px; }

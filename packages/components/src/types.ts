@@ -1,5 +1,5 @@
 import type { PropsOf } from '@sduxio/core';
-import type { standard } from './definitions';
+import type { optional, standard } from './definitions';
 
 /**
  * The standard component vocabulary: the props of each type, read from the
@@ -47,3 +47,12 @@ export type StandardComponents = {
 };
 
 export type StandardComponentType = keyof StandardComponents;
+
+/** The controls a portal may leave out: see `optional`. */
+export type OptionalComponents = {
+  /** `onChange` event: `{ value: Identity[] }`. Inside a form its value is the same list, and unset when nobody is chosen. */
+  'sdux.identity-input': PropsOf<typeof optional.identityInput>;
+};
+
+/** One of those an `sdux.identity-input` holds. Whoever the user chose has all three; whoever the extension supplied has what it supplied. */
+export type Identity = NonNullable<OptionalComponents['sdux.identity-input']['value']>[number];

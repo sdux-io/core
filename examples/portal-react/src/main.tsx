@@ -1,5 +1,6 @@
 import type { OverlayState, RouteCrumb } from '@sduxio/core/host';
 import {
+  createIdentityInput,
   SduxOverlayContent,
   SduxProvider,
   SduxSurface,
@@ -18,6 +19,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import { lookupIdentities } from '../../portal-shared/asks';
 import { richText } from '../../portal-shared/components';
+import { lookupPeople, searchDirectory } from '../../portal-shared/directory';
 import { createExampleHost, listApplications, offDefault, profilesOf, setApplication, syncRegistry, type Application } from '../../portal-shared/host';
 import { describeOutcome } from '../../portal-shared/outcome';
 import { RichText } from './editor';
@@ -36,7 +38,9 @@ const Badge: SduxComponent = ({ node, root }) => (
     {String(node.props?.text ?? '')}
   </span>
 );
-const components = { ...standardComponents, 'acme.badge': Badge, 'acme.rich-text': RichText };
+// A form field for people. It searches the same directory as the picker below, and extensions see neither.
+const IdentityInput = createIdentityInput({ search: (text, { kinds }) => searchDirectory(text, kinds && [...kinds]), lookup: lookupPeople });
+const components = { ...standardComponents, 'sdux.identity-input': IdentityInput, 'acme.badge': Badge, 'acme.rich-text': RichText };
 // This portal has a rich-text editor, so it offers that contract too. The plain-DOM portal does not.
 const host = createExampleHost([richText]);
 // An extension that wants people asks for them. The user picks, here in the portal, and the extension gets only those.

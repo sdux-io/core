@@ -3,13 +3,13 @@ import { connect, type SduxExtension } from '@sduxio/core/extension';
 import { createHost, FormController, type SduxHost } from '@sduxio/core/host';
 import { createMemoryConnector } from '@sduxio/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { standard, standardDefinitions, STANDARD_COMPONENT_TYPES, ui } from '../src';
+import { optional, standard, standardDefinitions, STANDARD_COMPONENT_TYPES, ui } from '../src';
 
 describe('the standard vocabulary', () => {
   it('has a definition and a builder for every type', () => {
     expect(STANDARD_COMPONENT_TYPES).toHaveLength(19);
     expect(new Set(STANDARD_COMPONENT_TYPES).size).toBe(19);
-    expect(Object.keys(ui).sort()).toEqual(Object.keys(standard).sort());
+    expect(Object.keys(ui).sort()).toEqual([...Object.keys(standard), ...Object.keys(optional)].sort());
     for (const type of STANDARD_COMPONENT_TYPES) expect(type.startsWith('sdux.')).toBe(true);
   });
 
@@ -49,6 +49,15 @@ describe('the standard vocabulary', () => {
     expect(problem({ type: 'sdux.text', props: { text: 'x' }, children: [ui.divider()] })).toMatch(/sdux.text: takes no children/);
     expect(problem(ui.tabs({}, [ui.text({ text: 'not a tab' })]))).toMatch(/sdux.tabs: cannot contain "sdux.text"; its children must be sdux.tab/);
     expect(problem({ type: 'sdux.partial', props: { extension: 'crm' } })).toMatch(/sdux.partial: prop "route" is required/);
+  });
+
+  it('keeps optional controls apart, so that a portal does not offer one it cannot draw', () => {
+    const types = Object.values(optional).map(({ type }) => type);
+    expect(types).toEqual(['sdux.identity-input']);
+    for (const type of types) expect(STANDARD_COMPONENT_TYPES).not.toContain(type);
+    const catalog = new ComponentCatalog([...standardDefinitions, optional.identityInput]);
+    catalog.check(ui.identityInput({ name: 'owners', multiple: true, kinds: ['user'], value: [{ id: 'u-1' }] }));
+    expect(() => catalog.check({ type: 'sdux.identity-input', props: { name: 'owners', value: ['u-1'] } })).toThrow(/prop "value.0"/);
   });
 
   it('tells a form where each field keeps its value', () => {

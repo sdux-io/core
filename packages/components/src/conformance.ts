@@ -1,6 +1,7 @@
 import { jsonEqual, type Json, type SduxNode } from '@sduxio/core';
 import type { ConformanceCase, ConformanceContext } from '@sduxio/core/testing';
 import { ui } from './builders';
+import type { Identity } from './types';
 
 /**
  * What a renderer must do to honour the standard vocabulary, as cases for the
@@ -380,3 +381,107 @@ export const standardConformance: ConformanceCase[] = [
     t.check(t.text('before') === 'Before' && t.text('after') === 'After', 'the nodes either side of an empty partial should still be drawn');
   }),
 ];
+
+/** What `identityInputConformance` needs to know about the renderer it is checking. */
+export interface IdentityInputSubject {
+  /** Two users the renderer's directory has, exactly as choosing them gives them. */
+  identities: readonly [Required<Identity>, Required<Identity>];
+  /**
+   * Choose somebody, as the user would. Default: type their name into the
+   * `input` and click the `[role="option"]` with that name once it is there.
+   */
+  pick?(element: Element, identity: Required<Identity>): void | Promise<void>;
+  /** Take somebody out again. Default: click the `button` whose label (`aria-label`, or else its text) has their name in it. */
+  remove?(element: Element, identity: Required<Identity>): void | Promise<void>;
+}
+
+/**
+ * Cases for a portal that offers `optional.identityInput`. Have the renderer
+ * use a directory of the test's own, and name two of the users in it.
+ */
+export function identityInputConformance({ identities: [first, second], pick, remove }: IdentityInputSubject): ConformanceCase[] {
+  const choose = async (t: ConformanceContext, id: string, who: Required<Identity>) => {
+    if (pick) return void (await pick(t.node(id), who));
+    const input = t.node(id).querySelector('input');
+    t.check(input, 'found no input to search with; if this renderer draws it another way, pass `pick`');
+    const view = input!.ownerDocument.defaultView!;
+    input!.focus();
+    // Through the element's own setter, as typing does, so a framework that tracks the value notices.
+    Object.getOwnPropertyDescriptor(view.HTMLInputElement.prototype, 'value')!.set!.call(input, who.displayName);
+    input!.dispatchEvent(new view.Event('input', { bubbles: true }));
+    const option = () => [...t.node(id).querySelectorAll<HTMLElement>('[role="option"]')].find((each) => each.textContent?.includes(who.displayName));
+    await t.eventually(() => option() !== undefined, `searching for ${show(who.displayName)} should offer them as an option; if this renderer draws it another way, pass \`pick\``);
+    option()!.click();
+    await t.settle();
+  };
+  const takeOut = async (t: ConformanceContext, id: string, who: Required<Identity>) => {
+    if (remove) return void (await remove(t.node(id), who));
+    const button = [...t.node(id).querySelectorAll('button')].find((each) => (each.getAttribute('aria-label') ?? each.textContent ?? '').includes(who.displayName));
+    t.check(button, `found no button to take ${show(who.displayName)} out with; if this renderer draws it another way, pass \`remove\``);
+    button!.click();
+    await t.settle();
+  };
+  const shows = (t: ConformanceContext, id: string, who: Required<Identity>) =>
+    t.eventually(() => t.text(id).includes(who.displayName), `expected to find ${show(who.displayName)} among those chosen`);
+
+  return [
+    test('sdux.identity-input shows its label, as text', async (t) => {
+      await t.render(ui.stack({}, [ui.identityInput({ id: 'owners', name: 'owners', label: MARKUP })]));
+      t.check(t.text('owners').includes(MARKUP), `the label should be showing as written; the field reads ${show(t.text('owners'))}`);
+    }),
+
+    test('sdux.identity-input shows people by the name its directory has, whatever the extension calls them', async (t) => {
+      await t.render(ui.stack({}, [ui.identityInput({ id: 'owners', name: 'owners', label: 'Owners', value: [{ id: first.id, displayName: 'Somebody else' }] })]));
+      await shows(t, 'owners', first);
+      t.check(!t.text('owners').includes('Somebody else'), 'the extension’s own name for somebody was shown, so it could pass one person off as another');
+    }),
+
+    test('sdux.identity-input reports whom the user chose, and when they are taken out', async (t) => {
+      await t.render(ui.stack({}, [ui.identityInput({ id: 'owners', name: 'owners', label: 'Owners', multiple: true, onChange: t.action('changed') })]));
+      await choose(t, 'owners', first);
+      let event = await t.fired('changed');
+      t.check(jsonEqual(event, { value: [first] }), `the event should be ${show({ value: [first] })}, with nothing else from the directory, not ${show(event)}`);
+      await choose(t, 'owners', second);
+      event = await t.fired('changed', 2);
+      t.check(jsonEqual(event, { value: [first, second] }), `the event should be ${show({ value: [first, second] })}, not ${show(event)}`);
+      await takeOut(t, 'owners', first);
+      event = await t.fired('changed', 3);
+      t.check(jsonEqual(event, { value: [second] }), `the event should be ${show({ value: [second] })}, not ${show(event)}`);
+    }),
+
+    test('sdux.identity-input holds one at a time, unless told otherwise', async (t) => {
+      await t.render(ui.stack({}, [ui.form({ id: 'form', onSubmit: t.action('submitted') }, [ui.identityInput({ id: 'owner', name: 'owner', label: 'Owner' })])]));
+      await choose(t, 'owner', first);
+      await choose(t, 'owner', second);
+      await t.driver.submit(t.node('form'));
+      const event = await t.fired('submitted');
+      t.check(jsonEqual(event, { values: { owner: [second] } }), `the event should be ${show({ values: { owner: [second] } })}, not ${show(event)}`);
+    }),
+
+    test('sdux.identity-input does not tell the extension the name of an id it supplied', async (t) => {
+      await t.render(
+        ui.stack({}, [ui.form({ id: 'form', onSubmit: t.action('submitted') }, [ui.identityInput({ id: 'owners', name: 'owners', label: 'Owners', multiple: true, value: [{ id: first.id }] })])]),
+      );
+      await shows(t, 'owners', first);
+      await choose(t, 'owners', second);
+      await t.driver.submit(t.node('form'));
+      const event = await t.fired('submitted');
+      const values = { owners: [{ id: first.id }, second] };
+      t.check(jsonEqual(event, { values }), `those the extension supplied should go back as they came: expected ${show({ values })}, not ${show(event)}`);
+    }),
+
+    test('sdux.identity-input with nobody in it is a field not filled in', async (t) => {
+      const schema = { type: 'object', required: ['owner'] };
+      await t.render(ui.stack({}, [ui.form({ id: 'form', schema, onSubmit: t.action('submitted') }, [ui.identityInput({ id: 'owner', name: 'owner', label: 'Owner', value: [{ id: first.id }] })])]));
+      await shows(t, 'owner', first);
+      await takeOut(t, 'owner', first);
+      await t.driver.submit(t.node('form'));
+      await t.settle();
+      t.check(t.events('submitted').length === 0, 'the form requires the field, and was submitted with nobody in it');
+      await choose(t, 'owner', second);
+      await t.driver.submit(t.node('form'));
+      const event = await t.fired('submitted');
+      t.check(jsonEqual(event, { values: { owner: [second] } }), `the event should be ${show({ values: { owner: [second] } })}, not ${show(event)}`);
+    }),
+  ];
+}

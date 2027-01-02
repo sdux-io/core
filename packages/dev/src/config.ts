@@ -24,6 +24,14 @@ export interface PreviewAsk {
   version?: number;
 }
 
+/** Somebody in the preview's directory, for its identity input. */
+export interface PreviewIdentity {
+  id: string;
+  displayName: string;
+  /** Default `user`. */
+  kind?: 'user' | 'group' | 'service';
+}
+
 /** What `sdux.dev.json` holds. Paths are relative to the file. */
 export interface PreviewConfig extends Partial<PreviewExtension> {
   /** Other extensions to load beside it: the ones it embeds, calls or is embedded by. */
@@ -32,6 +40,8 @@ export interface PreviewConfig extends Partial<PreviewExtension> {
   methods?: Record<string, unknown>;
   /** What the portal can be asked for, by name, with the answers to choose from when it is. */
   asks?: Record<string, PreviewAsk>;
+  /** Who can be found in an `sdux.identity-input`. Without any, the preview does not offer one, as some portals do not. */
+  identities?: PreviewIdentity[];
   /** The metadata the portal hands every extension, e.g. `{ "theme": "dark" }`. */
   metadata?: Record<string, unknown>;
   /** Token resources the portal offers, by name. The preview issues unsigned tokens that prove nothing. */
@@ -45,6 +55,7 @@ export interface ResolvedPreview {
   extensions: PreviewExtension[];
   methods: Record<string, unknown>;
   asks: Record<string, PreviewAsk>;
+  identities: PreviewIdentity[];
   metadata: Record<string, unknown>;
   tokens: Record<string, { audience: string; scopes?: string[] }>;
   port: number;
@@ -122,7 +133,11 @@ export function resolvePreview(options: ResolveOptions): ResolvedPreview {
     const answers: unknown = (ask as PreviewAsk | null)?.answers;
     if (typeof answers !== 'object' || answers === null || Array.isArray(answers)) throw new Error(`${file}: asks["${name}"] needs "answers", an object of labels and what each one answers`);
   }
+  const identities: unknown = config.identities ?? [];
+  if (!Array.isArray(identities) || !identities.every((each) => typeof each?.id === 'string' && typeof each.displayName === 'string')) {
+    throw new Error(`${file}: "identities" must be a list, and each one needs an "id" and a "displayName"`);
+  }
   const port = options.port ?? config.port ?? 5170;
   if (!Number.isInteger(port) || port < 1 || port > 65534) throw new Error(`${port} is not a usable port`);
-  return { extensions, methods: config.methods ?? {}, asks: config.asks ?? {}, metadata: config.metadata ?? {}, tokens: config.tokens ?? {}, port };
+  return { extensions, methods: config.methods ?? {}, asks: config.asks ?? {}, identities, metadata: config.metadata ?? {}, tokens: config.tokens ?? {}, port };
 }

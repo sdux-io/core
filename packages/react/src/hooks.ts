@@ -1,4 +1,4 @@
-import { isAction, isChannel, isExtensionLink, isSafeUrl, type Json, type SduxChannel, type SduxNode } from '@sduxio/core';
+import { isAction, isChannel, isExtensionLink, isSafeUrl, jsonEqual, type Json, type SduxChannel, type SduxNode } from '@sduxio/core';
 import { bindHistory, FormController, type HistoryBinding, type HistoryOptions, type HostChannel, type HostEvents, type OverlayState, type SduxHost } from '@sduxio/core/host';
 import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { FormContext, useOwner, useRuntime, type FormBinding } from './context';
@@ -240,7 +240,7 @@ export function useSduxField<T extends Json>(node: SduxNode, initial: T | undefi
   // Outside a form the control stands alone; a new value from the extension replaces what is there.
   const [own, setOwn] = useState(initial);
   const [supplied, setSupplied] = useState(initial);
-  if (!Object.is(supplied, initial)) {
+  if (!jsonEqual(supplied, initial)) {
     setSupplied(initial);
     setOwn(initial);
   }

@@ -118,6 +118,48 @@ A portal gets the payload from `FormController.actionEvent()`.
   input, goes in a node's `context` rather than in a field. It arrives as the
   handler's third argument and stays out of `values` and the schema.
 
+## People and groups
+
+An extension should not need the user directory to have somebody chosen in a
+form. `sdux.identity-input` is a field the portal draws and searches itself:
+
+```ts
+ui.form({ id: 'ticket', schema, onSubmit: ext.action(create) }, [
+  ui.textInput({ name: 'title', label: 'Title' }),
+  ui.identityInput({ name: 'assignee', label: 'Assign to', kinds: ['user'] }),
+]);
+// create({ values: { title: '…', assignee: [{ id: 'u-7', displayName: 'Grace Hopper', kind: 'user' }] } })
+```
+
+- **The value is always a list**, also when only one may be chosen. With
+  nobody in it the field is unset, so `required` means somebody was chosen.
+  Say `multiple: true` for more than one; limit them in the form's schema with
+  `maxItems`.
+- **The extension is told whom the user chose, and nothing of what they typed
+  or were offered.**
+- To start with somebody, `value: [{ id: 'u-7' }]` is enough. The portal shows
+  the name its directory has, and not a `displayName` that came with the id,
+  so one person cannot be passed off as another. Those left in come back as
+  they were sent: **an id is not a way to learn a name.**
+- As with an [ask](asks.md), the answer passes through the extension, so a
+  backend must check it as it would any other input.
+
+Not every portal has a directory, so the control is
+[optional](components.md#controls-a-portal-may-leave-out). Where it is missing,
+an extension can offer a button that [asks](asks.md) for the same, or do
+without:
+
+```ts
+const owners = ext.supports('sdux.identity-input')
+  ? ui.identityInput({ name: 'owners', label: 'Owners', multiple: true })
+  : ui.button({ label: 'Choose owners', onClick: ext.action(askForOwners) });
+```
+
+To draw it with `@sduxio/react`, see [react.md](react.md#the-identity-input).
+In any other portal, show only the directory's names, put only what the user
+chose into the value, and run `identityInputConformance`
+([conformance.md](conformance.md#optional-controls)).
+
 ## Conditional elements
 
 Any node inside a form may carry `visibleWhen` and `enabledWhen`. Each is a

@@ -31,6 +31,7 @@ const host = createHost({ surfaces: ['main'], components: standardDefinitions })
 | --- | --- |
 | `standardDefinitions` | All 17 definitions, for `createHost` |
 | `standard` | The same, one by one: `standard.button`, `standard.table`... |
+| `optional` | Controls a portal may leave out, to add one by one: `optional.identityInput` |
 | `ui` | A typed builder for each |
 | `StandardComponents` | The props of each type |
 | `standardConformance` | From `@sduxio/components/conformance`: test cases a renderer of this vocabulary must pass |

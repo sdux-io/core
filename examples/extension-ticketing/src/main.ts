@@ -1,4 +1,4 @@
-import { ui } from '@sduxio/components';
+import { ui, type Identity } from '@sduxio/components';
 import { connect, type SduxExtension } from '@sduxio/core/extension';
 import { lookupIdentities } from '../../portal-shared/asks';
 import { pickTicket } from './asks';
@@ -88,13 +88,20 @@ function main(ext: SduxExtension) {
   );
 
   // Opening a link must never change anything by itself, since anyone can write one: this fills in a form, and the user sends it.
+  const createTicket = async ({ values }: { values: { title: string; assignee?: Identity[] } }) => {
+    const who = values.assignee?.[0]?.displayName;
+    await ext.notify(who === undefined ? 'Ticket created' : `Ticket created for ${who}`);
+    return { ok: true };
+  };
   ext.route(
     '/new',
     async ({ query }) => {
       await ext.render(
         'main',
-        ui.form({ id: 'new', submitLabel: 'Create', schema: { type: 'object', required: ['title'], properties: { title: { type: 'string', minLength: 1 } } }, onSubmit: ext.action(() => ext.notify('Ticket created').then(() => ({ ok: true }))) }, [
+        ui.form({ id: 'new', submitLabel: 'Create', schema: { type: 'object', required: ['title'], properties: { title: { type: 'string', minLength: 1 } } }, onSubmit: ext.action(createTicket) }, [
           ui.textInput({ name: 'title', label: 'Title', value: query.title ?? '' }),
+          // The portal finds the people; this form gets the one chosen. A portal need not offer the field, and a ticket need not have an assignee.
+          ...(ext.supports('sdux.identity-input') ? [ui.identityInput({ name: 'assignee', label: 'Assign to', kinds: ['user'] })] : []),
         ]),
       );
       return { title: 'New ticket' };

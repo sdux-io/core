@@ -97,6 +97,30 @@ A type with no entry is drawn by `fallback` ("Unsupported component"), and a
 component that throws is replaced by a placeholder without taking the page
 down.
 
+### The identity input
+
+`sdux.identity-input` is [optional](components.md#controls-a-portal-may-leave-out),
+and not in `standardComponents`, since only the portal has the directory.
+Supply that, and `createIdentityInput` does the rest:
+
+```tsx
+const IdentityInput = createIdentityInput({
+  search: (text, { kinds, signal }) => directory.search({ text, kinds, signal }),
+  lookup: (ids, { signal }) => directory.getMany(ids, { signal }),
+});
+
+const components = { ...standardComponents, 'sdux.identity-input': IdentityInput };
+const host = createHost({ surfaces: ['main'], components: [...standardDefinitions, optional.identityInput] });
+```
+
+Both resolve with `{ id, displayName, kind, detail? }`. `lookup` names the
+people an extension supplied, for the user to see. `detail`, such as an email
+address, helps the user tell two people apart and is not given to extensions.
+
+To draw it with your design system instead, write it as any other field with
+`useSduxField`, and check it with
+[`identityInputConformance`](conformance.md#optional-controls).
+
 ## The portal's own UI
 
 | Hook | Gives you |

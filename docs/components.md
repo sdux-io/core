@@ -96,6 +96,27 @@ stands in for content that is empty, missing, not allowed or failed (see
 It gives you `standardDefinitions` (or one by one, `standard.button`) for a
 portal, and the `ui` builders for extensions.
 
+### Controls a portal may leave out
+
+Some controls are worth a standard contract, but need something only the
+portal has. They are in `optional` and not in `standardDefinitions`, so a
+portal never offers one it cannot draw. There is one so far:
+
+| | |
+| --- | --- |
+| `optional.identityInput` | `sdux.identity-input`, built with `ui.identityInput`: a field for people, groups and services, found in the portal's own directory |
+
+A portal that wants it adds the definition and draws it:
+
+```ts
+import { optional, standardDefinitions } from '@sduxio/components';
+
+createHost({ surfaces: ['main'], components: [...standardDefinitions, optional.identityInput] });
+```
+
+and an extension asks `ext.supports('sdux.identity-input')` before using it.
+See [forms.md](forms.md#people-and-groups).
+
 Two types are defined in `@sduxio/core` instead, because the host itself gives
 them meaning: `sdux.form` (the portal owns the values and validates them) and
 `sdux.partial` (the host fills it with another extension's tree).

@@ -710,6 +710,22 @@ async function walk(browser, portal, url, registry) {
       await page.goBack();
       await main.getByRole('link', { name: 'Report a problem with this release' }).click();
       assert.equal(await main.getByLabel('Title').inputValue(), 'Problem with the release');
+
+      // The same people as in the picker, in the form itself: the portal draws the field and searches the directory.
+      const assignee = main.getByRole('combobox', { name: 'Assign to' });
+      await assignee.fill('hopper');
+      await main.getByRole('option', { name: 'Grace Hopper' }).waitFor();
+      assert.equal(await main.getByRole('option').count(), 1);
+      await shot('identity-input');
+      await assignee.press('Enter');
+      await main.locator('[data-identity="u-grace"]').waitFor();
+      // One person only: choosing another takes the place of the first.
+      await assignee.fill('ada');
+      await main.getByRole('option', { name: 'Ada Lovelace' }).click();
+      await main.locator('[data-identity="u-ada"]').waitFor();
+      assert.equal(await main.locator('[data-identity]').count(), 1);
+      await main.getByRole('button', { name: 'Create' }).click();
+      await page.locator('.toast', { hasText: 'Ticket created for Ada Lovelace' }).waitFor();
       await page.goBack();
       await mention.waitFor();
     });

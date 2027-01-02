@@ -140,3 +140,46 @@ export const standardDefinitions: AnyComponentDefinition[] = Object.values(stand
 
 /** The type names, for code that only needs to list them. */
 export const STANDARD_COMPONENT_TYPES = standardDefinitions.map((definition) => definition.type) as StandardComponentType[];
+
+/** Who somebody is, as the user's own portal knows them. */
+const identity = {
+  type: 'object',
+  required: ['id'],
+  properties: { id: { type: 'string', minLength: 1, maxLength: 200 }, displayName: string, kind: { enum: ['user', 'group', 'service'] } },
+} as const;
+
+/**
+ * Controls with a standard contract that a portal may leave out, because it
+ * needs something of its own to draw them. They are not in
+ * `standardDefinitions`: a portal that has what it takes adds them one by one,
+ *
+ *     createHost({ components: [...standardDefinitions, optional.identityInput] })
+ *
+ * and an extension asks `ext.supports('sdux.identity-input')` before using one.
+ */
+export const optional = {
+  identityInput: defineComponent({
+    type: 'sdux.identity-input',
+    description:
+      'A field for people, groups and services, which the portal finds in its own directory. The extension is not told what was ' +
+      'typed or offered, only whom the user chose. Those in `value` are shown by the name the directory has for them, not by the ' +
+      '`displayName` they came with, and go back as they came: an id is not a way to learn a name.',
+    props: object(
+      {
+        name,
+        label: string,
+        /** A list even when only one may be chosen. Each needs only an `id`. */
+        value: { type: 'array', maxItems: 200, items: identity },
+        placeholder: string,
+        /** Whether more than one may be chosen. */
+        multiple: boolean,
+        /** What may be chosen. Everything, if left out. */
+        kinds: { type: 'array', items: { enum: ['user', 'group', 'service'] } },
+      },
+      ['name'],
+    ),
+    // Nothing else the directory knows belongs in it.
+    events: { onChange: object({ value: { type: 'array', items: { ...identity, additionalProperties: false } } }, ['value']) },
+    children: 'none',
+  }),
+};

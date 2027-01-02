@@ -1,5 +1,5 @@
-import { standardDefinitions } from '@sduxio/components';
-import { standardConformance } from '@sduxio/components/conformance';
+import { optional, standardDefinitions } from '@sduxio/components';
+import { identityInputConformance, standardConformance } from '@sduxio/components/conformance';
 import { builder } from '@sduxio/core/extension';
 import { conformance, type ConformanceCase, type RendererAdapter } from '@sduxio/core/testing';
 import { describe, it } from 'vitest';
@@ -52,7 +52,15 @@ const badgeConformance: ConformanceCase[] = [
   },
 ];
 
+// Two of those in this portal's directory, as an extension is given them.
+const identities = identityInputConformance({
+  identities: [
+    { id: 'u-ada', displayName: 'Ada Lovelace', kind: 'user' },
+    { id: 'u-grace', displayName: 'Grace Hopper', kind: 'user' },
+  ],
+});
+
 describe('the vanilla renderer honours the contracts this portal offers', () => {
-  const components = [...standardDefinitions, badge];
-  for (const check of conformance(adapter, [...standardConformance, ...badgeConformance], { components })) it(check.name, check.run);
+  const components = [...standardDefinitions, optional.identityInput, badge];
+  for (const check of conformance(adapter, [...standardConformance, ...identities, ...badgeConformance], { components })) it(check.name, check.run);
 });

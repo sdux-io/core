@@ -108,6 +108,27 @@ A renderer that sends `{ value: true }` where the definition says
 To leave a case out, for a component your portal does not offer, name it:
 `conformance(adapter, cases, { components, skip: ['sdux.table reports the row chosen'] })`.
 
+### Optional controls
+
+A portal that offers [`optional.identityInput`](components.md#controls-a-portal-may-leave-out)
+adds its cases. They need to know two users in the directory the test uses:
+
+```ts
+import { identityInputConformance, standardConformance } from '@sduxio/components/conformance';
+
+const identities = identityInputConformance({
+  identities: [
+    { id: 'u-1', displayName: 'Ada Lovelace', kind: 'user' },
+    { id: 'u-2', displayName: 'Grace Hopper', kind: 'user' },
+  ],
+});
+conformance(adapter, [...standardConformance, ...identities], { components: [...standardDefinitions, optional.identityInput] });
+```
+
+By default somebody is chosen by typing their name into the `input` and
+clicking the `[role="option"]` that appears, and taken out with the `button`
+labelled with their name. Pass `pick` and `remove` if yours works otherwise.
+
 ## Cases for your own components
 
 A portal that defines components of its own writes cases for them the same
