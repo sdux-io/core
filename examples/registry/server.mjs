@@ -64,10 +64,6 @@ const applications = ({ extensions, sync, local }) => [
       // The address is fixed here: the browser cannot point it anywhere else. No hash: the file changes as they work.
       local: { version: null, script: `${local}/storage/extension.js`, integrity: null },
     },
-    // The kind of thing it manages. Anyone can now go to an account by type and id; only storage knows its routes.
-    resources: {
-      'storage.account': { label: 'Storage account', route: '/instances/:id', views: { configuration: '/instances/:id/configuration', access: '/instances/:id/access' } },
-    },
     // One page of every account is the access application's card.
     requires: { embed: ['access:/resources/:type/:id/assignments'] },
   },
@@ -78,6 +74,9 @@ const applications = ({ extensions, sync, local }) => [
     script: `${extensions}/extension-access/dist/extension.js`,
     permits: { embed: { '/resources/:type/:id/assignments': ['storage'] } },
   },
+  // The wiki mentions a ticket, which is a link only while ticketing is on. Neither manifest says anything about that.
+  { id: 'wiki', name: 'Wiki', optional: true, script: `${extensions}/extension-wiki/dist/extension.js` },
+  { id: 'ticketing', name: 'Ticketing', optional: true, script: `${extensions}/extension-ticketing/dist/extension.js` },
 ];
 
 /**

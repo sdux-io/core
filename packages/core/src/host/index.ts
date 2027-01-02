@@ -6,7 +6,6 @@ export * from './registry';
 export * from './manifest-registry';
 export * from './profiles';
 export * from './routing';
-export * from './resources';
 export * from './grants';
 export * from './tokens';
 export * from './history';

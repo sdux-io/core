@@ -1,4 +1,4 @@
-import { isAction, isChannel, isSafeUrl, type Json, type SduxChannel, type SduxNode } from '@sduxio/core';
+import { isAction, isChannel, isExtensionLink, isSafeUrl, type Json, type SduxChannel, type SduxNode } from '@sduxio/core';
 import { bindHistory, FormController, type HistoryBinding, type HistoryOptions, type HostChannel, type HostEvents, type OverlayState, type SduxHost } from '@sduxio/core/host';
 import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { FormContext, useOwner, useRuntime, type FormBinding } from './context';
@@ -121,15 +121,32 @@ export interface SduxLink {
   navigate(): void;
 }
 
-/** Resolve a link an extension wrote. Undefined when it is not one the portal will follow. */
+/**
+ * Resolve a link an extension wrote. Undefined when it leads nowhere: draw
+ * its text without a link. That is so for a page of an extension that is not
+ * in the portal, and for one nobody has asked about yet; the hook asks, and
+ * the component is drawn again when the answer comes or later changes.
+ */
 export function useSduxLink(to: unknown): SduxLink | undefined {
-  const { host, router } = useRuntime();
+  const { host, router, store } = useRuntime();
   const extensionId = useOwner();
+  const shared = typeof to === 'string' && isExtensionLink(to) ? to : undefined;
+  // Extensions come and go while a link to one is on screen, so what it stands for is something to subscribe to.
+  const read = () => {
+    if (shared === undefined) return '';
+    const { kind, url } = host.resolveLink(extensionId, shared);
+    return `${kind} ${url}`;
+  };
+  const state = useSyncExternalStore(store.subscribe, read, read);
+  const pending = state.startsWith('pending ');
+  useEffect(() => {
+    if (pending && shared !== undefined) void host.findLink(shared);
+  }, [host, pending, shared]);
+
   if (typeof to !== 'string') return undefined;
   const target = host.resolveLink(extensionId, to);
-  if (target.kind === 'invalid') return undefined;
-  // A resource nobody manages is followed like any place in the portal: it ends on the portal's not-found page.
-  if (target.kind === 'internal' || target.kind === 'missing') {
+  if (target.kind === 'invalid' || target.kind === 'missing' || target.kind === 'pending') return undefined;
+  if (target.kind === 'internal') {
     const url = target.url;
     return { href: router ? router.href(url) : url, internal: true, navigate: () => void (router ? router.navigate(url) : host.navigate(url)) };
   }

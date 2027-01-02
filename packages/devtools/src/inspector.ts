@@ -96,7 +96,7 @@ function trimmed(value: unknown, depth = 0): unknown {
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, trimmed(item, depth + 1)]));
 }
 
-function describeEvent<K extends keyof HostEvents>(name: K, payload: HostEvents[K]): { summary: string; level: EntryLevel; extensionId?: string } {
+function describeEvent<K extends keyof HostEvents>(host: SduxHost, name: K, payload: HostEvents[K]): { summary: string; level: EntryLevel; extensionId?: string } {
   const p = payload as Record<string, any>;
   const extensionId = typeof p.extensionId === 'string' ? p.extensionId : undefined;
   const who = extensionId ? `${extensionId}: ` : '';
@@ -105,6 +105,10 @@ function describeEvent<K extends keyof HostEvents>(name: K, payload: HostEvents[
       return { extensionId, level: 'info', summary: `${who}${p.updatedId ? `update #${p.updatedId}` : p.patchedIds ? `patch ${(p.patchedIds as string[]).map((id) => `#${id}`).join(' ')}` : 'render'} → ${p.surface}` };
     case 'unregistered':
       return { extensionId, level: 'info', summary: `${who}unregistered` };
+    case 'links': {
+      const names = extensionId === undefined ? undefined : host.linksOf(extensionId);
+      return { extensionId, level: 'info', summary: `${who}${names === undefined ? 'could not be asked for its links' : names.length === 0 ? 'has no links' : `links: ${brief(names.join(', '))}`}` };
+    }
     case 'dispose':
       return { extensionId, level: 'info', summary: `${who}dispose ${p.surface}` };
     case 'status':
@@ -128,7 +132,7 @@ function describeEvent<K extends keyof HostEvents>(name: K, payload: HostEvents[
   }
 }
 
-const EVENTS = ['render', 'dispose', 'status', 'violation', 'route', 'routed', 'navigate', 'notify', 'overlay', 'overlayClosed', 'unregistered'] as const satisfies readonly (keyof HostEvents)[];
+const EVENTS = ['render', 'dispose', 'status', 'violation', 'route', 'routed', 'navigate', 'notify', 'overlay', 'overlayClosed', 'unregistered', 'links'] as const satisfies readonly (keyof HostEvents)[];
 
 /** Start recording what `host` does. */
 export function createInspector(host: SduxHost, options: InspectorOptions = {}): Inspector {
@@ -166,7 +170,7 @@ export function createInspector(host: SduxHost, options: InspectorOptions = {}):
         // Kept even while paused: they describe the present, not the record.
         if (name === 'status') reasons.set((payload as HostEvents['status']).extensionId, (payload as HostEvents['status']).reason);
         if (paused) return changed();
-        const { summary, level, extensionId } = describeEvent(name, payload);
+        const { summary, level, extensionId } = describeEvent(host, name, payload);
         if (name === 'violation' && extensionId) violations.set(extensionId, (violations.get(extensionId) ?? 0) + 1);
         // An error object does not survive being shown as JSON: keep its parts.
         const detail = name === 'violation' ? { ...(payload as object), error: (payload as HostEvents['violation']).error.toObject() } : payload;

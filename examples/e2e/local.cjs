@@ -96,7 +96,7 @@ async function main() {
       const manifest = await page.evaluate(() => window.sduxHost.list().find(({ manifest }) => manifest.id === 'storage').manifest);
       assert.equal(manifest.profile, 'local');
       assert.equal(manifest.integrity, undefined);
-      assert.ok(manifest.resources['storage.account']);
+      assert.ok(manifest.requires.embed.length > 0);
     });
 
     await step('a rebuild reaches the page without anyone touching it', async () => {

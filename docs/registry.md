@@ -31,8 +31,7 @@ The repository has a small one to read and run:
       "script": "https://cdn.example.com/billing/extension.js",
       "integrity": "sha384-…",
       "network": ["https://api.example.com"],
-      "mount": "/billing",
-      "resources": { "billing.invoice": { "label": "Invoice", "route": "/invoices/:id" } }
+      "mount": "/billing"
     },
     { "id": "reports", "script": "reports/extension.js" }
   ]
@@ -256,7 +255,7 @@ list and reports what it did:
 | `added` | Registered: the host did not have it. |
 | `removed` | Unregistered: it is no longer listed. It is unloaded and its URLs belong to nobody. |
 | `replaced` | Its manifest changed: unregistered, then registered anew. |
-| `failed` | The host would not take it, with the reason: a mount or resource type another extension has, an `entry` page in a portal that has not set `allowEntryPages`. The rest are still applied. |
+| `failed` | The host would not take it, with the reason: a mount another extension has, an `entry` page in a portal that has not set `allowEntryPages`. The rest are still applied. |
 
 An extension whose manifest is unchanged is not touched and keeps running,
 so calling `applyRegistry` again is cheap. Call it whenever the registry may

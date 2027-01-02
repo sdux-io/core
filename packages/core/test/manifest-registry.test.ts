@@ -107,12 +107,12 @@ describe('applying a registry to a host', () => {
     host.destroy();
   });
 
-  it('lets a moved mount or resource type change hands in one go', () => {
+  it('lets a moved mount change hands in one go', () => {
     const host = make();
-    applyRegistry(host, [{ ...billing, mount: '/money', resources: { 'billing.invoice': { route: '/invoices/:id' } } }]);
-    const changes = applyRegistry(host, [{ id: 'invoices', script: 'https://cdn.example.com/invoices.js', mount: '/money', resources: { 'billing.invoice': { route: '/:id' } } }]);
+    applyRegistry(host, [{ ...billing, mount: '/money' }]);
+    const changes = applyRegistry(host, [{ id: 'invoices', script: 'https://cdn.example.com/invoices.js', mount: '/money' }]);
     expect(changes).toEqual({ added: ['invoices'], removed: ['billing'], replaced: [], failed: [] });
-    expect(host.resolveResource({ type: 'billing.invoice', id: 'INV-7' })).toMatchObject({ extensionId: 'invoices', url: '/money/INV-7' });
+    expect(host.resolve('/money/INV-7')).toMatchObject({ extensionId: 'invoices', path: '/INV-7' });
     host.destroy();
   });
 

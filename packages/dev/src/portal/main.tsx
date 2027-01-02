@@ -1,5 +1,5 @@
 import { standardDefinitions } from '@sduxio/components';
-import type { Json, OutcomeStatus, ResourceRef } from '@sduxio/core';
+import type { Json, ExtensionLink, OutcomeStatus } from '@sduxio/core';
 import { applyRegistry, createHost, fetchRegistry, type OverlayState, type RouteCrumb, type SduxHost, type TokenGrant, type TokenRequest } from '@sduxio/core/host';
 import { SduxDevtools } from '@sduxio/devtools/react';
 import { SduxOverlayContent, SduxProvider, SduxSurface, useSduxEvent, useSduxExtensions, useSduxHistory, useSduxHost, useSduxNavigate, useSduxOverlays, useSduxRoute } from '@sduxio/react';
@@ -42,14 +42,14 @@ interface Problem {
   text: string;
 }
 
-function describeOutcome(host: SduxHost, route: { url?: string; status?: OutcomeStatus; message?: string; resource?: ResourceRef }) {
-  const { url = 'this address', status, message, resource } = route;
+function describeOutcome(host: SduxHost, route: { url?: string; status?: OutcomeStatus; message?: string; link?: ExtensionLink }) {
+  const { url = 'this address', status, message, link } = route;
   if (status === 'forbidden') return { kind: status, title: 'You do not have access to this page', text: 'The extension answered “forbidden” for this route.', message, retry: false };
   if (status === 'error') return { kind: status, title: 'This page could not be loaded', text: 'The extension failed or answered “error” for this route.', message, retry: true };
   if (status !== 'notFound') return undefined;
-  if (resource) {
-    const label = host.resourceTypes().find(({ type }) => type === resource.type)?.label ?? resource.type;
-    return { kind: status, title: `${label} “${resource.id}” is not available`, text: 'No extension in this preview declares this resource type.', message, retry: false };
+  if (link) {
+    const here = host.list().some(({ manifest }) => manifest.id === link.extension);
+    return { kind: status, title: `No page for the link “${link.type}” of “${link.extension}”`, text: here ? 'The extension is here, but has registered no such link, or the link’s values do not fit its route.' : 'That extension is not in this preview.', message, retry: false };
   }
   return { kind: status, title: 'Page not found', text: `Nothing lives at ${url}: no extension owns it, or its owner has no such route.`, message, retry: false };
 }

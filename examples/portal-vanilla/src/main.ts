@@ -1,4 +1,4 @@
-import type { OutcomeStatus, ResourceRef } from '@sduxio/core';
+import type { ExtensionLink, OutcomeStatus } from '@sduxio/core';
 import { bindHistory, type OverlayState, type RouteCrumb } from '@sduxio/core/host';
 import { mountDevtools } from '@sduxio/devtools';
 import { createExampleHost, listApplications, offDefault, profilesOf, setApplication, syncRegistry, type Application } from '../../portal-shared/host';
@@ -48,11 +48,10 @@ function handlersFor(extensionId: string): RenderHandlers {
         }),
       link: (to) => {
         const target = host.resolveLink(extensionId, to);
-        if (target.kind === 'invalid') return undefined;
-        // A resource nobody manages is followed like any place in the portal: it ends on the not-found page.
-        return target.kind === 'internal' || target.kind === 'missing'
-          ? { href: router.href(target.url), internal: true, to: target.url }
-          : { href: target.url, internal: false };
+        // Nobody has asked that extension for its links yet. Ask; the `links` event redraws the page.
+        if (target.kind === 'pending') void host.findLink(target.url);
+        if (target.kind === 'internal') return { href: router.href(target.url), internal: true, to: target.url };
+        return target.kind === 'external' ? { href: target.url, internal: false } : undefined;
       },
       navigate: (href) => void router.navigate(href),
   };
@@ -84,7 +83,7 @@ function keepingFocus(redraw: () => void): void {
 }
 
 /** Why there is no page to show, if there is not: set when the route starts and again when its owner answers. */
-let outcome: { status?: OutcomeStatus; message?: string; resource?: ResourceRef } = {};
+let outcome: { status?: OutcomeStatus; message?: string; link?: ExtensionLink } = {};
 
 /**
  * A page that is missing, not allowed or failed. It is the portal's to draw,
@@ -110,6 +109,12 @@ function outcomePage(page: OutcomePage): HTMLElement {
     box.append(retry);
   }
   return box;
+}
+
+/** Draw everything on screen again, overlays included. */
+function redraw(): void {
+  show();
+  host.overlays().forEach(showOverlay);
 }
 
 /** Draw the main surface for whichever extension owns the current URL. */
@@ -295,28 +300,30 @@ host.on('dispose', ({ extensionId }) => {
   renderers.delete(extensionId); // drops its form state
   if (extensionId === current) show();
 });
-host.on('status', () => renderNav());
+host.on('status', ({ status }) => (status === 'registered' ? redraw() : renderNav()));
+// Links to other extensions come and go with them, and are only known once that extension has been asked.
+host.on('links', () => redraw());
 // An application was taken out of the portal. One being added is a `status` event.
 host.on('unregistered', ({ extensionId }) => {
   renderers.delete(extensionId);
-  renderNav();
+  redraw();
 });
 // The URL decides which extension is on screen.
-host.on('route', ({ url, extensionId, resource }) => {
+host.on('route', ({ url, extensionId, link }) => {
   current = extensionId;
   // Nobody owns the URL: that is known at once. Otherwise the owner has yet to answer.
-  outcome = extensionId === undefined ? { status: 'notFound', ...(resource ? { resource } : {}) } : {};
+  outcome = extensionId === undefined ? { status: 'notFound', ...(link ? { link } : {}) } : {};
   locationLabel.textContent = url;
   trail = [];
   renderBreadcrumbs();
   show();
 });
-host.on('routed', ({ title, breadcrumbs: crumbs, status, message, resource }) => {
+host.on('routed', ({ title, breadcrumbs: crumbs, status, message, link }) => {
   trail = crumbs ?? [];
   renderBreadcrumbs();
   document.title = title ? `${title} · SDUX reference portal` : 'SDUX reference portal';
   const before = outcome;
-  outcome = { ...(status ? { status } : {}), ...(message === undefined ? {} : { message }), ...(resource ? { resource } : {}) };
+  outcome = { ...(status ? { status } : {}), ...(message === undefined ? {} : { message }), ...(link ? { link } : {}) };
   if (before.status !== outcome.status || before.message !== outcome.message) show();
 });
 host.on('notify', ({ message }) => {

@@ -592,24 +592,24 @@ async function walk(browser, portal, url, registry) {
       await status('access').waitFor();
       // The missing part offers the one thing to do about it.
       await main.getByRole('button', { name: 'Check again' }).click();
-      await main.getByText('For storage.account “backups”, shown inside “storage”.').waitFor();
+      await main.getByText('For account “backups”, shown inside “storage”.').waitFor();
       await main.getByRole('button', { name: 'Add a reader' }).click();
       await main.getByRole('cell', { name: 'Grace Hopper' }).waitFor();
       assert.equal(await status('access').textContent(), 'active');
       await shot('page-partial');
     });
 
-    await step('a resource is reached by type and id, with no knowledge of its owner\'s routes', async () => {
-      // Access control knows the account only as a type and an id. Its link names that, not a URL.
+    await step('a page of another application is reached by the name its owner gave it', async () => {
+      // Access control knows the account only by its owner, type and id. Its link names those, not a URL.
       await open('access');
-      const link = main.getByRole('link', { name: 'storage.account “backups”: 2 assignments' });
+      const link = main.getByRole('link', { name: 'account “backups”: 2 assignments' });
       assert.equal(new URL(await link.getAttribute('href'), server.url).pathname, '/storage/instances/backups/access');
       await link.click();
-      await main.getByText('For storage.account “backups”, shown inside “storage”.').waitFor();
+      await main.getByText('For account “backups”, shown inside “storage”.').waitFor();
       assert.equal(await page.locator('#location').textContent(), '/storage/instances/backups/access');
       // The portal can do the same from its own code.
-      const found = await page.evaluate(() => window.sduxHost.resolveResource({ type: 'storage.account', id: 'media', view: 'configuration' }));
-      assert.deepEqual(found, { extensionId: 'storage', url: '/storage/instances/media/configuration', view: 'configuration' });
+      const found = await page.evaluate(() => window.sduxHost.findLink({ extension: 'storage', type: 'account', params: { id: 'media' } }));
+      assert.equal(found.url, '/storage/instances/media');
     });
 
     await step('the portal draws pages that are missing, not allowed or failed, with the owner\'s own words', async () => {
@@ -637,11 +637,13 @@ async function walk(browser, portal, url, registry) {
       await main.locator('.partial [data-status="forbidden"]').getByText('Only an owner can see who has access to “logs”.').waitFor();
     });
 
-    await step('a link to a resource nobody manages ends on the portal\'s not-found page', async () => {
+    await step('a page of an application that is not there is text, and going there ends on the portal\'s not-found page', async () => {
       await open('access');
-      await main.getByRole('link', { name: 'An invoice from an application that is not installed' }).click();
-      await main.locator('[data-outcome="notFound"]').getByText('billing.invoice “INV-7” is not available').waitFor();
-      await shot('outcome-resource');
+      await main.getByText('An invoice from an application that is not installed').waitFor();
+      assert.equal(await main.getByRole('link', { name: 'An invoice from an application that is not installed' }).count(), 0);
+      await main.getByRole('button', { name: 'Open it anyway' }).click();
+      await main.locator('[data-outcome="notFound"]').getByText('“billing” is not available').waitFor();
+      await shot('outcome-link');
       // It has no URL of its own, so the address stays; it is still a step in history, and Back leaves it.
       assert.equal(new URL(page.url()).pathname, '/access');
       await page.goBack();
@@ -650,6 +652,36 @@ async function walk(browser, portal, url, registry) {
       await page.goto(`${server.url}storage/instnaces/media`);
       await main.locator('[data-outcome="notFound"]').getByText('Nothing lives at /storage/instnaces/media.').waitFor();
       assert.equal(new URL(page.url()).pathname, '/storage/instnaces/media');
+    });
+
+    await step('a wiki page mentions a ticket: text, a link once ticketing is there, and text again', async () => {
+      const mention = main.getByRole('link', { name: 'TICK-42' });
+      await page.getByRole('button', { name: 'Add Wiki' }).click();
+      await open('wiki');
+      await main.getByText('TICK-42').waitFor();
+      await main.getByText('To report a problem, write to').waitFor();
+      assert.equal(await mention.count(), 0);
+      await shot('wiki-text');
+      // Nobody opens ticketing or reloads the page: the portal asks it, and the page follows.
+      await page.getByRole('button', { name: 'Add Ticketing' }).click();
+      await mention.waitFor();
+      await main.getByRole('link', { name: 'Report a problem with this release' }).waitFor();
+      await shot('wiki-link');
+      assert.equal(new URL(await mention.getAttribute('href'), server.url).pathname, '/ticketing/projects/web/tickets/TICK-42');
+      await mention.click();
+      await main.getByText('Fixed by the next release.').waitFor();
+      assert.equal(new URL(page.url()).search, '?tab=comments');
+      await page.goBack();
+      await main.getByRole('link', { name: 'Report a problem with this release' }).click();
+      assert.equal(await main.getByLabel('Title').inputValue(), 'Problem with the release');
+      await page.goBack();
+      await mention.waitFor();
+      await page.getByRole('button', { name: 'Remove Ticketing' }).click();
+      await mention.waitFor({ state: 'detached' });
+      await main.getByText('TICK-42').waitFor();
+      await main.getByText('To report a problem, write to').waitFor();
+      await page.getByRole('button', { name: 'Remove Wiki' }).click();
+      await page.locator('[data-extension="wiki"]').waitFor({ state: 'detached' });
     });
 
     await step('a profile the registry offers this user is chosen in the developer tools, and nobody gets one they were not sent', async () => {
@@ -705,7 +737,7 @@ async function walk(browser, portal, url, registry) {
     await step('what was added survives a reload, and can be taken away again', async () => {
       await page.goto(`${server.url}storage/instances/backups/access`);
       await page.reload();
-      await main.getByText('For storage.account “backups”, shown inside “storage”.').waitFor();
+      await main.getByText('For account “backups”, shown inside “storage”.').waitFor();
       await page.getByRole('button', { name: 'Remove Storage accounts' }).click();
       await main.getByText('Nothing lives at /storage/instances/backups/access.').waitFor();
       assert.equal(await page.locator('[data-extension="storage"]').count(), 0);

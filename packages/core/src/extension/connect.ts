@@ -22,6 +22,7 @@ import {
   type TokenParams,
   type TokenResult,
 } from '../protocol/messages';
+import { extensionLink, type LinkParams, type LinksResult, type LookupParams, type LookupResult, type WatchParams } from '../protocol/link';
 import { RpcPeer } from '../rpc/peer';
 import type { AnyMethodDefinition, ParamsArgs, ParamsOf, ResultOf } from '../schema/method';
 import { CHANNEL_PROTOCOL_PATTERN, type ChannelMode, type SduxAction, type SduxChannel, type SduxNode } from '../schema/node';
@@ -29,7 +30,7 @@ import { messagePortTransport } from '../transport/message-port';
 import type { Transport } from '../transport/types';
 import { acquirePort, takeTestTransport, type BootstrapOptions } from './bootstrap';
 import { LiveViews, type LiveView, type State, type StateMap, type StateMapOptions } from './live';
-import { PatternTable, Router, type RouteHandler, type RouteParams } from './router';
+import { PatternTable, Router, type RouteHandler, type RouteOptions, type RouteParams } from './router';
 
 export interface ChannelOptions {
   /** What is spoken over the channel, e.g. `yjs`. Must be the one the component expects. */
@@ -169,6 +170,32 @@ export type MethodHandler = (params: Json | undefined) => Json | undefined | voi
 /** `context` is the merged node context: see `SduxNode.context`. */
 export type ActionHandler<E = Json, P = Json, C = JsonObject> = (event: E, params: P, context: C) => unknown;
 
+/** What one extension can find out about another. Every answer is false when the other one is not in the portal. */
+export interface OtherExtension {
+  readonly id: string;
+  /** Whether it is in this portal. It may not have been started, and this does not start it. */
+  exists(): Promise<boolean>;
+  readonly supports: {
+    /**
+     * Whether it has registered a link of this name. Only the extension
+     * itself knows, so the first time anyone asks, the portal starts it.
+     * Says nothing about whether any one thing exists or may be seen.
+     */
+    link(type: string): Promise<boolean>;
+  };
+  /**
+   * A link to one of its pages, for anywhere a link can be written. Values
+   * named in the route go into its path and the rest into its query. Values
+   * end up in the address bar: put nothing secret in them.
+   */
+  link(type: string, params?: LinkParams): string;
+  /** Run when it is added to the portal, removed or replaced, or its links change: the moment to ask again. */
+  onChange(listener: () => void): () => void;
+}
+
+/** A lookup may have to wait for the other extension to start. */
+const LOOKUP_TIMEOUT_MS = 30_000;
+
 /** The extension's handle on the portal. */
 export interface SduxExtension {
   /** The id the portal registered this extension under. */
@@ -235,8 +262,19 @@ export interface SduxExtension {
    * arrive decoded in `params`. The most specific pattern wins.
    *
    *     ext.route('/invoices/:id', ({ params }) => showInvoice(params.id));
+   *
+   * With `{ link: 'invoice' }` the route has a name that other extensions
+   * can link to it by, without knowing the pattern.
    */
-  route<Pattern extends string>(pattern: Pattern, handler: RouteHandler<RouteParams<Pattern>>): void;
+  route<Pattern extends string>(pattern: Pattern, handler: RouteHandler<RouteParams<Pattern>>, options?: RouteOptions): void;
+  /**
+   * Another extension, by the id the portal gave it: whether it is there,
+   * what it supports, and links to its pages.
+   *
+   *     const ticketing = ext.extension('ticketing');
+   *     if (await ticketing.supports.link('ticket')) ui.link({ text: id, href: ticketing.link('ticket', { id }) });
+   */
+  extension(id: string): OtherExtension;
   /**
    * Offer a piece of UI that other extensions may embed with `sdux.partial`,
    * once this extension's manifest `permits.embed` lists the same pattern and
@@ -336,6 +374,10 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
   const actionIds = new Map<ActionHandler<never, never, never>, string>();
   const shutdownListeners = new Set<(reason?: string) => void>();
   const leaveListeners = new Set<() => void>();
+  /** Who wants to hear about another extension, by its id. */
+  const changeListeners = new Map<string, Set<() => void>>();
+  /** Whether the host has asked for the links, so later ones have to be reported. */
+  let linksAsked = false;
   const router = new Router();
   const partials = new PatternTable<PartialHandler<never>>();
   const partialDisposers = new Map<string, (() => void)[]>();
@@ -367,6 +409,14 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
       if (method === ExtensionMethod.Route) {
         const { path, query, state } = params as RouteRequest;
         return router.dispatch(path, query, state);
+      }
+      if (method === ExtensionMethod.Links) {
+        linksAsked = true;
+        return { links: router.links } satisfies LinksResult;
+      }
+      if (method === ExtensionMethod.ExtensionChanged) {
+        for (const listener of [...(changeListeners.get((params as WatchParams).extension) ?? [])]) listener();
+        return null;
       }
       if (method === ExtensionMethod.Partial) {
         const { surface, pattern, path, query, embedder, overlay } = params as PartialRequest;
@@ -527,6 +577,16 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
     });
   };
 
+  const lookup = async (params: LookupParams): Promise<boolean> => {
+    try {
+      return (await peer.request<LookupResult>(HostMethod.Lookup, params, { timeoutMs: LOOKUP_TIMEOUT_MS })).found === true;
+    } catch (error) {
+      // A portal from before extensions could ask: nothing it has can be relied on.
+      if (error instanceof RpcError && error.code === ErrorCode.MethodNotFound) return false;
+      throw error;
+    }
+  };
+
   const tokenCache = new Map<string, TokenResult>();
   const tokenRequests = new Map<string, Promise<TokenResult>>();
   const getToken = (resource?: string, extra: GetTokenOptions = {}): Promise<TokenResult> => {
@@ -604,7 +664,23 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
       return send(HostMethod.Dispose, { surface });
     },
     navigate: (to, extra = {}) => send(HostMethod.Navigate, { to, ...extra }),
-    route: (pattern, handler) => router.add(pattern, handler as RouteHandler<never>),
+    route(pattern, handler, routeOptions) {
+      router.add(pattern, handler as RouteHandler<never>, routeOptions);
+      if (linksAsked && routeOptions?.link !== undefined) peer.notify(HostMethod.LinksChanged, { links: router.links } satisfies LinksResult);
+    },
+    extension: (other) => ({
+      id: other,
+      exists: () => lookup({ extension: other, kind: 'exists' }),
+      supports: { link: (type) => lookup({ extension: other, kind: 'link', name: type }) },
+      link: (type, params) => extensionLink({ extension: other, type, ...(params ? { params } : {}) }),
+      onChange(listener) {
+        let listeners = changeListeners.get(other);
+        if (!listeners) changeListeners.set(other, (listeners = new Set()));
+        listeners.add(listener);
+        peer.notify(HostMethod.Watch, { extension: other } satisfies WatchParams);
+        return () => void listeners.delete(listener);
+      },
+    }),
     onRoute: (handler) => router.setFallback(handler),
     partial: (pattern, handler) => partials.add(pattern, handler as PartialHandler<never>),
     onLeave(listener) {

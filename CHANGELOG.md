@@ -5,6 +5,24 @@ packages are released together under one version.
 
 ## Unreleased
 
+- **Links between extensions, without the manifest.** A route can be given a
+  name where it is registered: `ext.route('/tickets/:id', show, { link: 'ticket' })`.
+  Any extension can link to it with any number of values,
+  `ext.extension('ticketing').link('ticket', { id })`, and can ask first:
+  `exists()`, `supports.link('ticket')` and `onChange(…)`. The host asks an
+  extension for its links when they are first wanted, which starts it.
+  See [routing](docs/routing.md#links-to-other-extensions).
+- **Breaking: this replaces resource types.** `resources` in a manifest is
+  refused, and `resourceLink`, `host.resolveResource` and
+  `host.resourceTypes` are gone. Name the routes instead; a view becomes a
+  name of its own, such as `account.access`. In the portal use
+  `host.findLink`. `LinkTarget` gains `pending`, and `missing` carries `link`
+  and `reason` in place of `resource`, as `link` does in route outcomes.
+- **Links that lead nowhere are drawn as text**, by `@sduxio/react` and in the
+  conformance suite, rather than as links to a not-found page. A portal with
+  its own `sdux.link` has to draw `pending` and `missing` links as text, and
+  redraw on the new `links` event.
+
 - **Portals with a strict Content-Security-Policy.** `createIframeConnector`
   takes the `nonce` of the portal page's own `script-src`. The page that
   starts an extension's script inherits the portal's policy, so without this

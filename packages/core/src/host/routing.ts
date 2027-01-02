@@ -1,4 +1,5 @@
-import type { ResourceRef } from '../protocol/resource';
+import type { ExtensionLink } from '../protocol/link';
+import { compilePattern } from '../protocol/pattern';
 import { isSafeUrl } from '../schema/validate';
 
 export const MOUNT_PATTERN = /^\/([A-Za-z0-9._~-]+(\/[A-Za-z0-9._~-]+)*)?$/;
@@ -17,8 +18,17 @@ export type LinkTarget =
   | { kind: 'internal'; url: string; extensionId?: string; path?: string }
   /** Somewhere else on the web. The portal decides whether and how to follow it. */
   | { kind: 'external'; url: string }
-  /** A resource of a type no extension has declared. `url` is the `resource:` link; navigating to it ends not found. */
-  | { kind: 'missing'; url: string; resource: ResourceRef }
+  /**
+   * A page of another extension's that cannot be linked to. `url` is the `extension:` link; navigating to it
+   * ends with no page to show. `reason`: the extension is not in this portal, it would not start, it has
+   * registered no such link, or the link's values do not fit its route.
+   */
+  | { kind: 'missing'; url: string; link: ExtensionLink; reason: 'extension' | 'failed' | 'type' | 'params' }
+  /**
+   * A page of another extension's that has not been asked for its links yet. `host.findLink(url)` asks, starting
+   * the extension if need be, and the `links` event says when this is worth resolving again. Show it as text until then.
+   */
+  | { kind: 'pending'; url: string; link: ExtensionLink }
   /** Not a usable URL. */
   | { kind: 'invalid'; url: string };
 
@@ -56,4 +66,27 @@ export function classifyLink(to: string, mount: string): LinkTarget {
   // Relative links resolve against the extension's own mount, as if it were a directory.
   const parsed = parsePortalUrl(trimmed, mount === '/' ? '/' : `${mount}/`);
   return parsed ? { kind: 'internal', url: parsed.url } : { kind: 'invalid', url: to };
+}
+
+/**
+ * The path and query a link's values make of its route: values the pattern
+ * names fill its segments, and the rest become the query. `fault`
+ * names the value to blame when one is absent or cannot be a segment.
+ */
+export function linkPath(pattern: string, params: Record<string, string>): { path: string; query: string } | { fault: string } {
+  const used = new Set<string>();
+  const parts: string[] = [];
+  for (const segment of compilePattern(pattern)) {
+    if (segment.kind === 'static') parts.push(segment.value);
+    else {
+      const name = segment.kind === 'rest' ? '*' : segment.name;
+      const value = Object.hasOwn(params, name) ? params[name]! : '';
+      // A URL reads `.` and `..` as directions, encoded or not, so neither can stand for a thing.
+      if (segment.kind === 'rest' || value === '' || value === '.' || value === '..') return { fault: name };
+      used.add(name);
+      parts.push(encodeURIComponent(value));
+    }
+  }
+  const query = new URLSearchParams(Object.entries(params).filter(([name]) => !used.has(name))).toString();
+  return { path: `/${parts.join('/')}`, query: query === '' ? '' : `?${query}` };
 }

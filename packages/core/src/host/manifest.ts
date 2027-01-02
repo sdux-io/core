@@ -1,7 +1,6 @@
 import { SDUX_NAMESPACE } from '../protocol/messages';
 import { defineMethod, type AnyMethodDefinition } from '../schema/method';
 import { validateGrants, type Permits, type Requires } from './grants';
-import { validateResources, type ResourceType } from './resources';
 import { MOUNT_PATTERN } from './routing';
 import { isTokenResourceName, validateTokenResource, type TokenResource } from './tokens';
 
@@ -49,15 +48,6 @@ export interface ExtensionManifest {
    * fallback for URLs no other extension owns.
    */
   mount?: string;
-  /**
-   * The kinds of resource this extension manages, by type name, and where
-   * the page for one lives. With this, the portal and other extensions can
-   * go to a resource by type and id (`resourceLink`, `host.resolveResource`)
-   * and only this extension has to know its routes. A type has one owner.
-   *
-   *     resources: { 'storage.account': { route: '/instances/:id', views: { access: '/instances/:id/access' } } }
-   */
-  resources?: Record<string, ResourceType>;
   /** Surfaces this extension may render into. Omit to allow every host surface. */
   surfaces?: string[];
   /** What this extension needs from others. Takes effect only where the other side `permits` it. */
@@ -121,7 +111,9 @@ export function validateManifest(manifest: ExtensionManifest, reserved: Iterable
   if (manifest.mount !== undefined && !MOUNT_PATTERN.test(manifest.mount)) {
     throw new Error(`Extension "${manifest.id}" mount must look like "/segment/segment"`);
   }
-  validateResources(manifest.id, manifest.resources);
+  if ((manifest as { resources?: unknown }).resources !== undefined) {
+    throw new Error(`Extension "${manifest.id}": "resources" is no longer part of a manifest. Name the route where it is registered instead: ext.route('/items/:id', show, { link: 'item' })`);
+  }
   validateGrants(manifest);
   const seen = new Set<string>();
   for (const definition of manifest.methods ?? []) {

@@ -84,7 +84,7 @@ Hooks for writing components:
 | --- | --- |
 | `useSduxAction()` | Firing an action prop: `invoke(node.props.onClick, event)`. It goes to the extension that owns the node |
 | `useSduxChannel(ref)` | The portal's end of a channel prop, for the extension that owns the node. See [channels.md](channels.md) |
-| `useSduxLink(href)` | Turning an extension's link into a safe `href` and a `navigate()` |
+| `useSduxLink(href)` | Turning an extension's link into a safe `href` and a `navigate()`. Undefined when it leads nowhere, or not yet: draw the text without a link |
 | `useSduxField(node, initial)` | An input: its value, `setValue`, `commit` (fires `onChange`), the error to show, and attributes for the control |
 | `useSduxForm()` | The `FormController` of the enclosing form, re-rendering when it changes |
 | `<SduxChildren node={…} />` | Rendering the children of some other node, as tabs do for the active tab |
@@ -101,7 +101,7 @@ down.
 
 | Hook | Gives you |
 | --- | --- |
-| `useSduxRoute()` | `{ url, extensionId, pending, notFound, status, message, resource, title, breadcrumbs, error }` for where the portal is |
+| `useSduxRoute()` | `{ url, extensionId, pending, notFound, status, message, link, title, breadcrumbs, error }` for where the portal is |
 | `useSduxExtensions()` | Every registered extension with its status |
 | `useSduxOverlays()` | The dialogs and asides that are open |
 | `useSduxEvent(name, listener)` | Any host event, such as `notify` for toasts or `violation` for diagnostics |

@@ -23,7 +23,7 @@ export type TestManifest = Omit<ExtensionManifest, 'id' | 'entry' | 'script' | '
 export interface TestExtension {
   /** Its id, as a portal would register it. */
   id: string;
-  /** The rest of its manifest: mount, resources, requires, permits, methods, tokens. */
+  /** The rest of its manifest: mount, requires, permits, methods, tokens. */
   manifest?: TestManifest;
   /**
    * The extension's code, as a function of the connection. Write the
@@ -78,7 +78,10 @@ export interface TestNode {
   fire(prop: string, event?: Json): Promise<Json>;
   /** `fire('onClick')`. Inside a form the event carries the form's values, as it does in a portal. */
   click(): Promise<Json>;
-  /** Follow the link in `prop` (default `href`): the portal goes there if it is a place in the portal. Resolves to where it led. */
+  /**
+   * Follow the link in `prop` (default `href`): the portal goes there if it is a place in the portal. Resolves to where it led.
+   * A link to a page of an extension that is not there is drawn as text, so it is `missing` and goes nowhere.
+   */
   follow(prop?: string): Promise<LinkTarget>;
 }
 
@@ -458,9 +461,11 @@ export function createTestPortal(options: TestPortalOptions): TestPortal {
         async follow(prop = 'href') {
           const to = placed.node.props?.[prop];
           if (typeof to !== 'string') throw new Error(`${placed.node.type}${placed.node.id ? `#${placed.node.id}` : ''} has no link in "${prop}"`);
-          const target = host.resolveLink(placed.owner, to);
+          let target = host.resolveLink(placed.owner, to);
+          // A page of another extension's: find out where it is, as the portal does when it draws the link.
+          if (target.kind === 'pending') target = await starting(() => host.findLink(target.url));
           if (target.kind === 'external') external.push({ extensionId: placed.owner, url: target.url });
-          else if (target.kind !== 'invalid') {
+          else if (target.kind === 'internal') {
             await host.navigate(target.url);
             await settle();
           }

@@ -1,6 +1,7 @@
 import type { Json } from '../protocol/jsonrpc';
 import type { RouteResult } from '../protocol/messages';
-import { PatternTable } from '../protocol/pattern';
+import { LINK_TYPE_PATTERN } from '../protocol/link';
+import { PatternTable, compilePattern } from '../protocol/pattern';
 
 /**
  * Parameters a pattern captures, worked out from the pattern's text:
@@ -24,6 +25,15 @@ export interface RouteContext<Params = Record<string, string>> {
   state: Json;
 }
 
+export interface RouteOptions {
+  /**
+   * A name for this route, for the portal and other extensions to link to it
+   * by: `ticket`, `ticket.new`. Lowercase words joined by dots. Each name is
+   * for one route, and a route ending in `*` cannot have one.
+   */
+  link?: string;
+}
+
 export type RouteHandler<Params = Record<string, string>> = (
   route: RouteContext<Params>,
 ) => RouteResult | void | Promise<RouteResult | void>;
@@ -35,9 +45,22 @@ export type RouteHandler<Params = Record<string, string>> = (
 export class Router {
   private readonly routes = new PatternTable<RouteHandler<never>>();
   private fallback: RouteHandler | undefined;
+  private readonly named = new Map<string, string>();
 
-  add(pattern: string, handler: RouteHandler<never>): void {
+  add(pattern: string, handler: RouteHandler<never>, { link }: RouteOptions = {}): void {
+    if (link !== undefined) {
+      if (!LINK_TYPE_PATTERN.test(link)) throw new Error(`"${link}" is not a link name: use lowercase words joined by dots`);
+      if (compilePattern(pattern).some((segment) => segment.kind === 'rest')) throw new Error(`Route "${pattern}" ends in "*", so it cannot be linked to by name`);
+      const other = this.named.get(link);
+      if (other !== undefined && other !== pattern) throw new Error(`Link "${link}" already names the route "${other}"`);
+    }
     this.routes.add(pattern, handler);
+    if (link !== undefined) this.named.set(link, pattern);
+  }
+
+  /** The routes that were given a name: link name to pattern. */
+  get links(): Record<string, string> {
+    return Object.fromEntries(this.named);
   }
 
   /** Handles paths no pattern matches. Without one, such paths are reported as not found. */

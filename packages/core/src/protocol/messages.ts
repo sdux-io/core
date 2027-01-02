@@ -23,6 +23,12 @@ export const HostMethod = {
   Open: 'sdux.open',
   /** Close an overlay this extension opened, or one it is the content of. */
   Close: 'sdux.close',
+  /** Ask about another extension: whether it is in the portal, whether it has registered a link. */
+  Lookup: 'sdux.lookup',
+  /** Notification: say when another extension is added, removed, replaced, or changes its links. */
+  Watch: 'sdux.watch',
+  /** Notification: this extension registered a link after it was asked for them. */
+  LinksChanged: 'sdux.linksChanged',
   /** Notification: a message for whoever is listening to one of this extension's channels. */
   ChannelSend: 'sdux.channelSend',
   /** Notification: the extension is done with a channel. */
@@ -45,6 +51,10 @@ export const ExtensionMethod = {
   Route: 'sdux.route',
   /** Notification: the portal moved to a URL another extension (or nobody) owns. */
   Leave: 'sdux.leave',
+  /** Request: which of its routes this extension has named for others to link to. Asked only when somebody wants to know. */
+  Links: 'sdux.links',
+  /** Notification: an extension this one asked about was added, removed or replaced, or changed its links. */
+  ExtensionChanged: 'sdux.extensionChanged',
   /** Request: another extension embedded one of this extension's partials. */
   Partial: 'sdux.partial',
   /** Notification: an embedded partial was removed; its surface is gone. */
