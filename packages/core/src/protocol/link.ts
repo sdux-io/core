@@ -66,6 +66,11 @@ export type LinksResult = { links: Record<string, string> };
 export type LookupParams =
   | { extension: string; kind: 'exists' }
   | { extension: string; kind: 'link'; name: string }
+  /** May the asker call this method of it, at this version of its contract or later (default 1)? */
+  | { extension: string; kind: 'method'; name: string; version?: number }
+  /** May the asker embed what it offers at this route? */
+  | { extension: string; kind: 'partial'; route: string }
+  /** Does the portal answer this, at this version or later? */
   | { kind: 'ask'; name: string; version?: number };
 export type LookupResult = { found: boolean };
 /** Names another extension, to be told about or that changed. */

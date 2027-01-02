@@ -31,6 +31,16 @@ packages are released together under one version.
   its own `sdux.link` has to draw `pending` and `missing` links as text, and
   redraw on the new `links` event.
 
+- **Asking what else an extension may use of another.**
+  `ext.extension('billing').supports.method('total')` and
+  `.supports.partial('/customers/42/card')` say whether both manifests allow it
+  now. They start nothing.
+- **A partial of an extension that is not in the portal no longer fails the
+  page.** Its slot is `notFound` and the rest is drawn; the slot is filled when
+  the extension is registered. Before, `ext.render` was rejected, so code that
+  caught that to show something else should ask `supports.partial` instead. An
+  embed the manifests do not allow is still refused.
+
 - **Portals with a strict Content-Security-Policy.** `createIframeConnector`
   takes the `nonce` of the portal page's own `script-src`. The page that
   starts an extension's script inherits the portal's policy, so without this

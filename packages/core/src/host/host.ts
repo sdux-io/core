@@ -31,7 +31,7 @@ import { findNode, isAction, isChannel, resolveContext, type ChannelMode, type S
 import { DEFAULT_TREE_LIMITS, validateContext, validateProps, validateTree, type TreeLimits } from '../schema/validate';
 import { createIframeConnector, type Connection, type Connector } from './connector';
 import { Emitter } from './emitter';
-import { decideCall, decideEmbed, findUnmetRequirements, type UnmetRequirement } from './grants';
+import { decideCall, decideEmbed, findUnmetRequirements, requiresEmbed, type UnmetRequirement } from './grants';
 import { validateManifest, type ExtensionManifest } from './manifest';
 import { RateLimiter } from './rate-limit';
 import type { AskResult } from '../protocol/ask';
@@ -363,6 +363,8 @@ interface PartialMount {
   message?: string;
   error?: string;
   disposed: boolean;
+  /** Nobody was asked to fill it: its owner is not registered, or a manifest that came later does not permit it. */
+  unserved?: boolean;
   /** Set when this partial is the content of an overlay; then there is no embedding surface. */
   overlay?: { kind: OverlayKind; title?: string; size?: OverlaySize; release?: () => void };
 }
@@ -535,6 +537,7 @@ export class SduxHost {
         this.emitter.emit('navigate', { extensionId: manifest.id, to: extensionLink(waiting), target, replace: true });
       });
     }
+    this.revisitPartials(manifest.id);
   }
 
   unregister(extensionId: string): void {
@@ -544,6 +547,7 @@ export class SduxHost {
     this.extensions.delete(extensionId);
     this.emitter.emit('unregistered', { extensionId });
     this.tellWatchers(extensionId);
+    this.revisitPartials(extensionId);
     // The page it owned is nobody's now, or another extension's whose mount lies above it.
     if (this.current?.extensionId === extensionId) void this.deliverRoute(this.current.url, { state: null });
   }
@@ -1455,13 +1459,8 @@ export class SduxHost {
             return { found: this.answers.has(body.name as string) && offered >= wanted } satisfies LookupResult;
           }
           const extension = requireString(body, 'extension', method);
-          if (body.kind !== 'exists' && body.kind !== 'link') throw new RpcError(ErrorCode.InvalidParams, `"${method}" cannot answer "${String(body.kind)}"`);
-          const name = body.kind === 'link' ? requireString(body, 'name', method) : undefined;
           this.watch(record, extension);
-          const other = this.extensions.get(extension);
-          if (name === undefined || !other) return { found: other !== undefined } satisfies LookupResult;
-          if (!other.links) await this.askLinks(other);
-          return { found: this.extensions.get(extension)?.links?.has(name) === true } satisfies LookupResult;
+          return { found: await this.lookUp(record, extension, body) } satisfies LookupResult;
         }
         case HostMethod.Watch:
           this.watch(record, requireString(body, 'extension', method));
@@ -1565,6 +1564,34 @@ export class SduxHost {
     }
 
     throw new RpcError(ErrorCode.MethodNotFound, `Unknown method "${method}"`);
+  }
+
+  /** Answer one extension's question about another. What the manifests settle is answered without starting anything. */
+  private async lookUp(record: ExtensionRecord, extension: string, body: JsonObject): Promise<boolean> {
+    const other = this.extensions.get(extension);
+    switch (body.kind) {
+      case 'exists':
+        return other !== undefined;
+      case 'link': {
+        const name = requireString(body, 'name', HostMethod.Lookup);
+        if (other && !other.links) await this.askLinks(other);
+        return this.extensions.get(extension)?.links?.has(name) === true;
+      }
+      case 'method': {
+        const name = requireString(body, 'name', HostMethod.Lookup);
+        const version = typeof body.version === 'number' ? body.version : 1;
+        if (!other || other === record || !decideCall(record.manifest, other.manifest, name).allowed) return false;
+        return version <= (this.contracts.get(`${extension}.${name}`)?.definition.version ?? 1);
+      }
+      case 'partial': {
+        const route = requireString(body, 'route', HostMethod.Lookup);
+        const parsed = route.startsWith('/') ? parsePortalUrl(route) : undefined;
+        if (!parsed) throw new RpcError(ErrorCode.InvalidParams, 'The route of a partial starts with "/"');
+        return other !== undefined && other !== record && decideEmbed(record.manifest, other.manifest, parsed.path).allowed;
+      }
+      default:
+        throw new RpcError(ErrorCode.InvalidParams, `"${HostMethod.Lookup}" cannot answer "${String(body.kind)}"`);
+    }
   }
 
   /** Remember that an extension asked about another, so it can be told when the answer may have changed. */
@@ -1816,8 +1843,13 @@ export class SduxHost {
       }
       if (target === id) throw new RpcError(ErrorCode.InvalidTree, 'An extension cannot embed its own partial');
       const provider = this.extensions.get(target);
-      if (!provider) throw new RpcError(ErrorCode.Unavailable, `Unknown extension "${target}"`);
-      const decision = decideEmbed(record.manifest, provider.manifest, parsePortalUrl(route)!.path);
+      const { path } = parsePortalUrl(route)!;
+      if (!provider) {
+        // Extensions come and go, so a missing one costs its slot and not the page. Asking without the grant is still refused.
+        if (requiresEmbed(record.manifest, target, path)) return;
+        throw new RpcError(ErrorCode.Forbidden, `"${id}" does not require "${target}:${path}"`);
+      }
+      const decision = decideEmbed(record.manifest, provider.manifest, path);
       if (!decision.allowed) throw new RpcError(ErrorCode.Forbidden, decision.reason);
     });
     const depth = (record.partials.get(surface)?.depth ?? 0) + 1;
@@ -1837,30 +1869,50 @@ export class SduxHost {
         const route = node.props!.route as string;
         const existing = before.get(key);
         // Same slot asking for the same thing: leave it alone. A failed one gets another try.
-        if (existing && existing.owner === owner && existing.route === route && existing.status !== 'error') {
+        if (existing && existing.owner === owner && existing.route === route && existing.status !== 'error' && !existing.unserved) {
           before.delete(key);
           after.set(key, existing);
           return;
         }
+        const provider = this.extensions.get(owner);
+        const decision = provider && decideEmbed(record.manifest, provider.manifest, parsePortalUrl(route)!.path);
         const mount: PartialMount = {
           surface: `partial:${++this.partialSeq}`,
           owner,
           embedder: record.manifest.id,
           embedderSurface: surface,
           route,
-          pattern: (decideEmbed(record.manifest, this.extensions.get(owner)!.manifest, parsePortalUrl(route)!.path) as { pattern: string }).pattern,
+          ...(decision?.allowed && decision.pattern !== undefined ? { pattern: decision.pattern } : {}),
           depth: (record.partials.get(surface)?.depth ?? 0) + 1,
           status: 'loading',
           disposed: false,
         };
         after.set(key, mount);
-        this.extensions.get(owner)!.partials.set(mount.surface, mount);
+        if (!provider || !decision?.allowed) {
+          // Checked again when an extension of this id is registered: see `revisitPartials`.
+          mount.status = provider ? 'forbidden' : 'notFound';
+          mount.error = decision && !decision.allowed ? decision.reason : `Extension "${owner}" is not in this portal`;
+          mount.unserved = true;
+          return;
+        }
+        provider.partials.set(mount.surface, mount);
         void this.fillPartial(mount);
       });
     }
     for (const stale of before.values()) this.disposePartial(stale);
     if (after.size > 0) record.embeds.set(surface, after);
     else record.embeds.delete(surface);
+  }
+
+  /** An extension came or went: look again at the slots it should fill, on whatever page they are. */
+  private revisitPartials(owner: string): void {
+    for (const embedder of [...this.extensions.values()]) {
+      for (const [surface, mounts] of [...embedder.embeds]) {
+        if (![...mounts.values()].some((mount) => mount.owner === owner && (mount.unserved || mount.status === 'error'))) continue;
+        this.reconcilePartials(embedder, surface);
+        this.refresh(embedder, surface);
+      }
+    }
   }
 
   private async fillPartial(mount: PartialMount): Promise<void> {

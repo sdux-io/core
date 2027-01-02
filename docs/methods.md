@@ -111,4 +111,15 @@ if (ext.canCall('portal.getUser')) { … }
 ```
 
 The list is a snapshot. An extension registered later, or a method the portal
-exposes later, is callable but not listed.
+exposes later, is callable but not listed. To ask about another extension as
+things stand now:
+
+```ts
+const billing = ext.extension('billing');
+await billing.supports.method('total');   // by name, at any version
+await billing.supports.method(total);     // by definition, at its version or later
+billing.onChange(async () => { … });      // it came, went or was replaced: ask again
+```
+
+The answer is `true` when both manifests allow the call. It starts nothing,
+so it says nothing about whether billing has registered a handler.

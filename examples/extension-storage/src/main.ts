@@ -96,10 +96,17 @@ async function main(ext: SduxExtension) {
 
   // This page belongs to somebody else. Who may do what is the access application's business, so
   // its own card is placed here: its data, its actions, its sandbox. Storage never sees inside it.
-  const access = (id: string): SduxNode => ui.partial({ id: 'assignments', extension: 'access', route: `/resources/account/${id}/assignments` });
+  const accessControl = ext.extension('access');
+  const assignments = (id: string) => `/resources/account/${id}/assignments`;
+  const access = (id: string): SduxNode => ui.partial({ id: 'assignments', extension: 'access', route: assignments(id) });
+  /** The account whose access page is on screen, to draw it again when access control comes or goes. */
+  let onAccessPage: string | undefined;
+  accessControl.onChange(() => void (onAccessPage !== undefined && show(onAccessPage, 'access')));
+  ext.onLeave(() => (onAccessPage = undefined));
 
   /** Every page of an instance: the same frame and menu, with one section inside. */
   const show = async (id: string, section: SectionId) => {
+    onAccessPage = section === 'access' ? id : undefined;
     const instance = instances[id];
     const entry = sections.find((item) => item.id === section);
     // When the whole page cannot be shown, say why and let the portal draw it: every application's
@@ -123,22 +130,21 @@ async function main(ext: SduxExtension) {
       );
 
     if (section === 'access') {
-      // Applications come and go while the portal runs. If the one this section leans on is not
-      // there, the portal refuses the partial, and the page says so instead of failing.
-      await ext.render('main', page(access(id))).catch(() =>
-        // Part of a page that is not there: the page stands, and this takes the missing part's place.
-        ext.render(
-          'main',
-          page(
-            ui.status({
-              id: 'no-access',
-              kind: 'notFound',
-              title: 'Access control is not available',
-              text: 'Add the Access control application to this portal to manage who can use this account.',
-              actionLabel: 'Check again',
-              onAction: ext.action(() => show(id, section).then(() => undefined)),
-            }),
-          ),
+      // Applications come and go while the portal runs. Part of a page can be missing and the page still
+      // stand, so ask for the application this section leans on, and say so if it is not there.
+      const there = await accessControl.supports.partial(assignments(id));
+      if (onAccessPage !== id) return; // the user moved on meanwhile
+      await ext.render(
+        'main',
+        page(
+          there
+            ? access(id)
+            : ui.status({
+                id: 'no-access',
+                kind: 'notFound',
+                title: 'Access control is not available',
+                text: 'Add the Access control application to this portal to manage who can use this account.',
+              }),
         ),
       );
     } else {
@@ -155,6 +161,7 @@ async function main(ext: SduxExtension) {
   const openInstance = ({ row }: { row: { name: string } }) => ext.navigate(href(row.name));
 
   ext.route('/', async () => {
+    onAccessPage = undefined;
     await ext.render(
       'main',
       ui.stack({ gap: 'md' }, [
