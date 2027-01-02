@@ -126,6 +126,31 @@ function Overlays() {
 
 Enable the kinds you draw with `createHost({ overlays: { dialog: true, aside: true } })`.
 
+### Pickers
+
+`createAnswers()` lets the portal answer an [ask](asks.md) with a component of
+its own:
+
+```tsx
+const pickers = createAnswers();
+host.answer(lookupIdentities, pickers.show(IdentityPicker));
+
+function IdentityPicker({ params, askedBy, answer, dismiss }: SduxAnswerProps<typeof lookupIdentities>) {
+  return (
+    <MyDialog title="Choose people" from={nameOf(askedBy)} onClose={dismiss}>
+      <PeopleList multiple={params.multiple} onConfirm={answer} />
+    </MyDialog>
+  );
+}
+
+// once, near the root of the portal and inside <SduxProvider>
+<pickers.Outlet />
+```
+
+The component is shown until it calls `answer` or `dismiss`, or until the host
+no longer wants the answer, and is then unmounted. Without an `Outlet` on the
+page the ask fails, so that the extension is not left waiting.
+
 ### Routing
 
 `useSduxHistory(host)` connects the host to the address bar, and suits a

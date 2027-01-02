@@ -4,6 +4,7 @@
 // The extension is run from its entry file, exactly as a portal would start
 // it. The manifests are the ones the registry would hand a portal.
 import { createTestPortal, type TestManifest, type TestPortal } from '@sduxio/testing';
+import { lookupIdentities } from '../../portal-shared/asks';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const storage: TestManifest = { requires: { embed: ['access:/resources/:type/:id/assignments'] } };
@@ -21,6 +22,7 @@ const alone = () => (portal = createTestPortal({ extension: { id: 'storage', man
 const withAccess = () =>
   (portal = createTestPortal({
     extension: { id: 'storage', manifest: storage, load: () => import('../src/main') },
+    asks: [lookupIdentities],
     others: [{ id: 'access', manifest: access, load: () => import('../../extension-access/src/main') }],
   }));
 
@@ -99,14 +101,27 @@ describe('the storage extension', () => {
     const slot = portal.screen.get({ type: 'sdux.partial' });
     expect(slot.owner).toBe('storage');
     // What is in the slot is the other extension's: its text, its table, its button.
-    const add = await slot.within.find('Add a reader');
+    const add = await slot.within.find('Add people');
     expect(add.owner).toBe('access');
     expect(slot.within.has('For account “media”, shown inside “storage”.')).toBe(true);
     const rows = () => slot.within.get({ id: 'assignments' }).props.rows as { who: string; role: string }[];
-    expect(rows()).toEqual([{ who: 'Ada Lovelace', role: 'Owner' }]);
+    expect(rows()).toMatchObject([{ who: 'Ada Lovelace', role: 'Owner' }]);
 
-    await add.click();
-    await portal.waitFor(() => expect(rows()).toEqual([{ who: 'Ada Lovelace', role: 'Owner' }, { who: 'Grace Hopper', role: 'Reader' }]));
+    // It asks the portal for people. Here the test stands in for the user, and then changes its mind.
+    const cancelled = add.click();
+    (await portal.waitFor(() => portal.ask())).dismiss();
+    await cancelled;
+    expect(rows()).toHaveLength(1);
+
+    const clicked = add.click();
+    const ask = await portal.waitFor(() => portal.ask());
+    expect(ask).toMatchObject({ name: 'lookupIdentities', askedBy: 'access', params: { multiple: true, kinds: ['user', 'group'], reason: 'Choose who can read account media' } });
+    ask.answer([
+      { id: 'u-ada', displayName: 'Ada Lovelace', kind: 'user' }, // has access already
+      { id: 'u-grace', displayName: 'Grace Hopper', kind: 'user' },
+    ]);
+    await clicked;
+    await portal.waitFor(() => expect(rows()).toMatchObject([{ who: 'Ada Lovelace', role: 'Owner' }, { who: 'Grace Hopper', role: 'Reader' }]));
 
     // What the other extension will not show is its to say, and the page still stands.
     await portal.goto('/storage/instances/logs/access');

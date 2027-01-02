@@ -169,3 +169,7 @@ aside.overlay { position: fixed; top: 43px; right: 0; bottom: 0; width: min(380p
 @media (prefers-color-scheme: dark) {
   .problem { background: #2a1616; border-color: #7a2e2e; border-left-color: #f97066; }
 }
+
+/* Stands in for a picker of the real portal's. */
+.stand-in { display: grid; gap: 12px; }
+.stand-in pre { margin: 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; overflow: auto; max-height: 30vh; font-size: 12px; }

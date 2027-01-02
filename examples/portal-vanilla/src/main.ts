@@ -1,8 +1,10 @@
 import type { ExtensionLink, OutcomeStatus } from '@sduxio/core';
 import { bindHistory, type OverlayState, type RouteCrumb } from '@sduxio/core/host';
 import { mountDevtools } from '@sduxio/devtools';
+import { lookupIdentities } from '../../portal-shared/asks';
 import { createExampleHost, listApplications, offDefault, profilesOf, setApplication, syncRegistry, type Application } from '../../portal-shared/host';
 import { describeOutcome, type OutcomePage } from '../../portal-shared/outcome';
+import { openIdentityPicker } from './identities';
 import { createSurfaceRenderer, type RenderHandlers, type SurfaceRenderer } from './renderer';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -289,6 +291,11 @@ host.on('overlayClosed', ({ id }) => {
   if (view?.frame instanceof HTMLDialogElement) view.frame.close();
   view?.frame.remove();
 });
+
+// ---- asks -----------------------------------------------------------------
+// An extension that wants people asks for them. The user picks, here in the portal, and the extension gets only those.
+
+host.answer(lookupIdentities, (params, { askedBy, signal }) => openIdentityPicker(overlayRoot, params, { name: nameOf(askedBy), signal }));
 
 // ---- host events ----------------------------------------------------------
 // Only what the portal has to act on. The developer tools record everything.

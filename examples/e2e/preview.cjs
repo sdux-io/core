@@ -33,7 +33,7 @@ async function main() {
     });
   await bundle('Hello');
   await writeFile(join(dir, 'package.json'), JSON.stringify({ name: '@acme/Fixture_UI' }));
-  await writeFile(join(dir, 'sdux.dev.json'), JSON.stringify({ script: 'dist/extension.js', manifest: { name: 'Fixture' }, methods: { 'portal.getUser': { name: 'Ada' } }, port: Number(process.env.PREVIEW_PORT ?? 5198) }));
+  await writeFile(join(dir, 'sdux.dev.json'), JSON.stringify({ script: 'dist/extension.js', manifest: { name: 'Fixture' }, methods: { 'portal.getUser': { name: 'Ada' } }, asks: { pickColour: { answers: { Red: 'red', Blue: 'blue' } } }, port: Number(process.env.PREVIEW_PORT ?? 5198) }));
 
   const preview = resolvePreview({ cwd: dir });
   const server = await startPreview(preview);
@@ -78,6 +78,15 @@ async function main() {
       await view.getByRole('heading', { name: 'Good evening, Ada' }).waitFor();
       await view.getByText('Details page').waitFor();
       assert.equal(new URL(page.url()).pathname, '/fixture-ui/details');
+    });
+
+    await step('a stand-in picker shows what was asked, and answers with a sample', async () => {
+      await view.getByRole('button', { name: 'Pick a colour' }).click();
+      const picker = page.locator('dialog[data-ask="pickColour"]');
+      await picker.getByText('"current": "green"').waitFor();
+      await picker.getByRole('button', { name: 'Blue' }).click();
+      await picker.waitFor({ state: 'detached' });
+      await page.locator('.toast', { hasText: 'Picked blue' }).waitFor();
     });
 
     await step('what the portal refuses is shown on the page', async () => {

@@ -105,7 +105,7 @@ export async function startPreview(preview: ResolvedPreview, options: PreviewOpt
       const path = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
       if (path === '/_sdux/registry.json') return send(res, 200, JSON.stringify(await registry()), type('.json'));
       if (path === '/_sdux/preview.json') {
-        return send(res, 200, JSON.stringify({ methods: preview.methods, metadata: preview.metadata, tokens: preview.tokens, home: preview.extensions[0]!.id }), type('.json'));
+        return send(res, 200, JSON.stringify({ methods: preview.methods, asks: preview.asks, metadata: preview.metadata, tokens: preview.tokens, home: preview.extensions[0]!.id }), type('.json'));
       }
       if (path === EVENTS_PATH) return subscribe(req, res);
       if (path === '/_sdux/portal.js' || path === '/_sdux/style.css') {

@@ -16,10 +16,12 @@ import {
 import { SduxDevtools } from '@sduxio/devtools/react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
+import { lookupIdentities } from '../../portal-shared/asks';
 import { richText } from '../../portal-shared/components';
 import { createExampleHost, listApplications, offDefault, profilesOf, setApplication, syncRegistry, type Application } from '../../portal-shared/host';
 import { describeOutcome } from '../../portal-shared/outcome';
 import { RichText } from './editor';
+import { IdentityPicker, pickers } from './identities';
 
 /**
  * The reference portal again, in React. The host, the extensions and the
@@ -37,6 +39,8 @@ const Badge: SduxComponent = ({ node, root }) => (
 const components = { ...standardComponents, 'acme.badge': Badge, 'acme.rich-text': RichText };
 // This portal has a rich-text editor, so it offers that contract too. The plain-DOM portal does not.
 const host = createExampleHost([richText]);
+// An extension that wants people asks for them. The user picks, here in the portal, and the extension gets only those.
+host.answer(lookupIdentities, pickers.show(IdentityPicker));
 
 function App() {
   // Owns the address bar: routes the URL the page opened on, follows back/forward
@@ -51,6 +55,7 @@ function App() {
         <Main retry={(url) => void router?.navigate(url, { replace: true })} />
       </div>
       <Overlays />
+      <pickers.Outlet />
       <Toasts />
       {/* The developer tools: nothing else here knows about them. Leave this out of a production build. */}
       {/* Given `profiles`, they also let the user switch an extension to another version the registry offered them. */}

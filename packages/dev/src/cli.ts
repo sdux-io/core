@@ -23,13 +23,14 @@ The preview serves the built script and reloads the extension when the file
 changes, so run your bundler in watch mode beside it.
 
 ${CONFIG_FILE} (all optional) adds the rest of the manifest, what the portal's
-methods answer, and other extensions to load beside yours:
+methods and pickers answer, and other extensions to load beside yours:
 
   {
     "id": "billing",
     "script": "dist/extension.js",
     "manifest": { "name": "Billing", "network": ["https://api.example.com"] },
     "methods": { "portal.getUser": { "name": "Ada" } },
+    "asks": { "lookupIdentities": { "answers": { "One person": [{ "id": "1" }] } } },
     "extensions": [{ "id": "customers", "script": "../customers/dist/extension.js" }]
   }
 
