@@ -90,6 +90,9 @@ as before.
 Contracts do not cover actions. An action's handler receives what the portal
 passes to `host.invoke`, and that is described by the component's `events`.
 
+A method is answered by code, within the usual timeout. For something the user
+has to answer, define an [ask](asks.md) instead.
+
 ## Who is blamed
 
 The host's `violation` event names the side that broke the contract: the

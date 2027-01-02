@@ -10,6 +10,9 @@ asks for one, the portal draws the frame, and the content is always a
 [partial](partials.md): one of the extension's own, another extension's, or a
 tree given inline.
 
+To have the user pick something the portal looks after, such as people from
+its directory, [ask the portal](asks.md) instead: it shows a picker of its own.
+
 ## Opening one
 
 ```ts

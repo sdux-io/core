@@ -62,14 +62,16 @@ export function parseExtensionLink(to: string): ExtensionLink | undefined {
 /** Answer to `sdux.links`, and params of the notification that they changed: link name to route pattern. */
 export type LinksResult = { links: Record<string, string> };
 
-/** What to ask the host about another extension. */
+/** What to ask the host about another extension or, with `kind: 'ask'`, about the portal itself. */
 export type LookupParams =
   | { extension: string; kind: 'exists' }
   | { extension: string; kind: 'link'; name: string }
   /** May the asker call this method of it, at this version of its contract or later (default 1)? */
   | { extension: string; kind: 'method'; name: string; version?: number }
   /** May the asker embed what it offers at this route? */
-  | { extension: string; kind: 'partial'; route: string };
+  | { extension: string; kind: 'partial'; route: string }
+  /** Does the portal answer this, at this version or later? */
+  | { kind: 'ask'; name: string; version?: number };
 export type LookupResult = { found: boolean };
 /** Names another extension, to be told about or that changed. */
 export type WatchParams = { extension: string };

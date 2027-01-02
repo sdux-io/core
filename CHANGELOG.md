@@ -5,6 +5,14 @@ packages are released together under one version.
 
 ## Unreleased
 
+- **Asking the portal.** An extension can ask for something only the user can
+  answer, and wait: `await ext.portal.ask(lookupIdentities, { multiple: true })`.
+  The portal shows its own picker (`host.answer`) and the extension gets only
+  the result, checked against a contract both share (`defineAsk`). There is no
+  timeout, and `ext.portal.supports.ask(…)` says what a portal answers. See
+  [asks](docs/asks.md).
+- **`@sduxio/testing`**: `asks` in the options, and `portal.ask()` to answer
+  or dismiss one. **`@sduxio/devtools`** shows asks, without their answers.
 - **Links between extensions, without the manifest.** A route can be given a
   name where it is registered: `ext.route('/tickets/:id', show, { link: 'ticket' })`.
   Any extension can link to it with any number of values,

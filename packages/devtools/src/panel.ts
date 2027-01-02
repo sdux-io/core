@@ -536,6 +536,8 @@ export function mountDevtools(host: SduxHost, options: DevtoolsOptions = {}): De
           ...chips('Surfaces', about.surfaces),
           ...chips('Components', about.components.map((type) => (about.componentVersions[type] ? `${type} v${about.componentVersions[type]}` : type))),
           ...chips('Portal methods', about.methods),
+          ...chips('Portal answers', about.asks),
+          ...chips('Waiting for an answer', inspector.asks().map((ask) => `${ask.name} for ${ask.askedBy}`)),
           ...chips('Overlays', about.overlays),
           ...chips('Channel protocols', about.channels),
           ...chips('Token resources', about.tokens),

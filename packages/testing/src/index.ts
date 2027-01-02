@@ -1,9 +1,10 @@
 import { standardDefinitions } from '@sduxio/components';
-import { isAction, type AnyComponentDefinition, type AnyMethodDefinition, type Json, type JsonObject, type RpcError, type SduxNode, type Transport } from '@sduxio/core';
+import { compileAsk, isAction, type AnyAskDefinition, type AnyComponentDefinition, type AnyMethodDefinition, type Json, type JsonObject, type RpcError, type SduxNode, type Transport } from '@sduxio/core';
 import { TEST_TRANSPORT, connect, type SduxExtension } from '@sduxio/core/extension';
 import {
   FormController,
   createHost,
+  type AskState,
   type ExtensionManifest,
   type HostMethodHandler,
   type HostOptions,
@@ -51,6 +52,8 @@ export interface TestPortalOptions {
   components?: AnyComponentDefinition[];
   /** Portal methods the extension may call, by name: `{ 'portal.getUser': () => ({ name: 'Ada' }) }`. More can be added with `portal.host.expose`. */
   methods?: Record<string, HostMethodHandler>;
+  /** What the test portal answers when asked with `ext.portal.ask`. The test gives each answer: see `portal.ask`. */
+  asks?: AnyAskDefinition[];
   /** Anything else `createHost` takes, e.g. `tokens` or `metadata`. */
   host?: Partial<HostOptions>;
   /** How long `find`, `waitFor` and their like wait before failing. Default 1000 ms. */
@@ -143,6 +146,15 @@ export interface TestOverlay extends OverlayState {
   dismiss(): void;
 }
 
+/** Something the extension asked the portal for, still waiting. The test is the user. */
+export interface TestAsk extends AskState {
+  readonly params: Json | undefined;
+  /** Answer it. Throws if the value does not fit the contract, as a real portal's own picker never should. */
+  answer(value: Json): void;
+  /** Close it without an answer. */
+  dismiss(): void;
+}
+
 export interface TestPortal {
   /** The real host underneath, for anything this interface does not cover. */
   readonly host: SduxHost;
@@ -164,6 +176,10 @@ export interface TestPortal {
   overlays(): TestOverlay[];
   /** The only open overlay. Throws if there is none or several. */
   overlay(): TestOverlay;
+  /** The asks waiting for an answer, oldest first. */
+  asks(): TestAsk[];
+  /** The only ask waiting. Throws if there is none or several. */
+  ask(): TestAsk;
   /**
    * Show one of the extension's partials the way another extension would
    * embed it, and wait for it to settle. `route` is the partial's route as
@@ -315,6 +331,31 @@ export function createTestPortal(options: TestPortalOptions): TestPortal {
     },
   });
   for (const [method, handler] of Object.entries(options.methods ?? {})) host.expose(method, handler);
+  const waiting = new Map<string, TestAsk>();
+  host.on('askClosed', ({ id }) => void waiting.delete(id));
+  for (const definition of options.asks ?? []) {
+    const contract = compileAsk(definition);
+    host.answer(
+      definition,
+      (params, { askedBy }) =>
+        new Promise((resolve) => {
+          const state = host.asks().find((ask) => ask.askedBy === askedBy)!;
+          waiting.set(state.id, {
+            ...state,
+            params,
+            answer(value) {
+              try {
+                contract.checkResult(value);
+              } catch (error) {
+                throw new Error(`That is not an answer to "${definition.name}": ${String((error as Error).cause)}`);
+              }
+              resolve(value);
+            },
+            dismiss: () => resolve(undefined),
+          });
+        }),
+    );
+  }
   const register = (id: string, manifest: TestManifest = {}) => host.register({ ...manifest, id, script: `https://${id}.test/extension.js` });
   for (const extension of declared) register(extension.id, extension.manifest);
 
@@ -549,6 +590,12 @@ export function createTestPortal(options: TestPortalOptions): TestPortal {
     overlay() {
       const open = overlays();
       if (open.length !== 1) throw new Error(open.length === 0 ? 'No overlay is open' : `${open.length} overlays are open`);
+      return open[0]!;
+    },
+    asks: () => [...waiting.values()],
+    ask() {
+      const open = [...waiting.values()];
+      if (open.length !== 1) throw new Error(open.length === 0 ? 'Nothing is being asked' : `${open.length} asks are open`);
       return open[0]!;
     },
     async embed(route, { as = 'embedder', of = options.extension.id } = {}) {

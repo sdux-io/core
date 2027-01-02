@@ -1,4 +1,4 @@
-import type { ExtensionManifest, ExtensionStatus, HostDescription, HostEvents, OverlayState, SduxHost, UnmetRequirement } from '@sduxio/core/host';
+import type { AskState, ExtensionManifest, ExtensionStatus, HostDescription, HostEvents, OverlayState, SduxHost, UnmetRequirement } from '@sduxio/core/host';
 import type { SduxNode } from '@sduxio/core';
 
 /**
@@ -60,6 +60,8 @@ export interface Inspector {
   entries(): readonly InspectorEntry[];
   extensions(): InspectedExtension[];
   overlays(): OverlayState[];
+  /** What extensions have asked the portal and are waiting for. */
+  asks(): AskState[];
   unmet(): UnmetRequirement[];
   describe(): HostDescription;
   location(): SduxHost['location'];
@@ -127,12 +129,16 @@ function describeEvent<K extends keyof HostEvents>(host: SduxHost, name: K, payl
       return { extensionId, level: p.status === 'error' ? 'error' : 'info', summary: `${p.openedBy}: ${p.kind} ${p.id} from ${extensionId} is ${p.status}` };
     case 'overlayClosed':
       return { extensionId, level: 'info', summary: `${p.kind} ${p.id} ${p.dismissed ? 'dismissed' : 'closed'}` };
+    case 'ask':
+      return { extensionId: p.askedBy, level: 'info', summary: `${p.askedBy}: asks for ${p.name}` };
+    case 'askClosed':
+      return { extensionId: p.askedBy, level: 'info', summary: `${p.askedBy}: ${p.name} ${p.dismissed ? 'dismissed' : 'answered'}` };
     default:
       return { extensionId, level: 'info', summary: String(name) };
   }
 }
 
-const EVENTS = ['render', 'dispose', 'status', 'violation', 'route', 'routed', 'navigate', 'notify', 'overlay', 'overlayClosed', 'unregistered', 'links'] as const satisfies readonly (keyof HostEvents)[];
+const EVENTS = ['render', 'dispose', 'status', 'violation', 'route', 'routed', 'navigate', 'notify', 'overlay', 'overlayClosed', 'unregistered', 'links', 'ask', 'askClosed'] as const satisfies readonly (keyof HostEvents)[];
 
 /** Start recording what `host` does. */
 export function createInspector(host: SduxHost, options: InspectorOptions = {}): Inspector {
@@ -222,7 +228,9 @@ export function createInspector(host: SduxHost, options: InspectorOptions = {}):
           problems++;
         } else {
           // A token is a credential: it is never kept, whatever asked for it.
-          const result = entry.name === 'sdux.getToken' && isObject(message.result) ? { ...message.result, token: REDACTED } : message.result;
+          // What a user answered is theirs: that they did is enough.
+          const secret = entry.name === 'sdux.getToken' ? 'token' : entry.name === 'sdux.ask' ? 'value' : undefined;
+          const result = secret !== undefined && isObject(message.result) && secret in message.result ? { ...message.result, [secret]: REDACTED } : message.result;
           entry.detail = { params, result: trimmed(result) };
         }
         // A new array, so that whoever compares by identity sees the change.
@@ -244,6 +252,7 @@ export function createInspector(host: SduxHost, options: InspectorOptions = {}):
         violations: violations.get(manifest.id) ?? 0,
       })),
     overlays: () => host.overlays(),
+    asks: () => host.asks(),
     unmet: () => host.unmetRequirements(),
     describe: () => host.describe(),
     location: () => host.location,

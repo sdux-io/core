@@ -82,6 +82,7 @@ The first request must be `sdux.handshake`; everything else is refused until it 
 | `sdux.linksChanged` | `{ links }`, as in the answer to `sdux.links` | notification |
 | `sdux.notify` | `{ message, level?, title? }` | `null` |
 | `sdux.open` | `{ kind, route, extension?, title?, size? }` | `{ overlay }` |
+| `sdux.ask` | `{ name, params? }` | `{ dismissed, value? }` |
 | `sdux.close` | `{ overlay, value? }` | `null` |
 | `sdux.getToken` | `{ resource?, scopes?, forceRefresh? }` | `{ token, tokenType, expiresAt, scopes }` |
 | `sdux.channelSend` | `{ channel, data }` | notification |
@@ -95,6 +96,11 @@ The first request must be `sdux.handshake`; everything else is refused until it 
   `sdux.close` may be sent by the opener or by the content's owner. The handshake's `overlays` lists the
   kinds the portal offers. While an overlay is open, the host does not time out the requests its opener
   was already handling when it asked. See [overlays.md](overlays.md).
+- `sdux.ask` asks the portal for something its user has to answer, and is answered when they have:
+  the sender sets no timeout. While it is open the host does not time out the requests the sender was
+  already handling. `value` is present unless `dismissed`, and has been checked against the portal's
+  contract. `sdux.lookup` with `{ kind: 'ask', name, version? }` and no `extension` says whether the
+  portal answers it. See [asks.md](asks.md).
 - `sdux.channelSend` passes `data` to the portal components listening to one of the sender's
   channels; it is dropped if none is. `sdux.channelClose` ends the channel. The handshake's `channels`
   lists the protocols the portal's components speak. See [channels.md](channels.md).

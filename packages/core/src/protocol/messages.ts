@@ -21,6 +21,8 @@ export const HostMethod = {
   GetToken: 'sdux.getToken',
   /** Open a dialog or aside showing a partial. */
   Open: 'sdux.open',
+  /** Ask the portal for something its user has to answer. Answered when they have. */
+  Ask: 'sdux.ask',
   /** Close an overlay this extension opened, or one it is the content of. */
   Close: 'sdux.close',
   /** Ask about another extension: whether it is in the portal, whether it has registered a link. */

@@ -220,6 +220,23 @@ Portal methods the extension calls are given in `methods`, or added with
 `portal.host.expose`. Tokens, metadata and everything else `createHost`
 takes go in `host`.
 
+## Asks
+
+List what the portal answers in `asks`, and the test plays the user:
+
+```ts
+const portal = createTestPortal({ extension: { id: 'access', start }, asks: [lookupIdentities] });
+await portal.goto('/access');
+
+const clicked = portal.screen.get('Add people').click();   // not awaited yet: it ends when the ask does
+const ask = await portal.waitFor(() => portal.ask());
+expect(ask.params).toEqual({ multiple: true });
+ask.answer([{ id: 'u1', displayName: 'Ada Lovelace' }]);   // or ask.dismiss()
+await clicked;
+```
+
+`answer` throws if the value does not fit the contract. See [asks.md](asks.md).
+
 ## Other extensions
 
 An extension that embeds or calls another needs that other to be there.

@@ -1,4 +1,4 @@
-import { defineComponent, defineMethod, type FromSchema, type Json, type JsonObject, type JsonSchema, type ParamsOf, type PropsOf, type ResultOf, type SduxAction, type SduxChannel } from '../src';
+import { defineAsk, defineComponent, defineMethod, type AskParamsOf, type AskResult, type AskValueOf, type FromSchema, type Json, type JsonObject, type JsonSchema, type ParamsOf, type PropsOf, type ResultOf, type SduxAction, type SduxChannel } from '../src';
 
 /**
  * Compile-time checks: this file is type-checked with the tests and has
@@ -88,3 +88,17 @@ ok<Equal<ResultOf<typeof written>, string>>();
 defineComponent({ type: 'acme.bad', children: 'some' });
 // @ts-expect-error a version is a number
 defineMethod({ name: 'billing.bad', version: 'two' });
+
+// ---- defineAsk -------------------------------------------------------------
+
+const pick = defineAsk({
+  name: 'pick',
+  params: { type: 'object', properties: { multiple: { type: 'boolean' } } },
+  result: { type: 'array', items: { type: 'object', required: ['id'], properties: { id: { type: 'string' } } } },
+});
+ok<Equal<AskParamsOf<typeof pick>, { multiple?: boolean }>>();
+ok<Equal<AskValueOf<typeof pick>, { id: string }[]>>();
+const chosen = {} as AskResult<AskValueOf<typeof pick>>;
+if (!chosen.dismissed) ok<Equal<typeof chosen.value, { id: string }[]>>();
+// @ts-expect-error there is no value until dismissed has been ruled out
+chosen.value.length;
