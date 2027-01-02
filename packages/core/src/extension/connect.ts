@@ -182,6 +182,15 @@ export interface OtherExtension {
      * Says nothing about whether any one thing exists or may be seen.
      */
     link(type: string): Promise<boolean>;
+    /**
+     * Whether this extension may call a method of it: this one's manifest
+     * requires it and the other's permits it. Give the method's name without
+     * the extension's id, or a definition, which checks its contract version
+     * too. The answer is as of now, where `ext.canCall` is as of connecting.
+     */
+    method(method: string | AnyMethodDefinition, version?: number): Promise<boolean>;
+    /** Whether this extension may embed the partial at this route, by the same two manifests. */
+    partial(route: string): Promise<boolean>;
   };
   /**
    * A link to one of its pages, for anywhere a link can be written. Values
@@ -671,7 +680,15 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
     extension: (other) => ({
       id: other,
       exists: () => lookup({ extension: other, kind: 'exists' }),
-      supports: { link: (type) => lookup({ extension: other, kind: 'link', name: type }) },
+      supports: {
+        link: (type) => lookup({ extension: other, kind: 'link', name: type }),
+        async method(method, version) {
+          if (typeof method === 'string') return lookup({ extension: other, kind: 'method', name: method, ...(version === undefined ? {} : { version }) });
+          if (!method.name.startsWith(`${other}.`)) throw new Error(`"${method.name}" is not a method of "${other}"`);
+          return lookup({ extension: other, kind: 'method', name: method.name.slice(other.length + 1), version: version ?? method.version ?? 1 });
+        },
+        partial: (route) => lookup({ extension: other, kind: 'partial', route }),
+      },
       link: (type, params) => extensionLink({ extension: other, type, ...(params ? { params } : {}) }),
       onChange(listener) {
         let listeners = changeListeners.get(other);

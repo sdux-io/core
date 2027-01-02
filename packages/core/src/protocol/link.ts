@@ -63,7 +63,13 @@ export function parseExtensionLink(to: string): ExtensionLink | undefined {
 export type LinksResult = { links: Record<string, string> };
 
 /** What to ask the host about another extension. */
-export type LookupParams = { extension: string; kind: 'exists' } | { extension: string; kind: 'link'; name: string };
+export type LookupParams =
+  | { extension: string; kind: 'exists' }
+  | { extension: string; kind: 'link'; name: string }
+  /** May the asker call this method of it, at this version of its contract or later (default 1)? */
+  | { extension: string; kind: 'method'; name: string; version?: number }
+  /** May the asker embed what it offers at this route? */
+  | { extension: string; kind: 'partial'; route: string };
 export type LookupResult = { found: boolean };
 /** Names another extension, to be told about or that changed. */
 export type WatchParams = { extension: string };

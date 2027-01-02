@@ -158,7 +158,9 @@ await ticketing.exists();                  // is it in this portal?
 await ticketing.supports.link('ticket');   // has it registered this link?
 ```
 
-Both are `false` when ticketing is not there; neither throws. A view function
+Both are `false` when ticketing is not there; neither throws. There is also
+[`supports.method`](methods.md#finding-out-what-can-be-called) and
+[`supports.partial`](partials.md#when-the-other-extension-is-missing). A view function
 cannot wait, so ask outside it and keep the answer in state. `onChange` runs
 when ticketing is added, removed or replaced, or its links change:
 

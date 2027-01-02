@@ -77,7 +77,7 @@ The first request must be `sdux.handshake`; everything else is refused until it 
 | `sdux.patch` | `{ surface, ops }` | `null` |
 | `sdux.dispose` | `{ surface }` | `null` |
 | `sdux.navigate` | `{ to, state?, replace? }` | `null` |
-| `sdux.lookup` | `{ extension, kind: 'exists' }` or `{ extension, kind: 'link', name }` | `{ found }` |
+| `sdux.lookup` | `{ extension, kind: 'exists' }`, `{ extension, kind: 'link', name }`, `{ extension, kind: 'method', name, version? }` or `{ extension, kind: 'partial', route }` | `{ found }` |
 | `sdux.watch` | `{ extension }` | notification |
 | `sdux.linksChanged` | `{ links }`, as in the answer to `sdux.links` | notification |
 | `sdux.notify` | `{ message, level?, title? }` | `null` |
@@ -108,12 +108,14 @@ The first request must be `sdux.handshake`; everything else is refused until it 
 - `sdux.navigate` is a request, not a command. `to` is relative to the extension's mount, an absolute
   portal path, an external URL or an `extension:` link; see [routing.md](routing.md).
 - `sdux.lookup` asks about another extension. `found` is false for one that is not registered. `kind: 'link'`
-  starts the other extension if nobody has asked it for its links before. An extension that has looked one up, or
+  starts the other extension if nobody has asked it for its links before. `method` and `partial` are answered from
+  the two manifests, for the extension that asks, and start nothing. An extension that has looked one up, or
   sent `sdux.watch`, gets `sdux.extensionChanged` when that one is added, removed or replaced, or its links change.
 - `sdux.render` replaces the whole tree on a surface. Besides the portal's surfaces, an extension may
   render to the private surface of a partial it is serving.
 - A tree containing `sdux.partial` nodes is refused unless the embedder's manifest `requires` each partial
-  and its owner's manifest `permits` the embedder.
+  and its owner's manifest `permits` the embedder. If the owner is not registered, `requires` is enough: the
+  partial's `status` is `notFound` until an extension with that id is registered.
 - `sdux.update` shallow-merges `props` into the node with that `id` and, if given, replaces its `context`.
 - `sdux.patch` changes the tree already on a surface. Each of `ops` (at most 500) names a node by `id`:
   `{ op: 'set', id, props?, context? }` replaces that node's props and context and leaves its children;

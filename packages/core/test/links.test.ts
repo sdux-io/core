@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { extensionLink, parseExtensionLink, RpcError, validateTree } from '../src';
+import { defineMethod, extensionLink, parseExtensionLink, RpcError, validateTree } from '../src';
 import { connect, type SduxExtension } from '../src/extension';
 import { applyRegistry, createHost, parseRegistry, type HostEvents, type SduxHost } from '../src/host';
 import { createMemoryConnector } from '../src/testing';
@@ -118,6 +118,30 @@ describe('links between extensions', () => {
 
     const absent = wiki.extension('crm');
     expect([await absent.exists(), await absent.supports.link('customer')]).toEqual([false, false]);
+  });
+
+  it('let an extension ask what the manifests allow it, starting nothing', async () => {
+    start();
+    const total = defineMethod({ name: 'ticketing.total', version: 2, params: { type: 'object' } });
+    const offer = { ...ticketing, methods: [total], permits: { call: { total: ['wiki'], close: ['other'] }, embed: { '/tickets/:id/card': ['wiki'] } } };
+    host.register({ id: 'wiki', script, requires: { call: ['ticketing.*'], embed: ['ticketing:/tickets/:id/card'] } });
+    host.register({ id: 'other', script });
+    const wiki = await load('wiki');
+    const { supports, onChange } = wiki.extension('ticketing');
+    const ask = () => Promise.all([supports.method('total'), supports.method(total), supports.method('total', 3), supports.method('close'), supports.method('constructor'), supports.partial('/tickets/42/card?x=1'), supports.partial('/tickets')]);
+    expect(await ask()).toEqual([false, false, false, false, false, false, false]);
+    let changes = 0;
+    onChange(() => changes++);
+    await wiki.extension('ticketing').exists();
+    host.register(offer);
+    await expect.poll(() => changes).toBe(1);
+    expect(await ask()).toEqual([true, true, false, false, false, true, false]);
+    // Permitted on one side only.
+    const other = (await load('other')).extension('ticketing');
+    expect([await other.supports.method('close'), await other.supports.partial('/tickets/1/card')]).toEqual([false, false]);
+    expect(starts).toEqual(['wiki', 'other']);
+    await expect(supports.partial('tickets')).rejects.toThrow(/starts with/);
+    await expect(wiki.extension('crm').supports.method(total)).rejects.toThrow(/not a method of "crm"/);
   });
 
   it('say when to ask again, once per change', async () => {

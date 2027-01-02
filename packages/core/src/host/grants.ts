@@ -69,6 +69,22 @@ export function decideEmbed(consumer: ExtensionManifest, provider: ExtensionMani
   return { allowed: true, pattern: match.pattern };
 }
 
+/**
+ * Whether `consumer` requires anything of `providerId` that could be at
+ * `path`. All that can be said of a provider that is not registered: there
+ * is no manifest to say what it offers.
+ */
+export function requiresEmbed(consumer: ExtensionManifest, providerId: string, path: string): boolean {
+  return (consumer.requires?.embed ?? []).some((entry) => {
+    if (!entry.startsWith(`${providerId}:`)) return false;
+    const pattern = entry.slice(providerId.length + 1);
+    if (pattern === '*') return true;
+    const wanted = new PatternTable<true>();
+    wanted.add(pattern, true);
+    return wanted.find(path) !== undefined;
+  });
+}
+
 /** A `requires` entry that cannot currently be satisfied. */
 export interface UnmetRequirement {
   extensionId: string;

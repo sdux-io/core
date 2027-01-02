@@ -589,9 +589,7 @@ async function walk(browser, portal, url, registry) {
       await item('Access control').click();
       await main.getByText('Access control is not available').waitFor();
       await page.getByRole('button', { name: 'Add Access control' }).click();
-      await status('access').waitFor();
-      // The missing part offers the one thing to do about it.
-      await main.getByRole('button', { name: 'Check again' }).click();
+      // Storage hears that it came, and puts its card in the page without anyone asking.
       await main.getByText('For account “backups”, shown inside “storage”.').waitFor();
       await main.getByRole('button', { name: 'Add a reader' }).click();
       await main.getByRole('cell', { name: 'Grace Hopper' }).waitFor();

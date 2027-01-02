@@ -80,10 +80,17 @@ describe('the storage extension', () => {
   it('stands on its own when the access application is not in the portal', async () => {
     alone();
     await portal.goto('/storage/instances/media/access');
-    expect(portal.screen.get({ id: 'no-access' }).props).toMatchObject({ kind: 'notFound', title: 'Access control is not available', actionLabel: 'Check again' });
+    expect(portal.screen.get({ id: 'no-access' }).props).toMatchObject({ kind: 'notFound', title: 'Access control is not available' });
     expect(portal.screen.has({ type: 'sdux.partial' })).toBe(false);
-    // The host refused the slot, which is how the extension found out. A test that expects that says so.
-    expect(portal.violations.splice(0)).toMatchObject([{ extensionId: 'storage', method: 'sdux.render' }]);
+  });
+
+  it('follows the access application as it goes', async () => {
+    withAccess();
+    await portal.goto('/storage/instances/media/access');
+    expect(portal.screen.has({ type: 'sdux.partial' })).toBe(true);
+    portal.host.unregister('access');
+    await portal.screen.find({ id: 'no-access' });
+    expect(portal.screen.has({ type: 'sdux.partial' })).toBe(false);
   });
 
   it('shows the access application’s card when it is there, and never sees inside it', async () => {

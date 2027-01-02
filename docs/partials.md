@@ -36,6 +36,9 @@ ui.partial({ id: 'customer', extension: 'customers', route: '/customers/42/card?
 - Give the node an `id`. A slot with the same id, extension and route is left
   alone across re-renders; change the route and it is requested again.
 - Both manifests must agree (see [Grants](#grants)). Otherwise the render is refused.
+- If the other extension is not in the portal, only the slot is affected: the
+  rest of the page is drawn, and the slot is filled if that extension is added
+  later. See [When the other extension is missing](#when-the-other-extension-is-missing).
 
 The embedding extension gets no handle on the result. It cannot read the
 partial's tree, update nodes inside it, or receive its actions.
@@ -71,6 +74,27 @@ on the caller and `permits.call: { total: ['reports'] }` on the provider. Give
 the provider's manifest a contract for the method and the host also checks
 what is sent and what comes back: see [methods.md](methods.md).
 
+## When the other extension is missing
+
+An extension the manifest `requires` a partial of may not be in this portal.
+Its slot then has the status `notFound`, and the page around it stands. The
+host fills the slot when the extension is registered, and empties it again
+when it is removed. If the one that arrives does not permit the embedder, the
+slot is `forbidden`. None of this needs code in the embedder.
+
+To show something else instead, ask first:
+
+```ts
+const customers = ext.extension('customers');
+if (await customers.supports.partial('/customers/42/card')) { … }
+```
+
+It is `true` when that extension is in the portal and both manifests agree on
+the route. It starts nothing, and does not say that customer 42 exists.
+`customers.onChange(…)` says when to ask again.
+[`examples/extension-storage`](../examples/extension-storage) does this for
+its access page.
+
 ## Context does not cross the boundary
 
 A partial starts with empty context. The embedder's `context` stops at the
@@ -92,7 +116,7 @@ The host fills the slot before the portal sees the tree:
 that has nothing to show returns `{ notFound: true }` or
 `{ status: 'forbidden' | 'error' | 'notFound', message }`; `message` is plain
 text for the user and arrives as a prop beside `status`. `error` text, set
-when the owner failed, is for developers. See
+when the owner failed or is not in the portal, is for developers. See
 [routing.md](routing.md#when-there-is-no-page-to-show).
 When the owner updates its partial, the host re-emits the embedding page's
 tree, so the portal needs no extra subscription.

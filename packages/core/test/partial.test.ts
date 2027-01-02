@@ -219,12 +219,52 @@ describe('partials', () => {
       extensions[who]!.render('main', { type: 'sdux.partial', props: props as never });
 
     await expect(attempt('nosy', { extension: 'crm', route: '/fine' })).rejects.toMatchObject({ code: ErrorCode.Forbidden });
-    await expect(attempt('billing', { extension: 'ghost', route: '/x' })).rejects.toMatchObject({ code: ErrorCode.Unavailable });
+    await expect(attempt('billing', { extension: 'ghost', route: '/x' })).rejects.toMatchObject({ code: ErrorCode.Forbidden });
     await expect(attempt('billing', { extension: 'billing', route: '/x' })).rejects.toMatchObject({ code: ErrorCode.InvalidTree });
     await expect(attempt('billing', { extension: 'crm', route: 'relative' })).rejects.toMatchObject({ code: ErrorCode.InvalidTree });
     await expect(attempt('billing', { extension: 'crm' })).rejects.toMatchObject({ code: ErrorCode.InvalidTree });
     expect(host.getTree('billing', 'main')).toBeUndefined();
     expect(host.status('crm')).toBe('registered'); // a refused embed never starts the target
+  });
+
+  it('costs the slot and not the page when the other extension is missing, and fills it once it arrives', async () => {
+    const crm = { id: 'crm', script: 'https://crm.example.com/extension.js', ...embedsCrm.crm };
+    const card = (ext: SduxExtension) => void ext.partial('/fine', () => ui.text({ id: 'in', text: 'From crm' }));
+    const boots: Record<string, Boot> = {
+      billing: (ext) => ext.render('main', ui.stack({}, [ui.text({ id: 'own', text: 'Mine' }), ui.partial({ id: 'slot', extension: 'crm', route: '/fine' })])),
+    };
+    start(boots, embedsCrm);
+    const violations: unknown[] = [];
+    host.on('violation', (violation) => violations.push(violation));
+    const first = rendered(() => true);
+    await host.load('billing');
+    const tree = await first;
+    expect(findNode(tree, 'own')).toBeDefined();
+    expect(findNode(tree, 'slot')!.props).toMatchObject({ status: 'notFound', error: 'Extension "crm" is not in this portal' });
+
+    boots.crm = card;
+    const filled = rendered((next) => status(next) === 'ready');
+    host.register(crm);
+    expect(findNode(await filled, 'in')?.props?.text).toBe('From crm');
+
+    // Gone again, and back as a version that no longer permits it.
+    const gone = rendered((next) => status(next) === 'notFound');
+    host.unregister('crm');
+    expect(findNode(await gone, 'own')).toBeDefined();
+    const refused = rendered((next) => status(next) === 'forbidden');
+    host.register({ ...crm, permits: {} });
+    expect(findNode(await refused, 'in')).toBeUndefined();
+    expect(violations).toEqual([]);
+  });
+
+  it('still refuses a missing extension that the manifest does not require', async () => {
+    start({ billing: () => {} }, { billing: { requires: { embed: ['crm:/fine', 'other:*'] } } });
+    await host.load('billing');
+    await expect.poll(() => extensions.billing).toBeDefined();
+    const ext = extensions.billing!;
+    await settle();
+    await expect(ext.render('main', page('/secret'))).rejects.toMatchObject({ code: ErrorCode.Forbidden });
+    await expect(ext.render('main', page('/fine'))).resolves.toBeUndefined();
   });
 
   it('contains failures to the slot', async () => {
