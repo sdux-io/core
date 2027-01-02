@@ -12,6 +12,7 @@ take the portal down.
 | Injecting markup or script | There is no HTML on the wire. Trees are JSON, validated, and unsafe URL schemes are rejected |
 | Impersonating another extension | Identity is the `MessageChannel` the message arrived on, never a field in it |
 | Triggering another extension's code | Actions must be in the sender's namespace, checked at render and again at invoke |
+| Asking another extension for something its user picks | Denied unless both manifests agree, per ask. The portal draws the frame, and the asker gets only the answer, checked against the contract |
 | Calling another extension | Denied unless the caller's manifest `requires` the method and the provider's `permits` that caller |
 | Reading what the portal keeps to itself, such as its user directory | An extension can [ask](asks.md) instead: the portal shows its own picker, and only what the user chose crosses, checked against a contract |
 | Malformed data passing between extensions, or between an extension and the portal, in a call | Where the method has a contract, params are checked before the provider sees them and the result before the caller does |

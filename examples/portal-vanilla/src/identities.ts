@@ -69,12 +69,17 @@ export async function openIdentityPicker(root: HTMLElement, params: LookupParams
     const dismiss = () => close();
     signal.addEventListener('abort', dismiss);
     cancel.addEventListener('click', dismiss);
-    frame.addEventListener('keydown', (event) => event.key === 'Escape' && dismiss());
+    frame.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault(); // or the dialog beneath would close as well
+      dismiss();
+    });
     form.addEventListener('submit', (event) => {
       event.preventDefault();
       close(identitiesOf(chosen));
     });
-    root.append(frame);
+    // Asked from inside a dialog, which makes the rest of the page inert: then the picker goes into that dialog.
+    ([...root.querySelectorAll('dialog[open]')].at(-1) ?? root).append(frame);
     search.focus();
   });
 }

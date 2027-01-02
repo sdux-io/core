@@ -11,6 +11,13 @@ packages are released together under one version.
   the result, checked against a contract both share (`defineAsk`). There is no
   timeout, and `ext.portal.supports.ask(…)` says what a portal answers. See
   [asks](docs/asks.md).
+- **Asking another extension**, for what that one manages:
+  `await ext.extension('ticketing').ask(pickTicket, { project: 'web' })`. It
+  answers with `ext.answer(pickTicket, …)`, whose content the portal shows in a
+  dialog or aside of its own. Manifests gain `requires.ask` and `permits.ask`,
+  and both must allow it. `supports.ask(…)` says whether it can be asked. A
+  portal that draws overlays needs no change, but should draw an overlay's
+  `title` again when it changes. See [asks](docs/asks.md#asking-another-extension).
 - **`@sduxio/react`**: `createAnswers()` answers asks with ordinary components.
 - **`@sduxio/dev`**: `asks` in `sdux.dev.json` gives the preview a stand-in for
   the real portal's pickers, with sample answers to choose from.

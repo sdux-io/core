@@ -1,7 +1,7 @@
 import { ASK_NAME_PATTERN } from '../protocol/ask';
 import type { Json } from '../protocol/jsonrpc';
 import type { FromSchema, SchemaLiteral } from './infer';
-import type { JsonSchema } from './json-schema';
+import type { CompileOptions, JsonSchema } from './json-schema';
 import { checkContractParts, compileContract, type Contract } from './method';
 
 /**
@@ -76,8 +76,8 @@ export function defineAsk(definition: Omit<AnyAskDefinition, '__params' | '__val
 }
 
 /** An ask made ready to check params and answers against. */
-export function compileAsk(definition: AnyAskDefinition): Contract {
+export function compileAsk(definition: AnyAskDefinition, options?: CompileOptions): Contract {
   // Run the checks again: the definition may not have come through `defineAsk`.
   defineAsk(definition);
-  return compileContract(definition);
+  return compileContract(definition, options);
 }

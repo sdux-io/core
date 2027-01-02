@@ -1,15 +1,59 @@
 import { ui } from '@sduxio/components';
 import { connect, type SduxExtension } from '@sduxio/core/extension';
+import { lookupIdentities } from '../../portal-shared/asks';
+import { pickTicket } from './asks';
 
 // Tickets, by project. Other extensions link to them by naming this extension and one of the links
 // below; none of them knows a URL of this one's.
-const tickets: Record<string, { project: string; title: string; comments: string[] }> = {
+const tickets: Record<string, { project: string; title: string; comments: string[]; assignee?: string }> = {
   'TICK-42': { project: 'web', title: 'The export button does nothing', comments: ['It works in the preview.', 'Fixed by the next release.'] },
   'TICK-43': { project: 'web', title: 'Dates are shown in the wrong order', comments: [] },
 };
 
 function main(ext: SduxExtension) {
   const ticket = ext.extension(ext.id).link; // its own links work the same way
+
+  // Others ask for a ticket, and the user finds or creates it here. How that looks, and what there is to
+  // choose from, stays ticketing's: the one asking gets the ticket chosen and nothing else.
+  ext.answer(
+    pickTicket,
+    async ({ params, answer, action }) => {
+      const project = params.project ?? 'web';
+      const creating = ext.state(false);
+      const assignee = ext.state<string | undefined>(undefined);
+      const choose = (id: string) => answer({ id, project: tickets[id]!.project, title: tickets[id]!.title });
+      // An ask within an ask: who it is assigned to is for the portal's own picker, which opens on top.
+      const canAssign = await ext.portal.supports.ask(lookupIdentities);
+      const assign = action(async () => {
+        const { value } = await ext.portal.ask(lookupIdentities, { kinds: ['user'], reason: 'Choose who will work on this ticket' });
+        if (value?.[0]) assignee.set(value[0].displayName);
+      });
+      const create = action(async ({ values }: { values: { title: string } }) => {
+        const id = `TICK-${42 + Object.keys(tickets).length}`;
+        const who = assignee.get();
+        tickets[id] = { project, title: values.title, comments: [], ...(who === undefined ? {} : { assignee: who }) };
+        await choose(id);
+        return { ok: true };
+      });
+      const start = action(() => creating.set(true));
+      const pick = action((_event, { id }: { id: string }) => choose(id));
+
+      return () =>
+        creating.get()
+          ? ui.form({ id: 'create', submitLabel: 'Create and choose', schema: { type: 'object', required: ['title'], properties: { title: { type: 'string', minLength: 1 } } }, onSubmit: create }, [
+              ui.textInput({ name: 'title', label: 'Title' }),
+              ui.text({ id: 'assignee', text: `Assigned to: ${assignee.get() ?? 'nobody yet'}` }),
+              ...(canAssign ? [ui.button({ id: 'assign', label: 'Choose an assignee', onClick: assign })] : []),
+            ])
+          : ui.stack({}, [
+              ...Object.entries(tickets)
+                .filter(([, each]) => each.project === project)
+                .map(([id, { title }]) => ui.button({ id, label: `${id}: ${title}`, onClick: { ...pick, params: { id } } })),
+              ui.button({ id: 'start', label: 'New ticket', onClick: start }),
+            ]);
+    },
+    { title: 'Choose a ticket' },
+  );
 
   ext.route('/', async () => {
     await ext.render(
@@ -35,7 +79,7 @@ function main(ext: SduxExtension) {
           ui.heading({ text: `${params.id}: ${found.title}`, level: 1 }),
           ...(query.tab === 'comments'
             ? found.comments.map((text, index) => ui.text({ id: `comment-${index}`, text }))
-            : [ui.text({ text: `Project: ${found.project}` }), ui.link({ text: `Comments (${found.comments.length})`, href: ticket('ticket', { ...params, tab: 'comments' }) })]),
+            : [ui.text({ text: `Project: ${found.project}` }), ui.text({ text: `Assigned to: ${found.assignee ?? 'nobody yet'}` }), ui.link({ text: `Comments (${found.comments.length})`, href: ticket('ticket', { ...params, tab: 'comments' }) })]),
         ]),
       );
       return { title: params.id, breadcrumbs: [{ label: params.id }] };

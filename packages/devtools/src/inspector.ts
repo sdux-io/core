@@ -130,7 +130,7 @@ function describeEvent<K extends keyof HostEvents>(host: SduxHost, name: K, payl
     case 'overlayClosed':
       return { extensionId, level: 'info', summary: `${p.kind} ${p.id} ${p.dismissed ? 'dismissed' : 'closed'}` };
     case 'ask':
-      return { extensionId: p.askedBy, level: 'info', summary: `${p.askedBy}: asks for ${p.name}` };
+      return { extensionId: p.askedBy, level: 'info', summary: `${p.askedBy}: asks ${p.answeredBy ?? 'the portal'} for ${p.name}` };
     case 'askClosed':
       return { extensionId: p.askedBy, level: 'info', summary: `${p.askedBy}: ${p.name} ${p.dismissed ? 'dismissed' : 'answered'}` };
     default:
@@ -193,6 +193,10 @@ export function createInspector(host: SduxHost, options: InspectorOptions = {}):
     );
   }
 
+  /** An extension answers another by closing the frame it was asked in, with the value: that is the user's too. */
+  const answerless = (method: string, params: unknown) =>
+    method === 'sdux.close' && isObject(params) && 'value' in params && String(params.overlay).startsWith('answer:') ? { ...params, value: REDACTED } : params;
+
   if (options.messages !== false) {
     stops.push(
       host.on('message', ({ extensionId, direction, message }) => {
@@ -208,7 +212,7 @@ export function createInspector(host: SduxHost, options: InspectorOptions = {}):
             direction,
             level: 'info',
             summary: `${extensionId} ${arrow}: ${method}`,
-            detail: { params: trimmed(message.params) },
+            detail: { params: trimmed(answerless(method, message.params)) },
             ...(request ? { pending: true } : {}),
           });
           // The answer travels the other way, so that is where to look for it.

@@ -21,7 +21,7 @@ export const HostMethod = {
   GetToken: 'sdux.getToken',
   /** Open a dialog or aside showing a partial. */
   Open: 'sdux.open',
-  /** Ask the portal for something its user has to answer. Answered when they have. */
+  /** Ask the portal, or another extension, for something the user has to answer. Answered when they have. */
   Ask: 'sdux.ask',
   /** Close an overlay this extension opened, or one it is the content of. */
   Close: 'sdux.close',
@@ -157,6 +157,8 @@ export type PartialRequest = {
   embedder: string;
   /** Set when the partial is the content of an overlay rather than a slot in a page. */
   overlay?: OverlayKind;
+  /** Set when the content is to answer another extension's ask. Then `path` means nothing. */
+  ask?: { name: string; params?: Json };
 };
 /**
  * `route` names a partial of `extension`, or of the caller when omitted. The

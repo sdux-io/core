@@ -1,3 +1,4 @@
+import type { AnswerInfo } from './ask';
 import type { Json } from './jsonrpc';
 
 /**
@@ -59,8 +60,11 @@ export function parseExtensionLink(to: string): ExtensionLink | undefined {
   return { extension: extension!, type: type!, params };
 }
 
-/** Answer to `sdux.links`, and params of the notification that they changed: link name to route pattern. */
-export type LinksResult = { links: Record<string, string> };
+/**
+ * What others can use of an extension by name: the answer to `sdux.links`, and params of the notification
+ * that it changed. `links` is link name to route pattern; `answers` is what other extensions can ask it for.
+ */
+export type LinksResult = { links: Record<string, string>; answers?: Record<string, AnswerInfo> };
 
 /** What to ask the host about another extension or, with `kind: 'ask'`, about the portal itself. */
 export type LookupParams =
@@ -70,6 +74,8 @@ export type LookupParams =
   | { extension: string; kind: 'method'; name: string; version?: number }
   /** May the asker embed what it offers at this route? */
   | { extension: string; kind: 'partial'; route: string }
+  /** May the asker ask it for this, and does it answer, at this version or later? */
+  | { extension: string; kind: 'ask'; name: string; version?: number }
   /** Does the portal answer this, at this version or later? */
   | { kind: 'ask'; name: string; version?: number };
 export type LookupResult = { found: boolean };

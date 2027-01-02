@@ -77,12 +77,12 @@ The first request must be `sdux.handshake`; everything else is refused until it 
 | `sdux.patch` | `{ surface, ops }` | `null` |
 | `sdux.dispose` | `{ surface }` | `null` |
 | `sdux.navigate` | `{ to, state?, replace? }` | `null` |
-| `sdux.lookup` | `{ extension, kind: 'exists' }`, `{ extension, kind: 'link', name }`, `{ extension, kind: 'method', name, version? }` or `{ extension, kind: 'partial', route }` | `{ found }` |
+| `sdux.lookup` | `{ extension, kind: 'exists' }`, `{ extension, kind: 'link', name }`, `{ extension, kind: 'method', name, version? }`, `{ extension, kind: 'partial', route }` or `{ extension?, kind: 'ask', name, version? }` | `{ found }` |
 | `sdux.watch` | `{ extension }` | notification |
-| `sdux.linksChanged` | `{ links }`, as in the answer to `sdux.links` | notification |
+| `sdux.linksChanged` | `{ links, answers? }`, as in the answer to `sdux.links` | notification |
 | `sdux.notify` | `{ message, level?, title? }` | `null` |
 | `sdux.open` | `{ kind, route, extension?, title?, size? }` | `{ overlay }` |
-| `sdux.ask` | `{ name, params? }` | `{ dismissed, value? }` |
+| `sdux.ask` | `{ name, params?, extension? }` | `{ dismissed, value? }` |
 | `sdux.close` | `{ overlay, value? }` | `null` |
 | `sdux.getToken` | `{ resource?, scopes?, forceRefresh? }` | `{ token, tokenType, expiresAt, scopes }` |
 | `sdux.channelSend` | `{ channel, data }` | notification |
@@ -100,7 +100,10 @@ The first request must be `sdux.handshake`; everything else is refused until it 
   the sender sets no timeout. While it is open the host does not time out the requests the sender was
   already handling. `value` is present unless `dismissed`, and has been checked against the portal's
   contract. `sdux.lookup` with `{ kind: 'ask', name, version? }` and no `extension` says whether the
-  portal answers it. See [asks.md](asks.md).
+  portal answers it. With `extension`, that extension is asked. Its manifest must `permit` what the sender's
+  `requires`, under `ask`. It gets `sdux.partial` with `ask` set, for an overlay, and answers with
+  `sdux.close` and a `value`, which is refused if it breaks the contract; without a `value` the ask is
+  dismissed. The opener of such an overlay cannot close it. See [asks.md](asks.md).
 - `sdux.channelSend` passes `data` to the portal components listening to one of the sender's
   channels; it is dropped if none is. `sdux.channelClose` ends the channel. The handshake's `channels`
   lists the protocols the portal's components speak. See [channels.md](channels.md).
@@ -115,7 +118,8 @@ The first request must be `sdux.handshake`; everything else is refused until it 
   portal path, an external URL or an `extension:` link; see [routing.md](routing.md).
 - `sdux.lookup` asks about another extension. `found` is false for one that is not registered. `kind: 'link'`
   starts the other extension if nobody has asked it for its links before. `method` and `partial` are answered from
-  the two manifests, for the extension that asks, and start nothing. An extension that has looked one up, or
+  the two manifests, for the extension that asks, and start nothing. `ask` is too, unless they allow it: then the
+  other extension has to say whether it answers. An extension that has looked one up, or
   sent `sdux.watch`, gets `sdux.extensionChanged` when that one is added, removed or replaced, or its links change.
 - `sdux.render` replaces the whole tree on a surface. Besides the portal's surfaces, an extension may
   render to the private surface of a partial it is serving.
@@ -146,9 +150,9 @@ The first request must be `sdux.handshake`; everything else is refused until it 
 | `sdux.ping` | request | none; any result counts as alive |
 | `sdux.shutdown` | notification | `{ reason? }` |
 | `sdux.route` | request | `{ path, query, state }`; result `{ title?, breadcrumbs?, notFound?, status?, message? }`, where a breadcrumb is `{ label, href? }` and `status` is `notFound`, `forbidden` or `error` |
-| `sdux.links` | request | none; result `{ links: { <name>: <route pattern> } }`. Sent when somebody first wants to link to the extension, and each time it starts after that. One that does not know the method has no links |
+| `sdux.links` | request | none; result `{ links: { <name>: <route pattern> }, answers?: { <name>: { result, params?, version?, title?, frame?, size? } } }`. Sent when somebody first wants to link to the extension or ask it for something, and each time it starts after that. One that does not know the method has no links |
 | `sdux.extensionChanged` | notification | `{ extension }`, one this extension asked about |
-| `sdux.partial` | request | `{ surface, pattern?, path, query, embedder, overlay? }`; result `{ notFound?, status?, message? }`. `pattern` is absent when the extension asked for its own partial. See [partials.md](partials.md) |
+| `sdux.partial` | request | `{ surface, pattern?, path, query, embedder, overlay?, ask? }`; result `{ notFound?, status?, message? }`. `pattern` is absent when the extension asked for its own partial. `ask` is `{ name, params? }` when the content is to answer `embedder`'s ask, and `path` then means nothing. See [partials.md](partials.md) |
 | `sdux.partialDisposed` | notification | `{ surface }` |
 | `sdux.closed` | notification | `{ overlay, dismissed, value? }`, to the extension that opened the overlay |
 | `sdux.channelOpen` | notification | `{ channel }`; a portal component started listening |

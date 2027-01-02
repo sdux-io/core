@@ -31,10 +31,10 @@ import { findNode, isAction, isChannel, resolveContext, type ChannelMode, type S
 import { DEFAULT_TREE_LIMITS, validateContext, validateProps, validateTree, type TreeLimits } from '../schema/validate';
 import { createIframeConnector, type Connection, type Connector } from './connector';
 import { Emitter } from './emitter';
-import { decideCall, decideEmbed, findUnmetRequirements, requiresEmbed, type UnmetRequirement } from './grants';
+import { decideAsk, decideCall, decideEmbed, findUnmetRequirements, requiresEmbed, type UnmetRequirement } from './grants';
 import { validateManifest, type ExtensionManifest } from './manifest';
 import { RateLimiter } from './rate-limit';
-import type { AskResult } from '../protocol/ask';
+import { readAnswers, type AnswerInfo, type AskResult } from '../protocol/ask';
 import { extensionLink, isExtensionLink, parseExtensionLink, readLinks, type ExtensionLink, type LinkParams, type LookupResult } from '../protocol/link';
 import { compilePattern } from '../protocol/pattern';
 import { classifyLink, linkPath, parsePortalUrl, pathWithin, type LinkTarget } from './routing';
@@ -78,7 +78,7 @@ export type HostEvents = {
   overlay: OverlayState;
   /** An overlay is gone. Remove it. */
   overlayClosed: { id: string; kind: OverlayKind; extensionId: string; openedBy: string; dismissed: boolean };
-  /** An extension asked the portal for something, and its answer is being waited for. */
+  /** An extension asked the portal or another extension for something, and the answer is being waited for. */
   ask: AskState;
   /** That is over: answered, or dismissed. What was answered is not said. */
   askClosed: AskState & { dismissed: boolean };
@@ -114,13 +114,15 @@ export type HostMethodHandler = (
   context: { extensionId: string },
 ) => Json | undefined | void | Promise<Json | undefined | void>;
 
-/** An ask the portal has not answered yet. */
+/** An ask nobody has answered yet. */
 export interface AskState {
   id: string;
   /** What is asked for: the definition's name. */
   name: string;
   /** The extension that asked. */
   askedBy: string;
+  /** The extension that was asked, whose answer is given in an overlay. Absent when it is the portal. */
+  answeredBy?: string;
 }
 
 export interface AskContext {
@@ -143,9 +145,27 @@ export type AskHandler<D extends AnyAskDefinition = AnyAskDefinition> = (
 const MAX_OPEN_ASKS = 3;
 
 interface OpenAsk extends AskState {
+  seq: number;
   release: (() => void) | undefined;
-  /** Stop waiting: tell the portal's handler, and tell the extension it was dismissed. */
+  /** Stop waiting: close what was shown for it, and tell the extension it was dismissed. */
   cancel: () => void;
+}
+
+/** Something an extension said it answers, made ready to use. */
+interface ExtensionAnswer {
+  contract: Contract;
+  version: number;
+  title?: string;
+  frame: OverlayKind;
+  size?: OverlaySize;
+}
+
+/** What others can use of an extension by name, as it last said. */
+interface Registered {
+  links: Map<string, string>;
+  answers: Map<string, ExtensionAnswer>;
+  /** The answers as they arrived, to tell whether they changed. */
+  said: string;
 }
 
 /** A dialog or aside as the portal should currently show it. */
@@ -366,7 +386,14 @@ interface PartialMount {
   /** Nobody was asked to fill it: its owner is not registered, or a manifest that came later does not permit it. */
   unserved?: boolean;
   /** Set when this partial is the content of an overlay; then there is no embedding surface. */
-  overlay?: { kind: OverlayKind; title?: string; size?: OverlaySize; release?: () => void };
+  overlay?: {
+    kind: OverlayKind;
+    title?: string;
+    size?: OverlaySize;
+    release?: () => void;
+    /** Set when the content is to answer an ask. Only its owner can, and only with what the contract allows. */
+    ask?: { name: string; params?: Json; contract?: Contract; ended: (result: AskResult) => void };
+  };
 }
 
 const OUTCOMES: readonly unknown[] = ['notFound', 'forbidden', 'error'];
@@ -383,6 +410,10 @@ const OVERLAY_KINDS: readonly OverlayKind[] = ['dialog', 'aside'];
 const OVERLAY_DEFAULT_MAX: Record<OverlayKind, number> = { dialog: 3, aside: 1 };
 
 const PARTIAL = 'sdux.partial';
+
+const OVERLAY_SIZES: readonly unknown[] = ['sm', 'md', 'lg'];
+
+const stateOf = ({ id, name, askedBy, answeredBy }: AskState): AskState => ({ id, name, askedBy, ...(answeredBy === undefined ? {} : { answeredBy }) });
 
 /** Visit the partial nodes of a tree in a stable order, with the key that identifies each across re-renders. */
 function eachPartial(tree: SduxNode, visit: (node: SduxNode, key: string) => void): void {
@@ -426,6 +457,9 @@ interface ExtensionRecord {
   busy: number;
   /** The links it has registered, by name, each with its route. Absent until somebody asked. Kept when it stops. */
   links?: Map<string, string>;
+  /** What it answers other extensions. Known, kept and asked for together with the links. */
+  answers?: Map<string, ExtensionAnswer>;
+  answersSaid?: string;
   /** Set while it is being asked for them. */
   askingLinks?: Promise<void>;
   /** Why and when it could not be asked, when that is how the last attempt ended. */
@@ -543,6 +577,7 @@ export class SduxHost {
   unregister(extensionId: string): void {
     if (!this.extensions.has(extensionId)) return;
     this.unload(extensionId, 'unregistered');
+    for (const ask of [...this.openAsks]) if (ask.answeredBy === extensionId) ask.cancel();
     for (const definition of this.extensions.get(extensionId)!.manifest.methods ?? []) this.contracts.delete(definition.name);
     this.extensions.delete(extensionId);
     this.emitter.emit('unregistered', { extensionId });
@@ -641,7 +676,7 @@ export class SduxHost {
 
   /** The asks waiting for an answer, oldest first. */
   asks(): AskState[] {
-    return [...this.openAsks].map(({ id, name, askedBy }) => ({ id, name, askedBy }));
+    return [...this.openAsks].map(stateOf);
   }
 
   // ---- routing ----------------------------------------------------------
@@ -714,28 +749,45 @@ export class SduxHost {
   private askLinks(record: ExtensionRecord): Promise<void> {
     const id = record.manifest.id;
     record.askingLinks ??= (async () => {
-      let links: Map<string, string> | undefined;
+      let registered: Registered | undefined;
       let failure = '';
       try {
         await this.load(id);
         try {
-          links = this.usableLinks(await this.send(id, ExtensionMethod.Links, undefined));
+          registered = this.usable(id, await this.send(id, ExtensionMethod.Links, undefined));
         } catch (error) {
           // Built with an SDK from before links had names, so it has none.
           if (!(error instanceof RpcError) || error.code !== ErrorCode.MethodNotFound) throw error;
-          links = new Map();
+          registered = this.usable(id, undefined);
         }
       } catch (error) {
         failure = error instanceof Error ? error.message : String(error);
       }
       record.askingLinks = undefined;
-      this.setLinks(record, links, failure);
+      this.setRegistered(record, registered, failure);
     })();
     return record.askingLinks;
   }
 
-  private usableLinks(reply: Json | undefined): Map<string, string> {
-    return new Map(
+  private usable(id: string, reply: Json | undefined): Registered {
+    const answers = new Map<string, ExtensionAnswer>();
+    for (const [name, info] of readAnswers(reply)) {
+      try {
+        const { version = 1, params, result } = info as Partial<AnswerInfo>;
+        // The contract is the extension's, so a pattern in it is not run: a bad one could stall the portal.
+        const contract = compileAsk({ name, version, result: result!, ...(params === undefined ? {} : { params }) }, { patterns: false });
+        answers.set(name, {
+          contract,
+          version,
+          frame: info.frame === 'aside' ? 'aside' : 'dialog',
+          ...(typeof info.title === 'string' ? { title: info.title.slice(0, 200) } : {}),
+          ...(OVERLAY_SIZES.includes(info.size) ? { size: info.size as OverlaySize } : {}),
+        });
+      } catch (error) {
+        console.error(`[sdux] "${id}" cannot answer "${name}": ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    const links = new Map(
       readLinks(reply).filter(([, pattern]) => {
         try {
           return compilePattern(pattern).every((segment) => segment.kind !== 'rest');
@@ -744,17 +796,24 @@ export class SduxHost {
         }
       }),
     );
+    return { links, answers, said: JSON.stringify(readAnswers(reply)) };
   }
 
-  private setLinks(record: ExtensionRecord, links: Map<string, string> | undefined, failure = ''): void {
+  private setRegistered(record: ExtensionRecord, registered: Registered | undefined, failure = ''): void {
+    const links = registered?.links;
     const id = record.manifest.id;
     if (this.extensions.get(id) !== record) return; // taken out of the registry meanwhile
     const before = record.links;
     const first = before === undefined && record.linksFailed === undefined;
     // What it said last time stands if it could not be asked again.
-    if (links) record.links = links;
+    const sameAnswers = !registered || record.answersSaid === registered.said;
+    if (registered) {
+      record.links = registered.links;
+      record.answers = registered.answers;
+      record.answersSaid = registered.said;
+    }
     record.linksFailed = links || before ? undefined : { reason: failure, at: Date.now() };
-    const same = before !== undefined && (!links || (links.size === before.size && [...links].every(([type, pattern]) => before.get(type) === pattern)));
+    const same = before !== undefined && sameAnswers && (!links || (links.size === before.size && [...links].every(([type, pattern]) => before.get(type) === pattern)));
     if (same) return;
     this.emitter.emit('links', { extensionId: id });
     // The first answer is news to nobody who asked. A different one is, and so is any after a failure.
@@ -1451,9 +1510,9 @@ export class SduxHost {
           return null;
         }
         case HostMethod.Ask:
-          return this.ask(record, body);
+          return body.extension === undefined ? this.ask(record, body) : this.askExtension(record, requireString(body, 'extension', method), body);
         case HostMethod.Lookup: {
-          if (body.kind === 'ask') {
+          if (body.kind === 'ask' && body.extension === undefined) {
             const offered = this.answers.get(requireString(body, 'name', method))?.definition.version ?? 1;
             const wanted = typeof body.version === 'number' ? body.version : 1;
             return { found: this.answers.has(body.name as string) && offered >= wanted } satisfies LookupResult;
@@ -1466,7 +1525,7 @@ export class SduxHost {
           this.watch(record, requireString(body, 'extension', method));
           return null;
         case HostMethod.LinksChanged:
-          if (record.links) this.setLinks(record, this.usableLinks(body));
+          if (record.links) this.setRegistered(record, this.usable(id, body));
           return null;
         case HostMethod.Navigate: {
           const to = requireString(body, 'to', method);
@@ -1508,6 +1567,14 @@ export class SduxHost {
           if (!mount) return null; // already gone, perhaps dismissed a moment ago
           if (mount.embedder !== id && mount.owner !== id) throw new RpcError(ErrorCode.Forbidden, 'Not your overlay');
           if (body.value !== undefined) validateContext({ value: body.value }, { extensionId: id, limits: this.options.treeLimits });
+          const { ask } = mount.overlay!;
+          if (ask) {
+            if (mount.owner !== id) throw new RpcError(ErrorCode.Forbidden, 'Only the extension that was asked can answer');
+            // A bad answer is its to put right: it is told what is wrong, and the asker goes on waiting.
+            if (body.value !== undefined) this.checkAnswer(ask.name, ask.contract!, body.value);
+            this.endOverlay(mount, body.value === undefined ? { dismissed: true } : { dismissed: false, value: body.value });
+            return null;
+          }
           this.endOverlay(mount, { dismissed: false, ...(body.value === undefined ? {} : { value: body.value }) });
           return null;
         }
@@ -1582,6 +1649,14 @@ export class SduxHost {
         const version = typeof body.version === 'number' ? body.version : 1;
         if (!other || other === record || !decideCall(record.manifest, other.manifest, name).allowed) return false;
         return version <= (this.contracts.get(`${extension}.${name}`)?.definition.version ?? 1);
+      }
+      case 'ask': {
+        const name = requireString(body, 'name', HostMethod.Lookup);
+        const version = typeof body.version === 'number' ? body.version : 1;
+        if (!other || other === record || !decideAsk(record.manifest, other.manifest, name).allowed) return false;
+        if (this.overlayLimit('dialog') + this.overlayLimit('aside') === 0) return false; // nothing to show it in
+        if (!other.answers) await this.askLinks(other);
+        return version <= (this.extensions.get(extension)?.answers?.get(name)?.version ?? 0);
       }
       case 'partial': {
         const route = requireString(body, 'route', HostMethod.Lookup);
@@ -1683,20 +1758,14 @@ export class SduxHost {
     const name = requireString(body, 'name', HostMethod.Ask);
     const answer = this.answers.get(name);
     if (!answer) throw new RpcError(ErrorCode.MethodNotFound, `This portal does not answer "${name}"`);
-    if (!this.isOnScreen(record)) throw new RpcError(ErrorCode.Forbidden, 'Only an extension on screen can ask');
-    if ([...this.openAsks].some((ask) => ask.askedBy === askedBy)) throw new RpcError(ErrorCode.Forbidden, `"${askedBy}" already has an ask open`);
-    if (this.openAsks.size >= MAX_OPEN_ASKS) throw new RpcError(ErrorCode.Forbidden, `Too many open: at most ${MAX_OPEN_ASKS} asks`);
+    this.checkMayAsk(record);
     answer.contract.checkParams(body.params);
 
     const wanted = new AbortController();
     let cancelled!: (result: AskResult) => void;
     const cancellation = new Promise<AskResult>((resolve) => (cancelled = resolve));
     const open: OpenAsk = {
-      id: `ask:${++this.askSeq}`,
-      name,
-      askedBy,
-      // As for an overlay: what the extension is in the middle of is now waiting on the user.
-      release: record.peer?.hold((method) => method !== ExtensionMethod.Ping),
+      ...this.newAsk(record, name),
       cancel: () => {
         if (!this.finishAsk(open, true)) return;
         cancelled({ dismissed: true });
@@ -1704,7 +1773,7 @@ export class SduxHost {
       },
     };
     this.openAsks.add(open);
-    this.emitter.emit('ask', { id: open.id, name, askedBy });
+    this.emitter.emit('ask', stateOf(open));
     const answering = async (): Promise<AskResult> => {
       const value = await answer.handler(body.params, { askedBy, signal: wanted.signal });
       if (value === undefined) return { dismissed: true };
@@ -1720,11 +1789,131 @@ export class SduxHost {
     }
   }
 
+  private checkMayAsk(record: ExtensionRecord): void {
+    const id = record.manifest.id;
+    if (!this.isOnScreen(record)) throw new RpcError(ErrorCode.Forbidden, 'Only an extension on screen can ask');
+    if ([...this.openAsks].some((ask) => ask.askedBy === id)) throw new RpcError(ErrorCode.Forbidden, `"${id}" already has an ask open`);
+    if (this.openAsks.size >= MAX_OPEN_ASKS) throw new RpcError(ErrorCode.Forbidden, `Too many open: at most ${MAX_OPEN_ASKS} asks`);
+  }
+
+  private newAsk(record: ExtensionRecord, name: string): Omit<OpenAsk, 'cancel'> {
+    const seq = ++this.askSeq;
+    return {
+      seq,
+      id: `ask:${seq}`,
+      name,
+      askedBy: record.manifest.id,
+      // As for an overlay: what the extension is in the middle of is now waiting on the user.
+      release: record.peer?.hold((method) => method !== ExtensionMethod.Ping),
+    };
+  }
+
+  /**
+   * An extension asks another. The one asked draws the content, in a frame of
+   * the portal's, and is started if need be. Otherwise as `ask`.
+   */
+  private async askExtension(record: ExtensionRecord, ownerId: string, body: JsonObject): Promise<Json> {
+    const name = requireString(body, 'name', HostMethod.Ask);
+    const owner = this.extensions.get(ownerId);
+    if (owner === record) throw new RpcError(ErrorCode.InvalidParams, 'An extension cannot ask itself');
+    if (!owner) throw new RpcError(ErrorCode.Unavailable, `Extension "${ownerId.slice(0, 64)}" is not available`);
+    const decision = decideAsk(record.manifest, owner.manifest, name);
+    if (!decision.allowed) throw new RpcError(ErrorCode.Forbidden, decision.reason);
+    this.checkMayAsk(record);
+
+    let mount: PartialMount | undefined;
+    let settle!: (result: AskResult) => void;
+    const settled = new Promise<AskResult>((resolve) => (settle = resolve));
+    const open: OpenAsk = {
+      ...this.newAsk(record, name),
+      answeredBy: ownerId,
+      cancel: () => (mount ? this.endOverlay(mount, { dismissed: true }) : ended({ dismissed: true })),
+    };
+    const ended = (result: AskResult) => {
+      if (!this.finishAsk(open, result.dismissed)) return;
+      settle(result);
+      // What was asked from this frame goes with it: a picker over a form that has closed has nobody to answer to.
+      for (const ask of [...this.openAsks]) if (ask.askedBy === ownerId && ask.seq > open.seq) ask.cancel();
+    };
+    /** Put up the frame, or bring the one that is up in line with what is now known. */
+    const show = (answer?: ExtensionAnswer) => {
+      const kind = this.frameFor(answer?.frame ?? 'dialog', mount?.overlay!.kind);
+      if (mount && mount.overlay!.kind !== kind) {
+        this.openOverlays.delete(mount.surface);
+        mount.disposed = true;
+        this.emitter.emit('overlayClosed', { id: mount.surface, kind: mount.overlay!.kind, extensionId: ownerId, openedBy: open.askedBy, dismissed: false });
+        mount = undefined;
+      }
+      mount ??= {
+        surface: `answer:${++this.partialSeq}`,
+        owner: ownerId,
+        embedder: open.askedBy,
+        embedderSurface: '',
+        route: '/',
+        depth: 1,
+        status: 'loading',
+        disposed: false,
+      };
+      mount.overlay = {
+        kind,
+        ...(answer?.title === undefined ? {} : { title: answer.title }),
+        ...(answer?.size === undefined ? {} : { size: answer.size }),
+        ask: { name, ended, ...(body.params === undefined ? {} : { params: body.params }), ...(answer ? { contract: answer.contract } : {}) },
+      };
+      this.openOverlays.set(mount.surface, mount);
+      this.emitOverlay(mount);
+      return mount;
+    };
+
+    this.openAsks.add(open);
+    this.emitter.emit('ask', stateOf(open));
+    try {
+      if (!owner.answers) {
+        // Nobody has needed to know what it answers yet, so it may have to start. The user sees that something is coming.
+        show();
+        await Promise.race([settled, this.askLinks(owner)]);
+        if (!this.openAsks.has(open)) return (await settled) as Json;
+        if (!owner.answers) throw new RpcError(ErrorCode.Unavailable, `Extension "${ownerId}" is not available`);
+      }
+      const answer = owner.answers.get(name);
+      if (!answer) throw new RpcError(ErrorCode.MethodNotFound, `"${ownerId}" does not answer "${name}"`);
+      answer.contract.checkParams(body.params);
+      const shown = show(answer);
+      owner.partials.set(shown.surface, shown);
+      void this.fillPartial(shown);
+    } catch (error) {
+      open.cancel();
+      throw error;
+    }
+    return (await settled) as Json;
+  }
+
+  /** The kind of overlay to answer in: the one asked for, or the other where the portal has none or no room. `held` is already up. */
+  private frameFor(wanted: OverlayKind, held?: OverlayKind): OverlayKind {
+    const room = (kind: OverlayKind) => {
+      const open = [...this.openOverlays.values()].filter((mount) => mount.overlay!.kind === kind).length;
+      return open - (held === kind ? 1 : 0) < this.overlayLimit(kind);
+    };
+    if (room(wanted)) return wanted;
+    // An aside under a dialog could not be used, so a dialog becomes one only where there are no dialogs at all.
+    if (wanted === 'aside' ? room('dialog') : this.overlayLimit('dialog') === 0 && room('aside')) return wanted === 'aside' ? 'dialog' : 'aside';
+    throw new RpcError(ErrorCode.Forbidden, this.overlayLimit('dialog') + this.overlayLimit('aside') === 0 ? 'This portal shows no dialogs or asides' : 'Too many dialogs or asides are open');
+  }
+
+  /** What an extension answers another with, checked against the contract it registered itself. */
+  private checkAnswer(name: string, contract: Contract, value: Json): void {
+    try {
+      contract.checkResult(value);
+    } catch (error) {
+      throw new RpcError(ErrorCode.InvalidResult, `That is not an answer to "${name}": ${String((error as Error).cause)}`);
+    }
+  }
+
   /** False if it was over already. */
   private finishAsk(ask: OpenAsk, dismissed: boolean): boolean {
     if (!this.openAsks.delete(ask)) return false;
     ask.release?.();
-    this.emitter.emit('askClosed', { id: ask.id, name: ask.name, askedBy: ask.askedBy, dismissed });
+    this.emitter.emit('askClosed', { ...stateOf(ask), dismissed });
     return true;
   }
 
@@ -1761,7 +1950,6 @@ export class SduxHost {
       if (!decision.allowed) throw new RpcError(ErrorCode.Forbidden, decision.reason);
       pattern = decision.pattern;
     }
-    const sizes: readonly unknown[] = ['sm', 'md', 'lg'];
     const mount: PartialMount = {
       surface: `overlay:${++this.partialSeq}`,
       owner: owner.manifest.id,
@@ -1775,7 +1963,7 @@ export class SduxHost {
       overlay: {
         kind,
         ...(typeof body.title === 'string' ? { title: body.title.slice(0, 200) } : {}),
-        ...(sizes.includes(body.size) ? { size: body.size as OverlaySize } : {}),
+        ...(OVERLAY_SIZES.includes(body.size) ? { size: body.size as OverlaySize } : {}),
       },
     };
     // Whatever the opener was in the middle of may now be waiting on the user: an action handler
@@ -1813,9 +2001,11 @@ export class SduxHost {
   private endOverlay(mount: PartialMount, outcome: { dismissed: boolean; value?: Json }): void {
     if (!this.openOverlays.delete(mount.surface)) return;
     mount.overlay!.release?.();
+    // Settled before its content goes, so that an answer is not taken for a dismissal.
+    mount.overlay!.ask?.ended(outcome.dismissed ? { dismissed: true } : { dismissed: false, value: outcome.value ?? null });
     this.disposePartial(mount);
     const opener = this.extensions.get(mount.embedder);
-    if (opener?.peer && opener.status === 'active') {
+    if (!mount.overlay!.ask && opener?.peer && opener.status === 'active') {
       const closed: ClosedParams = { overlay: mount.surface, ...outcome };
       opener.peer.notify(ExtensionMethod.Closed, closed);
     }
@@ -1928,6 +2118,8 @@ export class SduxHost {
         embedder: mount.embedder,
         ...(mount.overlay ? { overlay: mount.overlay.kind } : {}),
       };
+      const ask = mount.overlay?.ask;
+      if (ask) request.ask = { name: ask.name, ...(ask.params === undefined ? {} : { params: ask.params }) };
       const result = await this.extensions.get(mount.owner)!.peer!.request(ExtensionMethod.Partial, request);
       const said = readOutcome(result);
       mount.status = said.status ?? 'ready';
