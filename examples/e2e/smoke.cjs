@@ -712,7 +712,54 @@ async function walk(browser, portal, url, registry) {
       assert.equal(await main.getByLabel('Title').inputValue(), 'Problem with the release');
       await page.goBack();
       await mention.waitFor();
+    });
+
+    await step('one extension asks another, which asks the portal in turn', async () => {
+      const mention = main.getByRole('link', { name: 'TICK-42' });
+      const ask = main.getByRole('button', { name: 'Mention a ticket' });
+      const dialog = page.locator('dialog[data-overlay="dialog"]');
+      const people = page.locator('[data-ask="lookupIdentities"]');
+      await page.locator('[data-extension="ticketing"]').getByRole('button', { name: 'Unload' }).click();
+      await ask.click(); // ticketing is not running: being asked starts it
+      await dialog.getByRole('button', { name: 'TICK-43' }).waitFor();
+      assert.equal(await dialog.locator('.overlay-title').textContent(), 'Choose a ticket');
+      assert.equal(await dialog.locator('.overlay-from').textContent(), 'from Ticketing');
+      await shot('ask-extension');
+      await dialog.getByRole('button', { name: 'TICK-43' }).click();
+      await main.getByRole('link', { name: 'Dates are shown in the wrong order' }).waitFor();
+      assert.equal(await dialog.count(), 0);
+
+      // Creating one instead. Its form asks the portal for a person, above the dialog it is in.
+      await ask.click();
+      await dialog.getByRole('button', { name: 'New ticket' }).click();
+      await dialog.getByLabel('Title').fill('Typo in the notes');
+      const assign = dialog.getByRole('button', { name: 'Choose an assignee' });
+      await assign.click();
+      assert.equal(await people.locator('.overlay-from').textContent(), 'for Ticketing');
+      await shot('ask-nested');
+      await page.keyboard.press('Escape'); // closes the picker, and not the form under it
+      await people.waitFor({ state: 'detached' });
+      await assign.click();
+      await people.getByLabel('Grace Hopper').check();
+      await people.getByRole('button', { name: 'Choose 1' }).click();
+      await dialog.getByText('Assigned to: Grace Hopper').waitFor();
+      await dialog.getByRole('button', { name: 'Create and choose' }).click();
+      await main.getByRole('link', { name: 'Typo in the notes' }).click();
+      await main.getByText('Assigned to: Grace Hopper').waitFor();
+      await page.goBack();
+
+      // Leaving the page takes the whole pile with it.
+      await ask.click();
+      await dialog.getByRole('button', { name: 'New ticket' }).click();
+      await assign.click();
+      await people.waitFor();
+      await page.evaluate(() => history.back());
+      await dialog.waitFor({ state: 'detached' });
+      await people.waitFor({ state: 'detached' });
+      await page.goForward();
+      await mention.waitFor();
       await page.getByRole('button', { name: 'Remove Ticketing' }).click();
+      await ask.waitFor({ state: 'detached' });
       await mention.waitFor({ state: 'detached' });
       await main.getByText('TICK-42').waitFor();
       await main.getByText('To report a problem, write to').waitFor();

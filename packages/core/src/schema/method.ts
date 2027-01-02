@@ -1,7 +1,7 @@
 import { ErrorCode, RpcError } from '../protocol/errors';
 import type { Json } from '../protocol/jsonrpc';
 import type { FromSchema, SchemaLiteral } from './infer';
-import { compileSchema, findSchemaProblem, type CompiledSchema, type JsonSchema, type SchemaIssue } from './json-schema';
+import { type CompileOptions, compileSchema, findSchemaProblem, type CompiledSchema, type JsonSchema, type SchemaIssue } from './json-schema';
 
 /**
  * The contract for one method: what a caller may send and what comes back.
@@ -127,10 +127,10 @@ export function compileMethod(definition: AnyMethodDefinition): MethodContract {
   return { definition, ...compileContract(definition) };
 }
 
-export function compileContract(definition: ContractParts): Contract {
+export function compileContract(definition: ContractParts, options?: CompileOptions): Contract {
   const { name } = definition;
-  const params: CompiledSchema | undefined = definition.params === undefined ? undefined : compileSchema(definition.params);
-  const result: CompiledSchema | undefined = definition.result === undefined ? undefined : compileSchema(definition.result);
+  const params: CompiledSchema | undefined = definition.params === undefined ? undefined : compileSchema(definition.params, options);
+  const result: CompiledSchema | undefined = definition.result === undefined ? undefined : compileSchema(definition.result, options);
   return {
     checkParams(value) {
       if (!params) {

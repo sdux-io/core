@@ -14,6 +14,7 @@ An extension exists for the host once it is registered, with
 - the portal navigates to a URL the extension owns;
 - a partial of its is embedded in a page or opened in an overlay;
 - another extension calls a method of its that the manifests permit;
+- another extension asks it for something (see [asks.md](asks.md));
 - somebody links to one of its pages, or asks whether they can, for the first
   time ([routing.md](routing.md#what-a-lookup-costs));
 - the portal calls one of its methods with `host.call`;

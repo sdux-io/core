@@ -121,9 +121,30 @@ describe('inspector', () => {
     await vi.waitFor(() => expect(inspector.asks()).toMatchObject([{ name: 'pick', askedBy: 'access' }]));
     answer('Ada Lovelace');
     await expect(asked).resolves.toEqual({ dismissed: false, value: 'Ada Lovelace' });
-    expect(inspector.entries().filter((entry) => entry.kind === 'event').slice(-2).map((entry) => entry.summary)).toEqual(['access: asks for pick', 'access: pick answered']);
+    expect(inspector.entries().filter((entry) => entry.kind === 'event').slice(-2).map((entry) => entry.summary)).toEqual(['access: asks the portal for pick', 'access: pick answered']);
     expect(inspector.entries().find((entry) => entry.name === 'sdux.ask')!.detail).toMatchObject({ result: { dismissed: false, value: '‹not shown›' } });
     expect(JSON.stringify(inspector.entries())).not.toContain('Ada Lovelace');
+    inspector.destroy();
+  });
+
+  it('does not show what one extension answered another either', async () => {
+    const pick = defineAsk({ name: 'pick', result: { type: 'string' } });
+    host = createHost({
+      surfaces: ['main'],
+      heartbeat: false,
+      overlays: { dialog: true },
+      connector: createMemoryConnector(async (transport, manifest) => {
+        const ext = (extensions[manifest.id] = await connect({ transport }));
+        if (manifest.id === 'ticketing') ext.answer(pick, ({ answer }) => void answer('TICK-42'));
+      }),
+    });
+    host.register({ id: 'wiki', script: 'https://wiki.example.com/extension.js', requires: { ask: ['ticketing.pick'] } });
+    host.register({ id: 'ticketing', script: 'https://ticketing.example.com/extension.js', permits: { ask: { pick: ['wiki'] } } });
+    const inspector = createInspector(host);
+    await load('wiki');
+    await expect(extensions.wiki!.extension('ticketing').ask(pick)).resolves.toEqual({ dismissed: false, value: 'TICK-42' });
+    expect(inspector.entries().map((entry) => entry.summary)).toContain('wiki: asks ticketing for pick');
+    expect(JSON.stringify(inspector.entries())).not.toContain('TICK-42');
     inspector.destroy();
   });
 

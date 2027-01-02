@@ -1,4 +1,4 @@
-# Asking the portal
+# Asking the portal, or another extension
 
 Some things only the portal should handle, and only the user can answer:
 which people, which file, which project. An extension **asks** for one and
@@ -6,7 +6,8 @@ waits. The portal shows an interface of its own, and the extension gets back
 what the user chose and nothing else. It never sees what was searched or
 offered, and needs no access to where the choices came from.
 
-To show a dialog of the extension's own, use [`ext.open`](overlays.md).
+Another extension can be asked too, for what it manages: see
+[below](#asking-another-extension). To show a dialog of the extension's own, use [`ext.open`](overlays.md).
 
 ## The contract
 
@@ -89,6 +90,8 @@ host.answer(lookupIdentities, (params, { askedBy, signal }) =>
 - Every extension on screen may ask. To refuse one, throw an
   `RpcError(ErrorCode.Forbidden, …)`. Any other error is logged, and the
   extension is told only that something went wrong.
+- An ask may come from inside a dialog. Show your picker above it: while a
+  modal dialog is open, nothing outside it can be used.
 - In React, `createAnswers()` from `@sduxio/react` turns a component into a
   handler and does the closing for you. See [react.md](react.md#pickers).
 - `host.asks()` lists what is open. The `ask` and `askClosed` events say when
@@ -102,17 +105,81 @@ contract is [theirs](../examples/portal-shared/asks.ts), to copy and change.
 While writing an extension, `sdux-dev` can stand in for a portal's picker: see
 [preview.md](preview.md#pickers).
 
+## Asking another extension
+
+The wiki wants a ticket, and ticketing knows how to find one. It asks the same
+way, on the [handle](routing.md#links-to-other-extensions) for that extension:
+
+```ts
+const ticketing = ext.extension('ticketing');
+const picked = await ticketing.ask(pickTicket, { project: 'web' });
+if (!picked.dismissed) {
+  const { project, id } = picked.value;
+  href = ticketing.link('ticket', { project, id });   // asks and links go together
+}
+```
+
+Ticketing answers with ordinary sdux interface, so it can search, load and
+validate as on any page of its own:
+
+```ts
+ext.answer(
+  pickTicket,
+  ({ params, askedBy, answer, dismiss, action }) =>
+    () => ticketList(params.project, { onPick: action((_event, { id }) => answer(ticketOf(id))) }),
+  { title: 'Choose a ticket', frame: 'dialog' },
+);
+```
+
+and both manifests agree to it, as for [calls and partials](partials.md):
+
+```ts
+host.register({ id: 'wiki', script: '…', requires: { ask: ['ticketing.pickTicket'] } });          // or 'ticketing.*'
+host.register({ id: 'ticketing', script: '…', permits: { ask: { pickTicket: ['wiki'] } } });      // or '*'
+```
+
+- **The frame is the portal's**, and says whose content it is. `frame` is a
+  wish: a portal without asides, or with no room for one, uses a dialog, and
+  one without dialogs an aside. To a portal it is an overlay like any other,
+  so one that draws [overlays](overlays.md) needs nothing new.
+- **The other extension need not be running.** It is started, with the frame
+  already showing that something is loading. Until it has said what it
+  answers the frame is a dialog with no title.
+- **The contract is the one the answering extension registered.** Publish the
+  definition for others to import. `pattern` in it is not checked, since an
+  extension's regular expression could stall the portal.
+- **`answer` rejects a value that breaks the contract** and leaves the frame
+  open, so the extension can put it right. The asker notices nothing.
+- `ticketing.supports.ask(pickTicket)` is true if both manifests allow it and
+  ticketing answers it. Only if they do is ticketing started, the first time,
+  to find out. `ticketing.onChange` says when to ask again. Like links,
+  register answers straight after `connect()`.
+- **It can ask in turn**, for instance the portal for the person a new ticket
+  is for. That opens on top, and is dismissed when the frame beneath closes.
+- The handler gets `askedBy` from the portal, so it can be trusted. `action`
+  and `onDispose` work as in a [partial](partials.md).
+
+What comes back is the other extension's word. The host checks its shape, and
+not that a user chose it; only the portal's own pickers can promise that.
+
+[`examples/extension-wiki`](../examples/extension-wiki) asks
+[`examples/extension-ticketing`](../examples/extension-ticketing) for a ticket.
+
 ## Rules the host enforces
+
+The same whoever is asked.
 
 | Situation | What happens |
 | --- | --- |
 | The user goes to another page, including one of the same extension | The ask is dismissed and `signal` aborts |
-| The extension stops | `signal` aborts |
+| The extension that asked stops | `signal` aborts, or the frame closes |
+| The extension that was asked stops | The frame says so until the user closes it. Taken out of the registry, the ask is dismissed |
+| Another extension is asked without both grants | Refused, and nothing is started |
 | The card or dialog it was asked from leaves the page, and the extension is no longer on screen | The ask is dismissed and `signal` aborts |
 | An extension that is not on screen asks | Refused |
 | An extension asks while its last ask is open | Refused. Across the portal, at most three may be open |
 | The params break the contract | Refused, and the handler does not run |
-| The answer breaks the contract | The extension gets `InvalidResult` with no detail; the detail goes to the portal's console |
+| The portal's answer breaks the contract | The extension gets `InvalidResult` with no detail; the detail goes to the portal's console |
 
 As for overlays, without routing (`host.navigate` was never called) the host
 cannot tell who is on screen and allows everyone.

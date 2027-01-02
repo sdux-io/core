@@ -231,6 +231,7 @@ function renderBreadcrumbs(): void {
 
 interface OverlayView {
   frame: HTMLElement;
+  title: HTMLElement;
   body: HTMLElement;
   renderer: SurfaceRenderer;
 }
@@ -248,7 +249,7 @@ function showOverlay(state: OverlayState): void {
     frame.className = `overlay size-${state.size ?? 'md'}`;
     frame.dataset.overlay = state.kind;
     const head = Object.assign(document.createElement('div'), { className: 'overlay-head' });
-    const title = Object.assign(document.createElement('div'), { className: 'overlay-title', textContent: state.title ?? '' });
+    const title = Object.assign(document.createElement('div'), { className: 'overlay-title' });
     const from = Object.assign(document.createElement('div'), { className: 'overlay-from', textContent: `from ${nameOf(state.extensionId)}` });
     const close = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Close' });
     close.setAttribute('aria-label', 'Close');
@@ -257,7 +258,6 @@ function showOverlay(state: OverlayState): void {
     head.append(title, from, close);
     const body = Object.assign(document.createElement('div'), { className: 'overlay-body' });
     frame.append(head, body);
-    frame.setAttribute('aria-label', state.title ?? `${state.kind} from ${nameOf(state.extensionId)}`);
     overlayRoot.append(frame);
     if (frame instanceof HTMLDialogElement) {
       // Escape: let the host close it, so everyone hears about it the same way.
@@ -267,9 +267,12 @@ function showOverlay(state: OverlayState): void {
       });
       frame.showModal();
     }
-    view = { frame, body, renderer: createSurfaceRenderer(state.extensionId, handlersFor, host.components) };
+    view = { frame, title, body, renderer: createSurfaceRenderer(state.extensionId, handlersFor, host.components) };
     overlayViews.set(state.id, view);
   }
+  // An extension that has to start first is asked before it can say what the frame is called.
+  view.title.textContent = state.title ?? '';
+  view.frame.setAttribute('aria-label', state.title ?? `${state.kind} from ${nameOf(state.extensionId)}`);
   const placeholder =
     state.status === 'loading'
       ? 'Loading…'

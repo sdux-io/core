@@ -74,9 +74,10 @@ const applications = ({ extensions, sync, local }) => [
     script: `${extensions}/extension-access/dist/extension.js`,
     permits: { embed: { '/resources/:type/:id/assignments': ['storage'] } },
   },
-  // The wiki mentions a ticket, which is a link only while ticketing is on. Neither manifest says anything about that.
-  { id: 'wiki', name: 'Wiki', optional: true, script: `${extensions}/extension-wiki/dist/extension.js` },
-  { id: 'ticketing', name: 'Ticketing', optional: true, script: `${extensions}/extension-ticketing/dist/extension.js` },
+  // The wiki mentions a ticket, which is a link only while ticketing is on. Links need nothing in either manifest.
+  // Asking ticketing for a ticket does, in both.
+  { id: 'wiki', name: 'Wiki', optional: true, script: `${extensions}/extension-wiki/dist/extension.js`, requires: { ask: ['ticketing.pickTicket'] } },
+  { id: 'ticketing', name: 'Ticketing', optional: true, script: `${extensions}/extension-ticketing/dist/extension.js`, permits: { ask: { pickTicket: ['wiki'] } } },
 ];
 
 /**

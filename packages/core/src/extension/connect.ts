@@ -23,9 +23,9 @@ import {
   type TokenResult,
 } from '../protocol/messages';
 import { extensionLink, type LinkParams, type LinksResult, type LookupParams, type LookupResult, type WatchParams } from '../protocol/link';
-import type { AskParams, AskResult } from '../protocol/ask';
+import type { AnswerInfo, AskParams, AskResult } from '../protocol/ask';
 import { RpcPeer } from '../rpc/peer';
-import type { AnyAskDefinition, AskParamsOf, AskValueOf } from '../schema/ask';
+import { defineAsk, type AnyAskDefinition, type AskParamsOf, type AskValueOf } from '../schema/ask';
 import type { AnyMethodDefinition, ParamsArgs, ParamsOf, ResultOf } from '../schema/method';
 import { CHANNEL_PROTOCOL_PATTERN, type ChannelMode, type SduxAction, type SduxChannel, type SduxNode } from '../schema/node';
 import { messagePortTransport } from '../transport/message-port';
@@ -193,15 +193,60 @@ export interface OtherExtension {
     method(method: string | AnyMethodDefinition, version?: number): Promise<boolean>;
     /** Whether this extension may embed the partial at this route, by the same two manifests. */
     partial(route: string): Promise<boolean>;
+    /**
+     * Whether it answers this, at the definition's version or later, and the
+     * two manifests let this extension ask. Only then is it started, the
+     * first time, to find out what it answers.
+     */
+    ask(definition: AnyAskDefinition | string): Promise<boolean>;
   };
+  /**
+   * Ask it for something the user answers in an interface of its own, and
+   * wait. As `ext.portal.ask`, but this extension's manifest has to require
+   * it and the other's to permit it. It is started if need be.
+   *
+   *     const { dismissed, value } = await ext.extension('ticketing').ask(pickTicket, { project: 'web' });
+   */
+  ask<D extends AnyAskDefinition>(definition: D, ...params: ParamsArgs<AskParamsOf<D>>): Promise<AskResult<AskValueOf<D>>>;
   /**
    * A link to one of its pages, for anywhere a link can be written. Values
    * named in the route go into its path and the rest into its query. Values
    * end up in the address bar: put nothing secret in them.
    */
   link(type: string, params?: LinkParams): string;
-  /** Run when it is added to the portal, removed or replaced, or its links change: the moment to ask again. */
+  /** Run when it is added to the portal, removed or replaced, or its links or answers change: the moment to ask again. */
   onChange(listener: () => void): () => void;
+}
+
+/** Another extension's ask, as the handler that answers it sees it. */
+export interface AnswerContext<D extends AnyAskDefinition = AnyAskDefinition> {
+  /** What was sent, checked against the contract. */
+  params: AskParamsOf<D>;
+  /** The id of the extension that asked. The portal fills it in, so it can be trusted. */
+  askedBy: string;
+  /** The user chose this. Closes the frame. Rejects, and leaves it open, if the value breaks the contract. */
+  answer(value: AskValueOf<D>): Promise<void>;
+  /** The user chose nothing. Closes the frame, as the portal's own close button does. */
+  dismiss(): Promise<void>;
+  /** The private surface the content is drawn on, for `ext.update`. */
+  surface: string;
+  /** Which frame the portal drew. */
+  overlay: OverlayKind;
+  /** Run when the frame closes, however that happens. */
+  onDispose(listener: () => void): void;
+  /** Like `ext.action`, for a handler created here: it is released when the frame closes. */
+  action<E = Json, P = Json, C = JsonObject>(handler: ActionHandler<E, P, C>, params?: P & Json): SduxAction;
+}
+
+/** Returns what to show, as a partial's handler does. */
+export type AnswerHandler<D extends AnyAskDefinition = AnyAskDefinition> = (context: AnswerContext<D>) => PartialContent | Promise<PartialContent>;
+
+export interface AnswerOptions {
+  /** Plain text for the portal's frame. */
+  title?: string;
+  /** The frame you would like. Default `dialog`. The portal uses the other where it has none, or no room. */
+  frame?: OverlayKind;
+  size?: OverlaySize;
 }
 
 /** The portal, as something to ask. */
@@ -319,6 +364,15 @@ export interface SduxExtension {
    *     ext.partial('/customers/:id/card', ({ params }) => customerCard(params.id));
    */
   partial<Pattern extends string>(pattern: Pattern, handler: PartialHandler<RouteParams<Pattern>>): void;
+  /**
+   * Answer other extensions' asks. The content is ordinary sdux interface,
+   * in a frame of the portal's that says it is from this extension. Who may
+   * ask is for the manifest: `permits: { ask: { pickTicket: ['wiki'] } }`.
+   * Register answers straight after `connect()`, as for routes with links.
+   *
+   *     ext.answer(pickTicket, ({ params, answer }) => ticketList(params.project, answer), { title: 'Choose a ticket' });
+   */
+  answer<D extends AnyAskDefinition>(definition: D, handler: AnswerHandler<D>, options?: AnswerOptions): void;
   /** Handle any path no pattern matches. Without this, such paths are reported to the portal as not found. */
   onRoute(handler: RouteHandler): void;
   /** Run when the portal navigates away to something this extension does not own. It keeps running. */
@@ -415,6 +469,8 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
   const router = new Router();
   const partials = new PatternTable<PartialHandler<never>>();
   const partialDisposers = new Map<string, (() => void)[]>();
+  /** What this extension answers others, by name. */
+  const answers = new Map<string, { info: AnswerInfo; handler: AnswerHandler<never> }>();
   /** Content passed straight to `open`, served like a partial that only this extension can ask for. */
   const inlinePartials = new Map<string, PartialHandler<never>>();
   const overlayWaiters = new Map<string, (result: OverlayResult) => void>();
@@ -425,6 +481,9 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
   let nextAction = 1;
   let openGate!: () => void;
   const gate = new Promise<void>((resolve) => (openGate = resolve));
+
+  /** What others can use of this extension by name. Params and results are JSON Schema, so JSON, whatever their types say. */
+  const registered = () => ({ links: router.links, answers: Object.fromEntries([...answers].map(([name, { info }]) => [name, info])) }) satisfies LinksResult as unknown as Json;
 
   const peer = new RpcPeer(transport, {
     timeoutMs: options.timeoutMs ?? 10_000,
@@ -446,27 +505,30 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
       }
       if (method === ExtensionMethod.Links) {
         linksAsked = true;
-        return { links: router.links } satisfies LinksResult;
+        return registered();
       }
       if (method === ExtensionMethod.ExtensionChanged) {
         for (const listener of [...(changeListeners.get((params as WatchParams).extension) ?? [])]) listener();
         return null;
       }
       if (method === ExtensionMethod.Partial) {
-        const { surface, pattern, path, query, embedder, overlay } = params as PartialRequest;
+        const { surface, pattern, path, query, embedder, overlay, ask } = params as PartialRequest;
         // With a pattern, the host has checked the grant for that one partial; a more specific sibling must
         // not answer instead. Without one, this extension is asking for its own, inline content included.
         const inline = pattern === undefined ? inlinePartials.get(path) : undefined;
-        const found = inline ? { handler: inline, params: {} } : pattern === undefined ? partials.find(path) : partials.exact(pattern, path);
+        const answering = ask && answers.get(ask.name);
+        const found = ask ? answering && { handler: answering.handler as unknown as PartialHandler<never>, params: ask.params } : inline ? { handler: inline, params: {} } : pattern === undefined ? partials.find(path) : partials.exact(pattern, path);
         if (!found) return { notFound: true };
         const disposers: (() => void)[] = [];
         partialDisposers.set(surface, disposers);
+        const close = async (value?: Json) => {
+          if (!overlay) throw new Error('Only a partial shown in a dialog or aside can close it');
+          await peer.request(HostMethod.Close, { overlay: surface, ...(value === undefined ? {} : { value }) });
+        };
         const result = await found.handler({
-          path,
+          ...(ask ? { askedBy: embedder, answer: (value: Json) => close(value), dismiss: () => close() } : { path, query, embedder, close }),
           params: found.params,
-          query,
           surface,
-          embedder,
           onDispose: (listener: () => void) => void disposers.push(listener),
           action: (handler: ActionHandler<never, never, never>, actionParams?: Json) => {
             const fresh = !actionIds.has(handler);
@@ -481,10 +543,6 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
             return actionParams === undefined ? { $action: method } : { $action: method, params: actionParams };
           },
           ...(overlay ? { overlay } : {}),
-          close: async (value?: Json) => {
-            if (!overlay) throw new Error('Only a partial shown in a dialog or aside can close it');
-            await peer.request(HostMethod.Close, { overlay: surface, ...(value === undefined ? {} : { value }) });
-          },
         } as never);
         if (typeof result === 'function') {
           disposers.push(() => live.drop(surface));
@@ -621,6 +679,17 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
     }
   };
 
+  const ask = <D extends AnyAskDefinition>({ name }: D, params: unknown, extension?: string) =>
+    peer.request(
+      HostMethod.Ask,
+      { name, ...(params === undefined ? {} : { params: params as Json }), ...(extension === undefined ? {} : { extension }) } satisfies AskParams,
+      { timeoutMs: false },
+    ) as Promise<Json> as Promise<AskResult<AskValueOf<D>>>;
+  const supportsAsk = (definition: AnyAskDefinition | string, extension?: string) => {
+    const { name, version = 1 } = typeof definition === 'string' ? { name: definition } : definition;
+    return lookup({ ...(extension === undefined ? {} : { extension }), kind: 'ask', name, version });
+  };
+
   const tokenCache = new Map<string, TokenResult>();
   const tokenRequests = new Map<string, Promise<TokenResult>>();
   const getToken = (resource?: string, extra: GetTokenOptions = {}): Promise<TokenResult> => {
@@ -700,7 +769,7 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
     navigate: (to, extra = {}) => send(HostMethod.Navigate, { to, ...extra }),
     route(pattern, handler, routeOptions) {
       router.add(pattern, handler as RouteHandler<never>, routeOptions);
-      if (linksAsked && routeOptions?.link !== undefined) peer.notify(HostMethod.LinksChanged, { links: router.links } satisfies LinksResult);
+      if (linksAsked && routeOptions?.link !== undefined) peer.notify(HostMethod.LinksChanged, registered());
     },
     extension: (other) => ({
       id: other,
@@ -713,7 +782,9 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
           return lookup({ extension: other, kind: 'method', name: method.name.slice(other.length + 1), version: version ?? method.version ?? 1 });
         },
         partial: (route) => lookup({ extension: other, kind: 'partial', route }),
+        ask: (definition) => supportsAsk(definition, other),
       },
+      ask: (definition, ...[params]) => ask(definition, params, other),
       link: (type, params) => extensionLink({ extension: other, type, ...(params ? { params } : {}) }),
       onChange(listener) {
         let listeners = changeListeners.get(other);
@@ -724,16 +795,22 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
       },
     }),
     portal: {
-      ask: <D extends AnyAskDefinition>({ name }: D, ...[params]: ParamsArgs<AskParamsOf<D>>) =>
-        peer.request(HostMethod.Ask, { name, ...(params === undefined ? {} : { params: params as Json }) } satisfies AskParams, { timeoutMs: false }) as Promise<Json> as Promise<
-          AskResult<AskValueOf<D>>
-        >,
-      supports: {
-        ask(definition) {
-          const { name, version = 1 } = typeof definition === 'string' ? { name: definition } : definition;
-          return lookup({ kind: 'ask', name, version });
-        },
-      },
+      ask: (definition, ...[params]) => ask(definition, params),
+      supports: { ask: (definition) => supportsAsk(definition) },
+    },
+    answer(definition, handler, { title, frame, size } = {}) {
+      // Whoever wrote the definition may not have used `defineAsk`.
+      const { name, version, params, result } = defineAsk(definition);
+      const info: AnswerInfo = {
+        result,
+        ...(version === undefined ? {} : { version }),
+        ...(params === undefined ? {} : { params }),
+        ...(title === undefined ? {} : { title }),
+        ...(frame === undefined ? {} : { frame }),
+        ...(size === undefined ? {} : { size }),
+      };
+      answers.set(name, { info, handler: handler as AnswerHandler<never> });
+      if (linksAsked) peer.notify(HostMethod.LinksChanged, registered());
     },
     onRoute: (handler) => router.setFallback(handler),
     partial: (pattern, handler) => partials.add(pattern, handler as PartialHandler<never>),

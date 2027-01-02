@@ -62,9 +62,10 @@ touch the portal's DOM, styles, cookies or other extensions.
   without going through render.
 - **Dialogs and asides.** An extension can ask for an overlay; the portal
   draws the frame and can always close it.
-- **Asking the portal.** An extension can ask for people, files or anything
-  else the portal keeps to itself; the portal shows its own picker and returns
-  only what the user chose.
+- **Asking for things.** An extension can ask for people, files or anything
+  else the portal keeps to itself, or ask another extension for something of
+  its; whoever is asked shows its own picker, and only what the user chose
+  comes back.
 - **Token brokering.** Extensions get access tokens only from the portal,
   each for an audience the portal has agreed to.
 - **React bindings.** `@sduxio/react` draws trees with React and replaceable
@@ -455,8 +456,8 @@ The repository includes a reference portal, written twice, a reference registry 
 | [`examples/extension-customers`](examples/extension-customers) | Offers a live partial that `hello` embeds in its invoice page and opens in an aside |
 | [`examples/extension-storage`](examples/extension-storage) | One kind of application with many instances: a list, then a page per instance with a side menu of routes, a configuration form and breadcrumbs. Switched on in the registry from the portal's catalogue while it runs |
 | [`examples/extension-access`](examples/extension-access) | Role assignments for any resource, as a partial that `storage` shows under its “Access control” menu item. Links back to what it was shown for by the name its owner gave the page |
-| [`examples/extension-wiki`](examples/extension-wiki) | A page that mentions a ticket: a link while `ticketing` is in the portal, text when it is not |
-| [`examples/extension-ticketing`](examples/extension-ticketing) | Names its routes, so others can link to a ticket or to a new one |
+| [`examples/extension-wiki`](examples/extension-wiki) | A page that mentions a ticket: a link while `ticketing` is in the portal, text when it is not. Asks `ticketing` for others to mention |
+| [`examples/extension-ticketing`](examples/extension-ticketing) | Names its routes, so others can link to a ticket or to a new one. Answers the wiki with a picker of its own, which asks the portal who a new ticket is for |
 | [`examples/extension-notes`](examples/extension-notes) | A page several people edit at once: a Yjs document synced through [Hocuspocus](https://hocuspocus.dev), edited in the React portal's TipTap editor over a channel, with a read-only summary that follows it |
 | [`templates/extension`](templates/extension) | Not an example but a starting point: a repository to copy for an extension of your own, with tests, preview, build and CI |
 | [`examples/extension-rogue`](examples/extension-rogue) | A hostile extension that tries to break out, and cannot: not off its worker, and not onto the network beyond its own site |
@@ -501,7 +502,7 @@ there shows only the summary, which still follows the document.
 | [docs/state.md](docs/state.md) | State and live views: keeping several surfaces in step |
 | [docs/channels.md](docs/channels.md) | Channels: state several people edit at once, relayed to a component |
 | [docs/overlays.md](docs/overlays.md) | Dialogs and asides opened by extensions |
-| [docs/asks.md](docs/asks.md) | Asking the portal for something the user chooses |
+| [docs/asks.md](docs/asks.md) | Asking the portal, or another extension, for something the user chooses |
 | [docs/tokens.md](docs/tokens.md) | Access tokens issued by the portal for extensions |
 | [docs/react.md](docs/react.md) | Building a portal with `@sduxio/react` |
 | [docs/devtools.md](docs/devtools.md) | The developer tools panel, and the inspector behind it |
