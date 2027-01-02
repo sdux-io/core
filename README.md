@@ -62,6 +62,9 @@ touch the portal's DOM, styles, cookies or other extensions.
   without going through render.
 - **Dialogs and asides.** An extension can ask for an overlay; the portal
   draws the frame and can always close it.
+- **Asking the portal.** An extension can ask for people, files or anything
+  else the portal keeps to itself; the portal shows its own picker and returns
+  only what the user chose.
 - **Token brokering.** Extensions get access tokens only from the portal,
   each for an audience the portal has agreed to.
 - **React bindings.** `@sduxio/react` draws trees with React and replaceable
@@ -498,6 +501,7 @@ there shows only the summary, which still follows the document.
 | [docs/state.md](docs/state.md) | State and live views: keeping several surfaces in step |
 | [docs/channels.md](docs/channels.md) | Channels: state several people edit at once, relayed to a component |
 | [docs/overlays.md](docs/overlays.md) | Dialogs and asides opened by extensions |
+| [docs/asks.md](docs/asks.md) | Asking the portal for something the user chooses |
 | [docs/tokens.md](docs/tokens.md) | Access tokens issued by the portal for extensions |
 | [docs/react.md](docs/react.md) | Building a portal with `@sduxio/react` |
 | [docs/devtools.md](docs/devtools.md) | The developer tools panel, and the inspector behind it |

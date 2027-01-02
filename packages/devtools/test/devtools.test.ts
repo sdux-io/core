@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { defineAsk } from '@sduxio/core';
 import { connect, type SduxExtension } from '@sduxio/core/extension';
 import { createHost, createProfiles, filterProfiles, parseRegistry, type RegistryDocument, type SduxHost } from '@sduxio/core/host';
 import { createMemoryConnector } from '@sduxio/core/testing';
@@ -106,6 +107,23 @@ describe('inspector', () => {
     await expect(extensions.billing!.getToken()).resolves.toMatchObject({ token: 'secret-token-value' });
     expect(JSON.stringify(inspector.entries())).not.toContain('secret-token-value');
     expect(inspector.entries().find((entry) => entry.name === 'sdux.getToken')!.detail).toMatchObject({ result: { token: '‹not shown›' } });
+    inspector.destroy();
+  });
+
+  it('says what was asked and whether it was answered, but not the answer', async () => {
+    start({ access: () => {} });
+    const pick = defineAsk({ name: 'pick', result: { type: 'string' } });
+    let answer!: (value: string) => void;
+    host.answer(pick, () => new Promise<string>((resolve) => (answer = resolve)));
+    const inspector = createInspector(host);
+    await load('access');
+    const asked = extensions.access!.portal.ask(pick);
+    await vi.waitFor(() => expect(inspector.asks()).toMatchObject([{ name: 'pick', askedBy: 'access' }]));
+    answer('Ada Lovelace');
+    await expect(asked).resolves.toEqual({ dismissed: false, value: 'Ada Lovelace' });
+    expect(inspector.entries().filter((entry) => entry.kind === 'event').slice(-2).map((entry) => entry.summary)).toEqual(['access: asks for pick', 'access: pick answered']);
+    expect(inspector.entries().find((entry) => entry.name === 'sdux.ask')!.detail).toMatchObject({ result: { dismissed: false, value: '‹not shown›' } });
+    expect(JSON.stringify(inspector.entries())).not.toContain('Ada Lovelace');
     inspector.destroy();
   });
 

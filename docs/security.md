@@ -13,6 +13,7 @@ take the portal down.
 | Impersonating another extension | Identity is the `MessageChannel` the message arrived on, never a field in it |
 | Triggering another extension's code | Actions must be in the sender's namespace, checked at render and again at invoke |
 | Calling another extension | Denied unless the caller's manifest `requires` the method and the provider's `permits` that caller |
+| Reading what the portal keeps to itself, such as its user directory | An extension can [ask](asks.md) instead: the portal shows its own picker, and only what the user chose crosses, checked against a contract |
 | Malformed data passing between extensions, or between an extension and the portal, in a call | Where the method has a contract, params are checked before the provider sees them and the result before the caller does |
 | Learning what else the portal runs | An extension is never given a list. It can ask about one it can name: whether it is there, and whether it has a link of a given name |
 | Embedding another extension's UI | Denied unless both manifests agree, per partial; the embedder cannot read the partial, update it, receive its actions or pass it context |
@@ -62,6 +63,9 @@ take the portal down.
 - **Frame overlays yourself.** Draw every dialog and aside with your own
   frame, name the extension it is from using your manifest data, and keep a
   way to close it that the content cannot remove. See [overlays.md](overlays.md).
+- **Say who is asking.** A picker opened with `host.answer` is the portal's own,
+  so users trust it. Show which extension will get the answer, and show text
+  from the extension as the extension's. See [asks.md](asks.md).
 - **Issue tokens carefully.** If the portal offers tokens, its `acquire`
   function decides what an extension can do outside the portal. Issue each
   token for the requested audience only, short-lived and narrowly scoped, and

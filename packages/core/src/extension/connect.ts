@@ -23,7 +23,9 @@ import {
   type TokenResult,
 } from '../protocol/messages';
 import { extensionLink, type LinkParams, type LinksResult, type LookupParams, type LookupResult, type WatchParams } from '../protocol/link';
+import type { AskParams, AskResult } from '../protocol/ask';
 import { RpcPeer } from '../rpc/peer';
+import type { AnyAskDefinition, AskParamsOf, AskValueOf } from '../schema/ask';
 import type { AnyMethodDefinition, ParamsArgs, ParamsOf, ResultOf } from '../schema/method';
 import { CHANNEL_PROTOCOL_PATTERN, type ChannelMode, type SduxAction, type SduxChannel, type SduxNode } from '../schema/node';
 import { messagePortTransport } from '../transport/message-port';
@@ -193,6 +195,27 @@ export interface OtherExtension {
   onChange(listener: () => void): () => void;
 }
 
+/** The portal, as something to ask. */
+export interface PortalHandle {
+  /**
+   * Ask for something the user has to answer, and wait for it. The portal
+   * shows its own dialog, aside or whatever it likes, so this extension never
+   * sees what the answer was chosen from. There is no timeout, and an action
+   * handler may await it.
+   *
+   *     const { dismissed, value } = await ext.portal.ask(lookupIdentities, { multiple: true });
+   *     if (dismissed) return;
+   *
+   * Rejects if the portal does not answer it, or this extension is not on
+   * screen or already has an ask open.
+   */
+  ask<D extends AnyAskDefinition>(definition: D, ...params: ParamsArgs<AskParamsOf<D>>): Promise<AskResult<AskValueOf<D>>>;
+  readonly supports: {
+    /** Whether the portal answers this, at the definition's version or later. */
+    ask(definition: AnyAskDefinition | string): Promise<boolean>;
+  };
+}
+
 /** A lookup may have to wait for the other extension to start. */
 const LOOKUP_TIMEOUT_MS = 30_000;
 
@@ -275,6 +298,8 @@ export interface SduxExtension {
    *     if (await ticketing.supports.link('ticket')) ui.link({ text: id, href: ticketing.link('ticket', { id }) });
    */
   extension(id: string): OtherExtension;
+  /** The portal: what it can be asked for. */
+  readonly portal: PortalHandle;
   /**
    * Offer a piece of UI that other extensions may embed with `sdux.partial`,
    * once this extension's manifest `permits.embed` lists the same pattern and
@@ -681,6 +706,18 @@ export async function connect(options: ConnectOptions = {}): Promise<SduxExtensi
         return () => void listeners.delete(listener);
       },
     }),
+    portal: {
+      ask: <D extends AnyAskDefinition>({ name }: D, ...[params]: ParamsArgs<AskParamsOf<D>>) =>
+        peer.request(HostMethod.Ask, { name, ...(params === undefined ? {} : { params: params as Json }) } satisfies AskParams, { timeoutMs: false }) as Promise<Json> as Promise<
+          AskResult<AskValueOf<D>>
+        >,
+      supports: {
+        ask(definition) {
+          const { name, version = 1 } = typeof definition === 'string' ? { name: definition } : definition;
+          return lookup({ kind: 'ask', name, version });
+        },
+      },
+    },
     onRoute: (handler) => router.setFallback(handler),
     partial: (pattern, handler) => partials.add(pattern, handler as PartialHandler<never>),
     onLeave(listener) {

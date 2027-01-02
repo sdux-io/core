@@ -60,10 +60,10 @@ or with `push: false`.
 | Tab | Shows |
 | --- | --- |
 | Extensions | Every registered extension: status and why, mount, entry, surfaces in use, method contracts, grants, requirements nothing satisfies, and how many of its messages were refused. Buttons load, unload and reload it |
-| Events | Everything the host announces, newest first: renders, updates and patches, status changes, routes, navigation, notifications, overlays, and violations. Open a line for its payload |
-| Messages | Each call across the boundary, in either direction, with its params, its result or error, and how long the answer took |
+| Events | Everything the host announces, newest first: renders, updates and patches, status changes, routes, navigation, notifications, overlays, asks, and violations. Open a line for its payload |
+| Messages | Each call across the boundary, in either direction, with its params, its result or error, and how long the answer took. Tokens and what users answered to an [ask](asks.md) are left out |
 | Surfaces | The tree on each surface and in each overlay, as the portal was given it, node by node with props |
-| Portal | What the portal offers: surfaces, component types and contract versions, portal methods, overlay kinds, channel protocols, token resources, the current location |
+| Portal | What the portal offers: surfaces, component types and contract versions, portal methods, what it answers and what is waiting for an answer, overlay kinds, channel protocols, token resources, the current location |
 | Profiles | Only with the `profiles` option. Each extension the registry offered this user more than one version of, with where each version comes from; pick one to run it, or go back to the defaults. See [registry.md](registry.md#profiles) |
 
 Events and Messages can be filtered by text and by extension, narrowed to
@@ -125,7 +125,7 @@ inspector.subscribe(() => {
 
 `entries()` is oldest first; each has `kind` (`event` or `message`), `name`,
 `extensionId`, `level`, a one-line `summary`, the `detail`, and for a request
-`durationMs`. `extensions()`, `overlays()`, `unmet()` and `describe()` give
+`durationMs`. `extensions()`, `overlays()`, `asks()`, `unmet()` and `describe()` give
 the present state.
 
 Underneath are two things the core host offers to any tool:

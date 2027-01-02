@@ -18,7 +18,8 @@ export interface RpcPeerOptions {
 }
 
 export interface RequestOptions {
-  timeoutMs?: number;
+  /** `false` waits for as long as the channel is open: for an answer a person gives. */
+  timeoutMs?: number | false;
 }
 
 interface Pending {
@@ -65,6 +66,7 @@ export class RpcPeer {
         timer: undefined,
         holds: 0,
         arm: () => {
+          if (timeoutMs === false) return;
           entry.timer = setTimeout(() => {
             this.pending.delete(id);
             reject(new RpcError(ErrorCode.Timeout, `"${method}" timed out after ${timeoutMs}ms`));

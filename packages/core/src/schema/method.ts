@@ -71,18 +71,31 @@ export function defineMethod<Params = undefined, Result = undefined>(
   definition: Omit<MethodDefinition<Params, Result>, '__params' | '__result'>,
 ): MethodDefinition<Params, Result>;
 export function defineMethod(definition: Omit<AnyMethodDefinition, '__params' | '__result'>): AnyMethodDefinition {
-  const { name, version, params, result } = definition;
+  const { name } = definition;
   const bad = (message: string): never => {
     throw new Error(`Method definition "${String(name)}": ${message}`);
   };
   if (typeof name !== 'string' || !NAME_PATTERN.test(name)) bad('name must look like "namespace.method"');
+  checkContractParts(definition, bad);
+  return definition as AnyMethodDefinition;
+}
+
+/** What the contracts for methods and for asks have in common. */
+export interface ContractParts {
+  readonly name: string;
+  readonly version?: number;
+  readonly params?: JsonSchema;
+  readonly result?: JsonSchema;
+}
+
+/** Call `bad` with the first thing wrong with a contract's version or schemas. */
+export function checkContractParts({ version, params, result }: ContractParts, bad: (message: string) => never): void {
   if (version !== undefined && (!Number.isInteger(version) || version < 1)) bad('version must be a positive whole number');
   for (const [which, schema] of [['params', params], ['result', result]] as const) {
     if (schema === undefined) continue;
     const problem = findSchemaProblem(schema);
     if (problem) bad(`${which} schema: ${problem}`);
   }
-  return definition as AnyMethodDefinition;
 }
 
 function describe(what: string, issue: SchemaIssue): string {
@@ -91,9 +104,8 @@ function describe(what: string, issue: SchemaIssue): string {
   return `${where} ${issue.message.charAt(0).toLowerCase()}${issue.message.slice(1)}`;
 }
 
-/** A definition made ready to check calls against. */
-export interface MethodContract {
-  readonly definition: AnyMethodDefinition;
+/** A contract made ready to check what crosses against. */
+export interface Contract {
   /** Throws RpcError(InvalidParams) naming the first problem. */
   checkParams(params: unknown): void;
   /**
@@ -104,14 +116,22 @@ export interface MethodContract {
   checkResult(result: unknown): Json;
 }
 
+/** A definition made ready to check calls against. */
+export interface MethodContract extends Contract {
+  readonly definition: AnyMethodDefinition;
+}
+
 export function compileMethod(definition: AnyMethodDefinition): MethodContract {
   // Run the checks again: the definition may not have come through `defineMethod`.
   defineMethod(definition);
+  return { definition, ...compileContract(definition) };
+}
+
+export function compileContract(definition: ContractParts): Contract {
   const { name } = definition;
   const params: CompiledSchema | undefined = definition.params === undefined ? undefined : compileSchema(definition.params);
   const result: CompiledSchema | undefined = definition.result === undefined ? undefined : compileSchema(definition.result);
   return {
-    definition,
     checkParams(value) {
       if (!params) {
         if (value !== undefined && value !== null) throw new RpcError(ErrorCode.InvalidParams, `"${name}" takes no params`);
